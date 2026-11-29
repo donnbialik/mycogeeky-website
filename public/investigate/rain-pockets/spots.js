@@ -48,7 +48,7 @@ const st = document.createElement('style'); st.textContent = `
 .big{font-family:var(--f-mono);font-size:15px;white-space:nowrap}
 .sub2{display:block;font-size:11.5px;color:var(--muted);white-space:normal}
 .fcrow{display:flex;gap:3px}
-.fcd{min-width:44px;text-align:center;border-radius:6px;padding:3px 2px;font-size:11px;line-height:1.3;background:var(--surface-2);color:var(--muted)}
+.fcd{min-width:44px;text-align:center;border-radius:10px;padding:3px 2px;font-size:11px;line-height:1.3;background:var(--surface-2);color:var(--muted)}
 .fcd b{display:block;font-weight:600;color:var(--ink);font-size:11.5px}
 .fcd.p1{background:color-mix(in oklab,var(--rain) 22%,var(--surface))}.fcd.p2{background:color-mix(in oklab,var(--rain) 48%,var(--surface));color:var(--ink)}.fcd.p3{background:var(--rain);color:#fff}.fcd.p3 b{color:#fff}
 .flags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
@@ -56,7 +56,7 @@ const st = document.createElement('style'); st.textContent = `
 .flag.good{border-color:var(--good);color:var(--good)} .flag.warn{border-color:var(--warn);color:var(--warn)} .flag.cold{border-color:var(--rain);color:var(--rain)}
 .empty-state{padding:26px;text-align:center;color:var(--muted)} .empty-state p{max-width:60ch;margin:6px auto 14px}
 .sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px}
-.scard{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;min-width:0}
+.scard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
 .scard h3{font-size:13px;color:var(--muted);font-weight:600;margin-bottom:6px;display:flex;align-items:center}
 .scard .hv{font-family:var(--f-mono);font-size:24px;line-height:1.2}
 .scard .hs{font-size:12.5px;color:var(--muted);margin-top:4px}
@@ -66,7 +66,7 @@ const st = document.createElement('style'); st.textContent = `
 .slinks a,.slinks button{font-size:12.5px;min-height:34px;display:inline-flex;align-items:center;padding:0 10px;border:1px solid var(--line);border-radius:5px;background:var(--surface-2);color:var(--ink);text-decoration:none}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .cal .h{font-size:11.5px;color:var(--muted);text-align:center;padding:2px 0}
-.cal .c{min-height:54px;border-radius:6px;padding:4px 5px;background:var(--surface-2);font-size:11.5px;position:relative}
+.cal .c{min-height:54px;border-radius:10px;padding:4px 5px;background:var(--surface-2);font-size:11.5px;position:relative}
 .cal .c .n{color:var(--muted)} .cal .c .v{display:block;font-family:var(--f-mono);font-size:12.5px;margin-top:2px;white-space:nowrap}
 .cal .c.w1{background:color-mix(in oklab,var(--rain) 22%,var(--surface))}.cal .c.w2{background:color-mix(in oklab,var(--rain) 50%,var(--surface))}.cal .c.w3{background:var(--rain);color:#fff}.cal .c.w3 .n{color:#fff}
 .cal .c.snow{background-image:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in oklab,var(--ink) 14%,transparent) 6px 8px)}

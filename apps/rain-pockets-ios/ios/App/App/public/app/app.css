@@ -1,0 +1,14 @@
+/* Rain Pockets iPhone app: fit the page to the notch and home indicator, and drop web-only chrome. */
+html.in-app{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+html.in-app body{overscroll-behavior:none}
+html.in-app .site-home{display:none}
+html.in-app .top{padding-top:calc(10px + env(safe-area-inset-top))}
+html.in-app #map .leaflet-bottom{margin-bottom:env(safe-area-inset-bottom)}
+html.in-app #legend{bottom:calc(18px + env(safe-area-inset-bottom))}
+html.in-app main{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
+html.in-app #map{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+@media (max-width:760px){
+  html.in-app #pockets{bottom:calc(36px + env(safe-area-inset-bottom))}
+  html.in-app #legend{bottom:calc(90px + env(safe-area-inset-bottom))}
+  html.in-app #pill{bottom:calc(150px + env(safe-area-inset-bottom))}
+}

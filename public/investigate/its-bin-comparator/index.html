@@ -401,6 +401,7 @@ details.trim>summary h3{display:inline;margin:0}
       <span class="pickmany"><button type="button" class="shrink" id="pickShownA" data-tip="pickShown">Pick shown as A</button><button type="button" class="shrink" id="pickShownB" data-tip="pickShown">Pick shown as B</button><button type="button" class="shrink ghost" id="pickShownNone" data-tip="pickShownNone">Unpick shown</button></span>
       <span class="small" id="pickCount"></span>
       <button type="button" class="shrink" id="pickRest" data-tip="pickRest">Make all other included sequences B</button>
+      <button type="button" class="shrink" id="pickRestA" data-tip="pickRestA">Make everything remaining A</button>
       <button type="button" class="primary shrink" id="pickGo" data-tip="pickGo">Compare A vs B</button>
       <button type="button" class="shrink ghost" id="pickClear">Clear picks</button>
       <button type="button" class="shrink ghost" id="pickRestore" data-tip="pickRestore">Restore groups</button>
@@ -2173,7 +2174,8 @@ function picks(){const A=state.seqs.filter(s=>s.pick==='A'),B=state.seqs.filter(
 function renderPickBar(){
   const {A,B}=picks(),bar=$('#pickBar');if(!bar)return;
   $('#pickCount').innerHTML=A.length||B.length?`Picked: <b>${A.length}</b> as A, <b>${B.length}</b> as B.`:'';
-  $('#pickRest').disabled=!A.length;$('#pickGo').disabled=!(A.length&&B.length);$('#pickClear').disabled=!(A.length||B.length);
+  $('#pickRest').disabled=!A.length;
+  $('#pickRestA').disabled=!seqView().some(s=>s.include&&!s.pick);$('#pickGo').disabled=!(A.length&&B.length);$('#pickClear').disabled=!(A.length||B.length);
   const v=seqView(),inc=v.filter(s=>s.include);
   const nA=inc.filter(s=>s.pick!=='A').length,nB=inc.filter(s=>s.pick!=='B').length,nP=v.filter(s=>s.pick).length;
   $('#pickShownA').textContent=`Pick shown as A (${inc.length})`;$('#pickShownA').disabled=!nA;
@@ -2190,6 +2192,11 @@ $('#pickRest').addEventListener('click',()=>{
   const v=seqView(),filtered=v.length!==state.seqs.length;let n=0;
   v.forEach(s=>{if(s.pick!=='A'&&s.include&&s.pick!=='B'){s.pick='B';n++;}});
   log(`${n} other included sequence${n===1?'':'s'}${filtered?' in the current view':''} picked as B.`,'good');renderSeqTable();
+});
+$('#pickRestA').addEventListener('click',()=>{
+  const v=seqView(),filtered=v.length!==state.seqs.length;let n=0;
+  v.forEach(s=>{if(s.include&&!s.pick){s.pick='A';n++;}});
+  log(`${n} remaining included sequence${n===1?'':'s'}${filtered?' in the current view':''} picked as A. Rows already picked as B stay B.`,'good');state.lastPick=null;renderSeqTable();
 });
 function pickShown(p){
   const v=seqView(),filtered=v.length!==state.seqs.length;let n=0,moved=0;
@@ -2686,6 +2693,7 @@ $('#tfResults').addEventListener('click',e=>{
 /* ---------- hover bubbles ---------- */
 const TIPS={
  pickRest:'Picks every other included sequence in the current view as B. Use it to compare one observation (A) with everything else.',
+ pickRestA:'Picks every included sequence that is not yet picked as A. Rows already picked as B stay B. With filters set, only the rows shown count. Use it after picking the B side by hand.',
  pickShown:'Picks every included (ticked) sequence the table is showing right now. Narrow the table first with Show group, Sequencing technology, Only and Find; unticked rows are left out. A row picked as the other letter is moved.',
  pickShownNone:'Removes the A or B pick from every row the table is showing. Picks on rows hidden by the filters stay.',
  seqKind:'Shows only one kind of sequence: type material (from GenBank’s type-material flag), everything else, one source, or rows by pick. Combine it with the other filters.',

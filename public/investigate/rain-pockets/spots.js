@@ -55,12 +55,20 @@ const st = document.createElement('style'); st.textContent = `
 .flag{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);background:var(--surface);white-space:nowrap}
 .flag.good{border-color:var(--good);color:var(--good)} .flag.warn{border-color:var(--warn);color:var(--warn)} .flag.cold{border-color:var(--rain);color:var(--rain)}
 .empty-state{padding:26px;text-align:center;color:var(--muted)} .empty-state p{max-width:60ch;margin:6px auto 14px}
-.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.shead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:4px 0 10px}.stitle{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+details.more{position:relative}details.more summary{list-style:none;cursor:pointer;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;border:1px solid var(--line);background:var(--surface-2)}details.more summary::-webkit-details-marker{display:none}
+details.more .menu{position:absolute;right:0;top:46px;z-index:50;display:grid;gap:4px;min-width:200px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.3)}details.more .menu button{text-align:left;background:transparent;border:0}
+details.more .menu button:hover{background:var(--surface-2)}
+.hero{position:relative;height:190px;border-radius:14px;overflow:hidden;border:1px solid var(--line);cursor:pointer;background:#1b2230}.hmap{position:absolute;inset:0}.hmap .leaflet-control-attribution{font-size:9.5px;background:rgba(0,0,0,.45)!important;color:#ddd!important}
+.nowchips{position:absolute;z-index:500;top:10px;left:0;right:0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;pointer-events:none}.nowchips span{background:rgba(10,14,22,.78);color:#fff;border-radius:999px;padding:4px 11px;font-size:13px;font-weight:600;white-space:nowrap}
+.hcoord{position:absolute;z-index:500;left:8px;bottom:6px;font:11px var(--f-mono);color:#fff;background:rgba(10,14,22,.6);border-radius:6px;padding:1px 6px}
+.slinks{margin-top:10px}.slinks a,.slinks button{border-radius:999px!important}
+.cal .c .pr{display:block;font-size:10.5px;color:var(--muted)}
 .scard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
 .scard h3{font-size:13px;color:var(--muted);font-weight:600;margin-bottom:6px;display:flex;align-items:center}
 .scard .hv{font-family:var(--f-mono);font-size:24px;line-height:1.2}
 .scard .hs{font-size:12.5px;color:var(--muted);margin-top:4px}
-.shead{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-end;justify-content:space-between}
 .shead h2{font-size:26px} .shead .coord{font-family:var(--f-mono);font-size:12.5px;color:var(--muted)}
 .slinks{display:flex;flex-wrap:wrap;gap:6px}
 .slinks a,.slinks button{font-size:12.5px;min-height:34px;display:inline-flex;align-items:center;padding:0 10px;border:1px solid var(--line);border-radius:5px;background:var(--surface-2);color:var(--ink);text-decoration:none}
@@ -84,7 +92,7 @@ const st = document.createElement('style'); st.textContent = `
 dialog.rpd{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:18px 20px;width:min(440px,calc(100vw - 24px))}
 dialog.rpd::backdrop{background:rgba(0,0,0,.4)} dialog.rpd form{display:grid;gap:10px} dialog.rpd .row{justify-content:flex-end}
 details.settings{margin-top:4px} details.settings summary{cursor:pointer;font-weight:600;color:var(--accent)} details.settings .sg{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:10px}
-@media (max-width:600px){.fcd{min-width:38px}.cal .c{min-height:46px;padding:3px}.cal .c .v{font-size:11px}.shead h2{font-size:22px}}
+@media (max-width:600px){.fcd{min-width:38px}.cal .c{min-height:46px;padding:3px}.cal .c .v{font-size:11px}.shead h2{font-size:22px}.scard{padding:11px 12px}.scard .hv{font-size:20px}.scard .hs{font-size:12px}.hero{height:160px}.nowchips span{font-size:12px;padding:3px 9px}}
 `; document.head.appendChild(st);
 const tip = document.createElement('div'); tip.className = 'rptip'; tip.hidden = true; document.body.appendChild(tip);
 const showTip = (e, html) => { tip.innerHTML = html; tip.hidden = false; const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 12) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; };
@@ -246,28 +254,40 @@ function wireSettings() {
 }
 
 /* ---------- spot page ---------- */
-let spotRun = 0, calMonth = null, cumYear = 'past';
+let spotRun = 0, calMonth = null, cumYear = 'past', heroMap = null;
 async function renderSpot(sp) {
   const run = ++spotRun, v = $('#spotView'), ll = `${sp.lat.toFixed(5)}, ${sp.lon.toFixed(5)}`;
   calMonth = today().slice(0, 7);
-  v.innerHTML = `<section class="card"><div class="shead"><div><a href="#spots" class="site-home">← My spots</a><h2>${esc(sp.name)}</h2><span class="coord">${ll}</span> <button type="button" class="mini cp" data-v="${ll}">Copy</button>${sp.group ? ` <span class="tag">${esc(sp.group)}</span>` : ''}</div>
-    <div class="slinks"><button type="button" id="spMap">Rain map around here</button><a href="/investigate/plan-a-visit/?lat=${sp.lat}&lng=${sp.lon}&label=${encodeURIComponent(sp.name)}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${sp.lat}&lng=${sp.lon}&radius=1&taxon_id=${FUNGI}" target="_blank" rel="noopener">Fungi found here</a><button type="button" id="spEdit">Rename</button><button type="button" id="spDel">Delete</button></div></div>
+  v.innerHTML = `<section class="card">
+    <a href="#spots" class="site-home">← My spots</a>
+    <div class="shead"><div class="stitle"><h2>${esc(sp.name)}</h2>${sp.group ? `<span class="tag">${esc(sp.group)}</span>` : ''}</div>
+      <details class="more"><summary aria-label="More options for this spot">⋯</summary><div class="menu"><button type="button" class="cp" data-v="${ll}">Copy coordinates</button><button type="button" id="spEdit">Rename or regroup</button><button type="button" id="spDel">Delete spot</button></div></details></div>
+    <div class="hero" id="spHero" role="button" tabindex="0" aria-label="Open the rain map around ${esc(sp.name)}"><div class="hmap" id="heroMap"></div><div class="nowchips" id="nowChips"></div><span class="hcoord">${ll}</span></div>
+    <div class="slinks"><button type="button" id="spMap">Rain map around here</button><a href="/investigate/plan-a-visit/?lat=${sp.lat}&lng=${sp.lon}&label=${encodeURIComponent(sp.name)}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${sp.lat}&lng=${sp.lon}&radius=1&taxon_id=${FUNGI}" target="_blank" rel="noopener">Fungi found here</a></div>
     <div id="spFlags"></div>
-    <div class="sgrid">
+    <div class="pair">
       <div class="scard"><h3>Last rain</h3><div id="cLast"><p class="hs">Loading…</p></div></div>
-      <div class="scard"><h3>Last soaking<button type="button" class="mv-i" data-help="soaking" aria-label="What is a soaking?" aria-expanded="false" aria-controls="mv-pop">i</button></h3><div id="cSoak"><p class="hs">Loading…</p></div></div>
       <div class="scard"><h3>Next rain<button type="button" class="mv-i" data-help="fc" aria-label="About the forecast" aria-expanded="false" aria-controls="mv-pop">i</button></h3><div id="cNext"><p class="hs">Loading…</p></div></div>
+      <div class="scard"><h3>Last soaking<button type="button" class="mv-i" data-help="soaking" aria-label="What is a soaking?" aria-expanded="false" aria-controls="mv-pop">i</button></h3><div id="cSoak"><p class="hs">Loading…</p></div></div>
       <div class="scard"><h3>Ground<button type="button" class="mv-i" data-help="ground" aria-label="About ground conditions" aria-expanded="false" aria-controls="mv-pop">i</button></h3><div id="cGround"><p class="hs">Loading…</p></div></div>
     </div></section>
     <div class="g2"><section class="card"><div class="calhead"><button type="button" id="calPrev" aria-label="Previous month">‹</button><div style="text-align:center"><b id="calTitle"></b><div class="hint" id="calSum" style="margin:0"></div></div><button type="button" id="calNext" aria-label="Next month">›</button></div><div class="cal" id="cal"></div>
-      <div class="keyrow"><span><i style="background:var(--rain)"></i>rain that day</span><span><i style="background:repeating-linear-gradient(135deg,var(--surface-2) 0 3px,var(--muted) 3px 4px)"></i>high ≤ ${fT(34)}: probably snow or sleet</span><span><i style="border:1px dashed var(--muted)"></i>forecast (% chance)</span><span><i style="background:#c2410c;border-radius:50%;width:10px"></i>your find here</span></div></section>
+      <div class="keyrow"><span><i style="background:var(--rain)"></i>rain that day</span><span><i style="background:repeating-linear-gradient(135deg,var(--surface-2) 0 3px,var(--muted) 3px 4px)"></i>high ≤ ${fT(34)}: probably snow or sleet</span><span><i style="border:1px dashed var(--muted)"></i>forecast, with % chance</span><span><i style="background:#c2410c;border-radius:50%;width:10px"></i>your find here</span></div></section>
       <section class="card"><h2>Recent totals<button type="button" class="mv-i" data-help="totals" aria-label="About recent totals" aria-expanded="false" aria-controls="mv-pop">i</button></h2><div id="totals"><p class="note">Loading…</p></div></section></div>
     <section class="card" style="margin-top:14px"><h2>This year against normal</h2><div class="ytabs" id="ytabs"></div><p class="finding" id="cumHead" style="margin:4px 0"></p><div class="chart" id="cumChart"></div><div class="keyrow"><span><i style="background:var(--rain)"></i>rain and melted snow</span><span><i style="background:var(--muted);height:2px"></i>normal</span></div></section>
     <section class="card" style="margin-top:14px"><h2>Month by month</h2><div class="chart" id="monChart" style="height:210px"></div><div class="keyrow"><span><i style="background:var(--rain)"></i>month total</span><span><i style="background:var(--muted);height:3px"></i>normal for the month</span></div></section>
     <section class="card" style="margin-top:14px"><h2>Your finds here and the rain before them<button type="button" class="mv-i" data-help="finds" aria-label="About finds" aria-expanded="false" aria-controls="mv-pop">i</button></h2><div id="finds"></div></section>`;
-  $('#spMap').onclick = () => RP.showMapAt(sp.lat, sp.lon, sp.name);
+  const goMap = () => RP.showMapAt(sp.lat, sp.lon, sp.name);
+  $('#spMap').onclick = goMap; $('#spHero').onclick = goMap; $('#spHero').onkeydown = e => { if (e.key === 'Enter') goMap(); };
   $('#spEdit').onclick = () => openSave(sp);
   $('#spDel').onclick = () => { if ($('#spDel').dataset.armed) { spots = spots.filter(x => x.id !== sp.id); saveSpots(); location.hash = '#spots'; } else { $('#spDel').dataset.armed = '1'; $('#spDel').textContent = 'Tap again to delete'; } };
+  // satellite picture of the spot, like a field photo of the place
+  try { if (heroMap) heroMap.remove(); heroMap = L.map('heroMap', { zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, tap: false }).setView([sp.lat, sp.lon], 15);
+    heroMap.attributionControl.setPrefix(false);
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, attribution: 'Imagery © Esri, Maxar' }).addTo(heroMap);
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, opacity: .7 }).addTo(heroMap);
+    L.circleMarker([sp.lat, sp.lon], { radius: 9, color: '#fff', weight: 3, fillColor: '#ff7a1a', fillOpacity: 1, interactive: false }).addTo(heroMap);
+    setTimeout(() => heroMap && heroMap.invalidateSize(), 60); } catch (e) {}
   // data
   let rows = [];
   try { rows = await loadDaily(sp, '2019-01-01'); } catch (e) { if (run === spotRun) $('#cLast').innerHTML = '<p class="hs">IEM daily data isn’t reachable right now.</p>'; }
@@ -276,48 +296,54 @@ async function renderSpot(sp) {
   const sm = rows.length ? summarise(sp, rows.slice(-91)) : null;
   $('#spFlags').innerHTML = sm ? flagHtml(flagsFor(sm, f)) : '';
   if (sm) {
-    $('#cSoak').dataset.end = sm.lastSoak ? sm.lastSoak.end : '';
     $('#cSoak').innerHTML = sm.lastSoak ? `<div class="hv">${fIn(sm.lastSoak.total)}</div><p class="hs">${sm.lastSoak.days > 1 ? `${dShort(sm.lastSoak.start)}–` : ''}${dShort(sm.lastSoak.end)} · ended ${ago(sm.soakAgo)}</p>` : `<div class="hv">—</div><p class="hs">No storm of ${fIn(set.soak)} or more in 90 days.</p>`;
     stormDetail(sp, sm.lastRain, run);
   }
   drawTotals(rows); drawCal(rows, f, []); drawYears(rows); drawMonths(rows);
-  nextRain(sp, run); loadFinds(sp, rows, f, run);
+  nextRain(sp, run, sm); loadFinds(sp, rows, f, run);
   $('#calPrev').onclick = () => { const [y, m] = calMonth.split('-').map(Number); calMonth = ymd(new Date(Date.UTC(y, m - 2, 1))).slice(0, 7); drawCal(rows, f, S_finds); };
   $('#calNext').onclick = () => { const [y, m] = calMonth.split('-').map(Number); calMonth = ymd(new Date(Date.UTC(y, m, 1))).slice(0, 7); drawCal(rows, f, S_finds); };
 }
 let S_finds = [];
+/* Last rain: the amount is the daily storm total (same source as the flags, board and calendar); hourly data only adds when it started and stopped, and how much fell below freezing */
 async function stormDetail(sp, storm, run) {
   const box = $('#cLast'); if (!storm) { box.innerHTML = '<div class="hv">—</div><p class="hs">No rain in the last 90 days.</p>'; return; }
   box.innerHTML = `<div class="hv">${fIn(storm.total)}</div><p class="hs">${dShort(storm.start)}${storm.days > 1 ? '–' + dShort(storm.end) : ''} · ended ${ago(dayDiff(storm.end, today()))}</p>`;
-  // refine with hourly data: start and end hour, and how much fell at or below freezing
-  try { const days = []; for (let d = addDays(storm.start, -1); d <= addDays(storm.end, 1) && days.length < 6; d = addDays(d, 1)) days.push(d);
-    const hrs = (await Promise.all(days.map(d => qIEM(() => getJ(`${IEM}/iemre/hourly/${d}/${sp.lat.toFixed(3)}/${sp.lon.toFixed(3)}/json`, 2)).then(x => x.data || []).catch(() => [])))).flat();
+  try { const days = [], lastDay = today(); for (let d = addDays(storm.start, -1); d <= addDays(storm.end, 1) && d <= lastDay && days.length < 7; d = addDays(d, 1)) days.push(d);
+    const cutoff = Date.now() - HOUR; // past hours only: today's file also holds hours that haven't happened yet
+    const hrs = (await Promise.all(days.map(d => qIEM(() => getJ(`${IEM}/iemre/hourly/${d}/${sp.lat.toFixed(3)}/${sp.lon.toFixed(3)}/json`, 2)).then(x => x.data || []).catch(() => [])))).flat().filter(h => new Date(h.valid_utc) <= cutoff);
     if (run !== spotRun) return;
-    const wet = hrs.filter(h => (h.hourly_precip_in || 0) >= 0.005); if (!wet.length) return;
-    const tot = wet.reduce((a, h) => a + h.hourly_precip_in, 0), cold = wet.filter(h => h.air_temp_f != null && h.air_temp_f <= 32.5).reduce((a, h) => a + h.hourly_precip_in, 0);
-    const t = s => new Date(s).toLocaleString(undefined, { weekday: 'short', hour: 'numeric' });
-    const s0 = wet[0].valid_utc, s1 = wet.at(-1).valid_utc, hoursAgo = Math.round((Date.now() - new Date(s1)) / HOUR);
-    const soakBox = $('#cSoak'); if (soakBox && soakBox.dataset.end === storm.end) soakBox.querySelector('.hv').textContent = fIn(tot);
-    box.innerHTML = `<div class="hv">${fIn(tot)}</div><p class="hs">${esc(t(s0))} – ${esc(t(s1))} · ${hoursAgo < 48 ? hoursAgo + ' hours ago' : Math.round(hoursAgo / 24) + ' days ago'}</p>
-      <p class="hs">${cold / tot > 0.15 ? `${fIn(cold)} of it fell at or below freezing, probably as snow or sleet; the rest as rain.` : 'Fell as rain (air above freezing).'}</p>`;
+    // keep the hours inside this storm's calendar days (local), so a newer shower isn't merged in
+    const inStorm = h => { const dl = h.valid_local ? h.valid_local.slice(0, 10) : null; return !dl || (dl >= storm.start && dl <= addDays(storm.end, 1)); };
+    const wet = hrs.filter(h => (h.hourly_precip_in || 0) >= 0.005 && inStorm(h)); if (!wet.length) return;
+    const tot = wet.reduce((a, h) => a + h.hourly_precip_in, 0), cold = wet.filter(h => h.air_temp_f != null && h.air_temp_f <= 32.5).reduce((a, h) => a + h.hourly_precip_in, 0), coldShare = tot > 0 ? cold / tot : 0;
+    const t = s => new Date(s).toLocaleString(undefined, { weekday: 'short', hour: 'numeric' }), s1 = wet.at(-1).valid_utc, hoursAgo = Math.max(1, Math.round((Date.now() - new Date(s1)) / HOUR));
+    box.innerHTML = `<div class="hv">${fIn(storm.total)}</div><p class="hs">${esc(t(wet[0].valid_utc))} – ${esc(t(s1))}<br>ended ${hoursAgo < 48 ? hoursAgo + ' hours ago' : Math.round(hoursAgo / 24) + ' days ago'}</p>
+      <p class="hs">${coldShare > 0.15 ? `About ${fIn(storm.total * coldShare)} fell at or below freezing, probably as snow or sleet.` : 'Fell as rain.'}</p>`;
   } catch (e) {}
 }
-async function nextRain(sp, run) {
+async function nextRain(sp, run, sm) {
   const box = $('#cNext'), gb = $('#cGround');
-  try { const d = await getJ(`${METEO}?latitude=${sp.lat}&longitude=${sp.lon}&hourly=precipitation,precipitation_probability,soil_temperature_6cm,soil_moisture_3_to_9cm&past_days=92&forecast_days=4&timezone=auto&precipitation_unit=inch&temperature_unit=fahrenheit`);
+  const soil4 = sm && sm.soil != null ? `<div class="hv">${fT(sm.soil)}</div><p class="hs">soil 4 in down, ${sm.soilDate ? dShort(sm.soilDate) : 'yesterday'} average${sm.soilWas != null ? ` · ${sm.soil - sm.soilWas > 1.5 ? 'warming' : sm.soil - sm.soilWas < -1.5 ? 'cooling' : 'steady'}` : ''}</p>` : '';
+  if (soil4) gb.innerHTML = soil4;
+  try { const d = await getJ(`${METEO}?latitude=${sp.lat}&longitude=${sp.lon}&hourly=precipitation,precipitation_probability,temperature_2m,wind_speed_10m,soil_temperature_6cm,soil_moisture_3_to_9cm&past_days=92&forecast_days=4&timezone=auto&precipitation_unit=inch&temperature_unit=fahrenheit&wind_speed_unit=mph`);
     if (run !== spotRun) return; const h = d.hourly, now = Date.now(), T = h.time.map(t => new Date(t + ':00' + offs(d.utc_offset_seconds)).getTime());
-    let i0 = T.findIndex(t => t > now); if (i0 < 0) i0 = T.length - 1;
+    let i0 = T.findIndex(t => t > now); if (i0 < 0) i0 = T.length - 1; const ic = Math.max(0, i0 - 1);
+    // now chips over the picture, like a weather station read-out
+    const wind = h.wind_speed_10m[ic], air = h.temperature_2m[ic];
+    $('#nowChips').innerHTML = [air != null ? `${fT(air)} air` : '', wind != null ? `${metric() ? Math.round(wind * 1.609) + ' km/h' : Math.round(wind) + ' mph'} wind` : '', sm && sm.soil != null ? `${fT(sm.soil)} soil (4 in)` : ''].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('');
     let a = -1; for (let i = i0; i < T.length; i++) if ((h.precipitation[i] || 0) >= 0.01) { a = i; break; }
     if (a < 0) box.innerHTML = `<div class="hv">None</div><p class="hs">No rain in the next ${Math.round((T.at(-1) - now) / HOUR / 24)} days.</p>`;
     else { let b = a, tot = 0, pr = 0, gap = 0; for (let i = a; i < T.length; i++) { const p = h.precipitation[i] || 0; if (p >= 0.01) { b = i; gap = 0; } else if (++gap > 3) break; tot += p; pr = Math.max(pr, h.precipitation_probability[i] || 0); }
-      const t = ms => new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: 'numeric' });
-      box.innerHTML = `<div class="hv">${fIn(tot)}</div><p class="hs">${esc(t(T[a]))} – ${esc(t(T[b]))} · up to ${pr}% chance</p>`; }
-    // ground: soil temperature now and modelled soil moisture against its last 3 months
-    const sm = h.soil_moisture_3_to_9cm.slice(0, i0 + 1).filter(x => x != null), stt = h.soil_temperature_6cm[i0 - 1] ?? h.soil_temperature_6cm[i0];
-    if (sm.length > 200) { const now = sm.at(-1), lo = Math.min(...sm), hi = Math.max(...sm), rel = hi - lo > 1e-3 ? Math.round(100 * (now - lo) / (hi - lo)) : null, wk = sm.at(-169);
-      gb.innerHTML = `<div class="hv">${fT(stt)}</div><p class="hs">soil, top 2–3 in</p><p class="hs">Soil moisture: ${rel == null ? 'steady' : `<b>${rel}%</b> of the way from the driest to the wettest it has been in 3 months`}${wk != null ? `, ${now - wk > 0.01 ? 'wetter' : now - wk < -0.01 ? 'drier' : 'about the same'} than a week ago` : ''}.</p>`; }
-    else gb.innerHTML = `<div class="hv">${fT(stt)}</div><p class="hs">soil, top 2–3 in</p>`;
-  } catch (e) { if (run === spotRun) { box.innerHTML = '<p class="hs">Forecast isn’t reachable right now.</p>'; gb.innerHTML = '<p class="hs">Not reachable right now.</p>'; } }
+      const t = ms => new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: 'numeric' }), inH = Math.round((T[a] - now) / HOUR);
+      box.innerHTML = `<div class="hv">${fIn(tot)}</div><p class="hs">${esc(t(T[a]))} – ${esc(t(T[b]))}<br>${inH <= 0 ? 'starting now' : inH < 48 ? `in ${inH} hours` : `in ${Math.round(inH / 24)} days`} · up to ${pr}% chance</p>`; }
+    // ground: modelled soil moisture against its last 3 months, and the top-layer temperature now
+    const mo = h.soil_moisture_3_to_9cm.slice(0, i0 + 1).filter(x => x != null), stt = h.soil_temperature_6cm[ic];
+    let moTxt = '';
+    if (mo.length > 200) { const nowM = mo.at(-1), lo = Math.min(...mo), hi = Math.max(...mo), rel = hi - lo > 1e-3 ? Math.round(100 * (nowM - lo) / (hi - lo)) : null, wk = mo.at(-169);
+      moTxt = `<p class="hs">Moisture: ${rel == null ? 'steady' : `<b>${rel}%</b> of its 3-month range`}${wk != null ? `, ${nowM - wk > 0.01 ? 'wetter' : nowM - wk < -0.01 ? 'drier' : 'same as'} ${nowM - wk > 0.01 || nowM - wk < -0.01 ? 'than ' : ''}a week ago` : ''}</p>`; }
+    gb.innerHTML = (soil4 || (stt != null ? `<div class="hv">${fT(stt)}</div><p class="hs">top 2–3 in, now</p>` : '')) + (soil4 && stt != null ? `<p class="hs">Top 2–3 in now: ${fT(stt)}</p>` : '') + moTxt;
+  } catch (e) { if (run === spotRun) { box.innerHTML = '<p class="hs">Forecast isn’t reachable right now.</p>'; if (!soil4) gb.innerHTML = '<p class="hs">Not reachable right now.</p>'; } }
 }
 const offs = s => { const a = Math.abs(s), h = String(Math.floor(a / 3600)).padStart(2, '0'), m = String(Math.floor(a % 3600 / 60)).padStart(2, '0'); return (s < 0 ? '-' : '+') + h + ':' + m; };
 function drawTotals(rows) {
@@ -336,7 +362,7 @@ function drawCal(rows, f, finds) {
     const p = r ? r.p : fcd ? fcd.p : null; if (r && r.p) tot += r.p;
     const w = p == null ? '' : p >= 0.75 ? ' w3' : p >= 0.25 ? ' w2' : p >= 0.02 ? ' w1' : '', snow = r && r.p >= 0.02 && r.hi != null && r.hi <= 34 ? ' snow' : '';
     const tipTxt = r ? `${dShort(iso)}: ${fIn(r.p)}${r.hi != null ? `, high ${fT(r.hi)}, low ${fT(r.lo)}` : ''}` : fcd ? `${dShort(iso)} forecast: ${fcd.pr}% chance, ${fIn(fcd.p)}` : dShort(iso);
-    cells += `<div class="c${r ? w : fcd ? ' fc' + w : ''}${snow}${iso === t ? ' today' : ''}" title="${esc(tipTxt)}${fd.has(iso) ? ' · you found fungi here' : ''}"><span class="n">${d}</span><span class="v${r && !r.p ? ' muted' : ''}">${r ? (r.p ? fIn(r.p, false) : '0') : fcd ? `${fcd.pr ?? '–'}% ${fIn(fcd.p, false)}` : ''}</span>${fd.has(iso) ? '<span class="find"></span>' : ''}</div>`; }
+    cells += `<div class="c${r ? w : fcd ? ' fc' + w : ''}${snow}${iso === t ? ' today' : ''}" title="${esc(tipTxt)}${fd.has(iso) ? ' · you found fungi here' : ''}"><span class="n">${d}</span><span class="v${r && !r.p ? ' muted' : ''}">${r ? (r.p ? fIn(r.p, false) : '0') : fcd ? fIn(fcd.p, false) : ''}</span>${fcd ? `<span class="pr">${fcd.pr ?? '–'}%</span>` : ''}${fd.has(iso) ? '<span class="find"></span>' : ''}</div>`; }
   $('#cal').innerHTML = cells;
   const mr = rows.filter(r => r.date.startsWith(calMonth)), mn = mr.reduce((a, r) => a + (r.n || 0), 0);
   $('#calSum').textContent = mr.length ? `${fIn(tot)} so far${mn > 0.1 ? ` · normal for these days ${fIn(mn)}` : ''}` : '';

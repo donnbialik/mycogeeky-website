@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en" data-tier="lab">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script src="/investigate/toolbar.js" defer></script><!-- MycoView tool bar (built from src/data/tools.ts) -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rain Pockets · MycoView</title>
+<link rel="stylesheet" href="/fonts/mycoview.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script>try{const t=JSON.parse(localStorage.getItem('rain.theme'));if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<style>
+:root{
+  /* MycoView Research Workbench palette (same as the other Workbench tools) */
+  --bg:#F2F5F3; --surface:#FFFFFF; --surface-2:#E8EFEB; --ink:#15201B; --muted:#56655E; --line:#D2DCD7;
+  --accent:#1D6B55; --accent-ink:#FFFFFF; --good:#2E7D4F; --warn:#A86E14; --bad:#B4412F;
+  --f-display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --rain:#1f5fa8; color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0E1412; --surface:#151D1A; --surface-2:#1C2622; --ink:#E2EAE6; --muted:#93A39B; --line:#2A3631;
+  --accent:#5CC3A2; --accent-ink:#0B1310; --good:#5FC08A; --warn:#E0A84A; --bad:#E57A66; --rain:#7fb4ef; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--f-body);overflow-x:clip}
+a{color:var(--accent)}
+h1,h2,h3{font-family:var(--f-display);font-weight:600;text-wrap:balance;margin:0;letter-spacing:.01em}
+h1{font-size:22px} h2{font-size:17px}
+.muted{color:var(--muted)} .hidden{display:none!important}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:14px max(16px,env(safe-area-inset-left)) 14px max(16px,env(safe-area-inset-right));border-bottom:1px solid var(--line);background:var(--surface)}
+.brand{display:flex;flex-direction:column;gap:2px}
+.brand p{margin:0;color:var(--muted);font-size:12.5px}
+.site-home{align-self:flex-start;font-size:12px;font-weight:600;color:var(--accent);text-decoration:none;margin-bottom:2px}
+.site-home:hover{text-decoration:underline}
+.sources{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.srcchip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;font-size:12px;background:var(--surface);white-space:nowrap;cursor:help}
+.srcchip .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.srcchip.live .dot{background:var(--good)} .srcchip.fail .dot{background:var(--bad)}
+.srcchip .st{color:var(--muted)}
+.steps{background:var(--surface-2);border-bottom:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right))}
+.steps ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 20px}
+.steps li{display:flex;gap:9px;align-items:flex-start;font-size:13px}
+.stepn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:600 12px/1 var(--f-body);margin-right:9px}
+.steps .stepn{margin-right:0;margin-top:-1px}
+main{max-width:1440px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-right)) 48px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 18px;min-width:0}
+.card h2{display:flex;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.card h2 .sub{font:400 12.5px var(--f-body);color:var(--muted);margin-left:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+label.inline{flex-direction:row;align-items:center;gap:7px;color:var(--ink)}
+input[type=text],input[type=number],input[type=date],select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:7px 9px;width:100%;min-width:0}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{font:inherit;font-size:13px;font-weight:500;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);border-radius:5px;padding:6px 12px;cursor:pointer;min-height:36px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:8px 18px;font-weight:600;min-height:44px}
+button.ghost{background:transparent}
+button.mini{font-size:11.5px;padding:2px 8px;min-height:26px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.hint{font-size:12px;color:var(--muted);margin:6px 0 0}
+.msg{color:var(--bad);font-size:13px;margin-top:8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.planner{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:16px;align-items:start}
+#map{height:520px;border-radius:6px;border:1px solid var(--line)}
+.leaflet-image-layer.rainlayer{image-rendering:pixelated;image-rendering:crisp-edges}
+.vform{display:grid;gap:10px;align-content:start}
+.vform label{display:grid;gap:4px}
+.vform label.inline{display:flex}
+.mapfoot{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:6px 14px}
+.mapfoot .seg button{min-height:30px;font-size:12px;padding:2px 9px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{min-height:34px;padding:4px 10px;font-size:12.5px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.custom{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ac{position:relative;display:block}
+.aclist{position:absolute;z-index:1000;left:0;right:0;top:100%;margin:2px 0 0;padding:4px 0;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.15);max-height:280px;overflow:auto;color:var(--ink);font-size:13px}
+.aclist li{padding:6px 10px;cursor:pointer}
+.aclist li:hover{background:var(--surface-2)}
+.status{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:14px;padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:8px;font-size:13px}
+.status .bar{flex:1 1 200px;height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden}
+.status .bar span{display:block;height:100%;width:0;background:var(--rain);transition:width .25s}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:6px;padding:9px 11px;background:var(--surface)}
+.tile .v{font-family:var(--f-mono);font-size:21px;white-space:nowrap}
+.tile .k{font-size:12px;color:var(--muted)}
+.tile .s{font-size:11.5px;color:var(--muted)}
+.finding{font-size:15px;margin:0 0 12px;max-width:80ch}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:0;margin-top:8px;font-size:11px;color:var(--muted)}
+.legend .sw{display:flex;flex-direction:column;align-items:center;min-width:34px}
+.legend .sw i{display:block;width:100%;height:10px}
+.legend .t{margin-right:8px;font-size:12px}
+.pin{background:var(--ink);color:var(--bg);border:2px solid var(--bg);border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font:700 12px/1 var(--f-body);box-shadow:0 1px 4px rgba(0,0,0,.4)}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{background:var(--surface-2);font-weight:600;font-size:12px}
+td.num,th.num{text-align:right;white-space:nowrap}
+td.coord{font-family:var(--f-mono);font-size:12px;white-space:nowrap}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:6px}
+.links a{display:inline-block;white-space:nowrap;margin-right:10px;font-size:12.5px}
+td.links{min-width:120px}
+.rank{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:700;font-size:12px}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.daybars{display:flex;align-items:flex-end;gap:3px;height:96px;margin-top:10px;padding-bottom:18px;position:relative}
+.db{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;position:relative;min-width:0}
+.db span{display:block;width:72%;max-width:24px;background:var(--rain);border-radius:3px 3px 0 0;min-height:1px}
+.db.na span{background:var(--line)}
+.db em{position:absolute;bottom:-17px;font-style:normal;font-family:var(--f-mono);font-size:10px;color:var(--muted);white-space:nowrap}
+.note{font-size:12px;color:var(--muted);margin:8px 0 0}
+.warnbox{border-left:4px solid var(--warn);background:var(--surface-2);padding:8px 12px;border-radius:4px;font-size:13px;margin:10px 0 0}
+details.method summary{cursor:pointer;font-weight:600;color:var(--accent)}
+details.method li{margin-bottom:6px}
+.g2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;margin-top:14px}
+@media (max-width:980px){.planner,.g2{grid-template-columns:1fr}#map{height:400px}}
+@media (max-width:600px){#map{height:340px}.tile .v{font-size:18px}
+  .stack thead{display:none}.stack tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start!important;white-space:normal}
+  .stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--muted);font-size:12px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="/investigate/shared/lab-tool.css"><!-- Lab tier theme -->
+<script src="/investigate/shared/lab-theme.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <a class="site-home" href="/investigate/#workbench">← MycoView Research Workbench</a>
+    <h1>Rain Pockets</h1>
+    <p>Where the rain actually fell: 1 km radar totals across an area, with the wettest pockets ranked.</p>
+  </div>
+  <div class="sources">
+    <span class="srcchip" id="src-iem" title="NOAA MRMS radar rainfall, served by the Iowa Environmental Mesonet"><span class="dot"></span>NOAA MRMS via IEM <span class="st">checking…</span></span>
+    <button id="themeBtn" class="ghost" type="button" style="font-size:12px">Theme</button>
+  </div>
+</header>
+<nav class="steps" aria-label="How to use this tool">
+  <ol>
+    <li><span class="stepn">1</span><span><strong>Pick the area</strong>: tap the map, search a park or town, or use where you are</span></li>
+    <li><span class="stepn">2</span><span><strong>Pick the time</strong>: the last 1–7 days, or any stretch since 2018</span></li>
+    <li><span class="stepn">3</span><span><strong>Read the map</strong>: darker blue got more rain; numbered pins are the wettest pockets</span></li>
+    <li><span class="stepn">4</span><span><strong>Go look</strong>: open a pocket in Plan a Visit or see what has been found near it</span></li>
+  </ol>
+</nav>
+<main>
+  <section class="card">
+    <div class="planner">
+      <div>
+        <div class="row" style="margin-bottom:8px">
+          <span class="ac" style="flex:1;min-width:200px"><input type="text" id="placeQ" placeholder="Search a park or town, e.g. Cuyahoga Valley" aria-label="Search a place" aria-autocomplete="list" aria-controls="placeList"><ul class="aclist hidden" id="placeList" role="listbox"></ul></span>
+          <button type="button" id="hereBtn">Use my location</button>
+        </div>
+        <div id="map" data-nocopy></div>
+        <div class="mapfoot hidden" id="mapfoot"><div class="legend" id="legend" aria-label="Map colour key"></div>
+          <div class="seg" id="colSeg" role="group" aria-label="Map colours"><button type="button" data-c="rel" aria-pressed="true">Colours: within this area</button><button type="button" data-c="fixed" aria-pressed="false">Fixed amounts</button><button type="button" class="mv-i" data-help="colours" aria-label="What do the colour choices mean?" aria-expanded="false" aria-controls="mv-pop">i</button></div></div>
+        <p class="hint" id="spotTxt">Tap the map to set the centre of the area.</p>
+      </div>
+      <form id="form" class="vform" autocomplete="off">
+        <label><span>Area<button type="button" class="mv-i" data-help="radius" aria-label="What does Area mean?" aria-expanded="false" aria-controls="mv-pop">i</button></span>
+          <select id="radius"><option value="5">5 km around the centre</option><option value="10">10 km</option><option value="20" selected>20 km</option><option value="35">35 km</option><option value="60">60 km</option></select>
+        </label>
+        <div><span class="muted" style="font-size:12.5px">Rain in the last<button type="button" class="mv-i" data-help="window" aria-label="What does the time window mean?" aria-expanded="false" aria-controls="mv-pop">i</button></span>
+          <div class="seg" id="winSeg" role="group" aria-label="Time window" style="margin-top:4px">
+            <button type="button" data-w="24">24 h</button><button type="button" data-w="48">2 days</button><button type="button" data-w="72">3 days</button><button type="button" data-w="120">5 days</button><button type="button" data-w="168" aria-pressed="true">7 days</button><button type="button" data-w="custom">Other dates…</button>
+          </div>
+        </div>
+        <div class="custom hidden" id="customWrap">
+          <label><span>Days<button type="button" class="mv-i" data-help="days" aria-label="What does Days mean?" aria-expanded="false" aria-controls="mv-pop">i</button></span><input type="number" id="days" min="1" max="60" value="14" inputmode="numeric"></label>
+          <label><span>Ending the morning of</span><input type="date" id="endDate" min="2018-01-04"></label>
+          <p class="hint" style="grid-column:1/-1;margin:0" id="customHint"></p>
+        </div>
+        <label><span>Count as a good soaking<button type="button" class="mv-i" data-help="soak" aria-label="What does good soaking mean?" aria-expanded="false" aria-controls="mv-pop">i</button></span>
+          <select id="soak"><option value="12.7">0.5 in (13 mm) or more</option><option value="25.4" selected>1 in (25 mm) or more</option><option value="38.1">1.5 in (38 mm) or more</option><option value="50.8">2 in (51 mm) or more</option></select>
+        </label>
+        <label class="inline"><input type="checkbox" id="mmUnits"> Show millimetres instead of inches</label>
+        <button class="primary" id="goBtn" type="submit">Find the wet pockets</button>
+        <p class="hint">New here? <a href="#" id="example">Try an example: Cuyahoga Valley, last 7 days</a></p>
+        <div id="formMsg" class="msg" role="alert"></div>
+      </form>
+    </div>
+  </section>
+
+  <section id="statusBox" class="status hidden" aria-live="polite">
+    <span id="statusTxt"></span><span class="bar"><span id="statusBar"></span></span>
+  </section>
+
+  <div id="out" class="hidden">
+    <section class="card" style="margin-top:14px">
+      <h2>What fell<span class="sub" id="whenSub"></span></h2>
+      <p class="finding" id="finding"></p>
+      <div class="tiles" id="tiles"></div>
+      <div id="warns"></div>
+    </section>
+
+    <div class="g2">
+      <section class="card">
+        <h2>Wettest pockets<button type="button" class="mv-i" data-help="pocket" aria-label="What is a pocket?" aria-expanded="false" aria-controls="mv-pop">i</button><span class="sub" id="pocketSub"></span></h2>
+        <div id="pockets"></div>
+        <div class="row" style="margin-top:10px"><button type="button" id="csvBtn">Download pockets (CSV)</button><button type="button" id="linkBtn">Copy link to this view</button><span class="hint" id="copyMsg" style="margin:0"></span></div>
+      </section>
+      <section class="card">
+        <h2>Day by day at the centre<button type="button" class="mv-i" data-help="daily" aria-label="What does Day by day mean?" aria-expanded="false" aria-controls="mv-pop">i</button></h2>
+        <div id="daily"><p class="note">Loading…</p></div>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:14px">
+      <details class="method">
+        <summary>Methods, sources and limits</summary>
+        <ul>
+          <li><b>Data.</b> Rain totals are NOAA’s <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener">Multi-Radar/Multi-Sensor (MRMS)</a> radar-only precipitation estimate on a 0.01° grid (about 1.1 km north–south and 0.85 km east–west in Ohio), as accumulated and published by the <a href="https://mesonet.agron.iastate.edu/GIS/rasters.php?rid=8" target="_blank" rel="noopener">Iowa Environmental Mesonet (IEM)</a>. The image files cover the lower 48 states; this page downloads them and reads only the cells in your area.</li>
+          <li><b>Radar-only.</b> These totals are not adjusted to rain gauges. Radar is good at <em>where</em> rain fell and how much more one place got than another, which is what the pockets show; its absolute totals can be off, most often too low far from a radar or in winter, and too high under the melting layer in cool-season rain. Snow and sleet are counted as the radar estimates them, not as melted liquid measured in a gauge.</li>
+          <li><b>Time windows.</b> “Last 24 h” to “last 7 days” end at the most recent hour IEM has processed (shown above the results); windows longer than 3 days join IEM’s latest 3-day total to its archived totals for the hours before. “Other dates” are whole days ending at 12:00 UTC (7 am EST, 8 am EDT), the time most volunteer rain gauges are read; they are built from IEM’s archived 3-day, 2-day and 1-day totals.</li>
+          <li><b>Values.</b> IEM stores each total in steps: 0.25 mm up to 25 mm, 1.25 mm up to 125 mm and 5 mm above that. Cells radar could not see are left out and counted in the warnings.</li>
+          <li><b>Pockets.</b> Each cell’s total is averaged with its eight neighbours (about 3 km across) so one noisy radar cell can’t make a pocket. Pockets are the highest points of that smoothed surface, at least 3 km apart (more for big areas), ranked by total. “Pocket size” is the connected area within a quarter of the way from the pocket’s peak down to the area’s typical (median) total.</li>
+          <li><b>Normal and day by day.</b> The daily bars and the normal come from IEM’s daily reanalysis at the centre point, on a grid of about 14 km, by calendar day. They are context for the area, not for one pocket.</li>
+          <li><b>What it can’t tell you.</b> Rain is one factor. Soil, slope, canopy, drainage and what fell in the weeks before all change how wet the ground is now, and fruiting usually lags a soaking by days to weeks.</li>
+        </ul>
+      </details>
+    </section>
+  </div>
+  <p class="note" style="margin-top:22px">Experimental and not independently evaluated. Rainfall: NOAA MRMS, processed and served by the <a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>, Iowa State University. Basemap: USGS The National Map. Runs in your browser: only the area’s centre point is sent to IEM for the daily figures; place searches go to iNaturalist.</p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="/investigate/shared/help.js"></script>
+<script>
+(() => {
+'use strict';
+const IEM = 'https://mesonet.agron.iastate.edu', INAT = 'https://api.inaturalist.org';
+const GRID = { w: 7000, h: 3500, lat0: 54.995, lon0: -129.995, d: 0.01 }; // pixel centres, from IEM's .wld files
+const KM_LAT = 111.32;
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return ymd(d); };
+const niceDate = (d, withTime) => d.toLocaleString(undefined, withTime ? { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', year: 'numeric' });
+const mmUnits = () => $('#mmUnits').checked;
+const fmtR = (mm, unit = true) => { if (mm == null || !Number.isFinite(mm)) return '—';
+  if (mmUnits()) return `${mm < 10 ? mm.toFixed(1) : Math.round(mm)}${unit ? ' mm' : ''}`;
+  const i = mm / 25.4; return `${i < 10 ? i.toFixed(2) : i.toFixed(1)}${unit ? ' in' : ''}`; };
+function setChip(cls, text) { const c = $('#src-iem'); c.classList.remove('live', 'fail'); if (cls) c.classList.add(cls); c.querySelector('.st').textContent = text; }
+function status(txt, frac) { $('#statusBox').classList.remove('hidden'); $('#statusTxt').textContent = txt; if (frac != null) $('#statusBar').style.width = Math.round(frac * 100) + '%'; }
+
+/* IEM 8-bit MRMS encoding (GIS/rasters.php?rid=8): 0 = none; 1–100 = 0.25 mm steps; 101–180 = 1.25 mm; 181–254 = 5 mm; 255 = missing. */
+const LUT = new Float32Array(256);
+for (let i = 0; i < 256; i++) LUT[i] = i === 255 ? NaN : i <= 100 ? i * 0.25 : i <= 180 ? 25 + (i - 100) * 1.25 : 125 + (i - 180) * 5;
+
+/* ---------- PNG reader: download one CONUS raster, decode only the rows needed, return the window's palette indices ---------- */
+async function fetchBytes(url, onBytes) {
+  const r = await fetch(url);
+  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+  const total = +r.headers.get('content-length') || 0;
+  if (!r.body || !total) { const b = new Uint8Array(await r.arrayBuffer()); onBytes(b.length, b.length); return b; }
+  const out = new Uint8Array(total), rd = r.body.getReader(); let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break;
+    if (got + value.length > out.length) { const bigger = new Uint8Array(Math.max(out.length * 2, got + value.length)); bigger.set(out.subarray(0, got)); return finishGrow(bigger, got, value, rd, onBytes, total); }
+    out.set(value, got); got += value.length; onBytes(got, total); }
+  return out.subarray(0, got);
+}
+async function finishGrow(buf, got, value, rd, onBytes, total) {
+  buf.set(value, got); got += value.length;
+  for (;;) { const { done, value: v } = await rd.read(); if (done) break;
+    if (got + v.length > buf.length) { const b = new Uint8Array((got + v.length) * 2); b.set(buf.subarray(0, got)); buf = b; }
+    buf.set(v, got); got += v.length; onBytes(got, Math.max(total, got)); }
+  return buf.subarray(0, got);
+}
+async function readWindow(bytes, win) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0) !== 0x89504E47) throw new Error('not a PNG');
+  let p = 8, w = 0, h = 0; const idat = [];
+  while (p < bytes.length) {
+    const len = dv.getUint32(p), type = String.fromCharCode(bytes[p + 4], bytes[p + 5], bytes[p + 6], bytes[p + 7]);
+    if (type === 'IHDR') { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12);
+      if (bytes[p + 16] !== 8 || bytes[p + 17] !== 3 || bytes[p + 20] !== 0) throw new Error('unexpected PNG format'); }
+    else if (type === 'IDAT') idat.push(bytes.subarray(p + 8, p + 8 + len));
+    else if (type === 'IEND') break;
+    p += 12 + len;
+  }
+  if (w !== GRID.w || h !== GRID.h) throw new Error(`unexpected raster size ${w}×${h}`);
+  const src = new ReadableStream({ start(c) { idat.forEach(b => c.enqueue(b)); c.close(); } });
+  const rd = src.pipeThrough(new DecompressionStream('deflate')).getReader();
+  const W = win.c1 - win.c0 + 1, out = new Uint8Array(W * (win.r1 - win.r0 + 1)).fill(255);
+  const rowLen = w + 1; let row = new Uint8Array(rowLen), fill = 0, prev = new Uint8Array(w), cur = new Uint8Array(w), y = 0;
+  outer: for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    let o = 0;
+    while (o < value.length) {
+      const n = Math.min(rowLen - fill, value.length - o); row.set(value.subarray(o, o + n), fill); fill += n; o += n;
+      if (fill < rowLen) break;
+      const f = row[0];
+      if (f === 0) cur.set(row.subarray(1));
+      else if (f === 1) { cur[0] = row[1]; for (let i = 1; i < w; i++) cur[i] = (row[i + 1] + cur[i - 1]) & 255; }
+      else if (f === 2) { for (let i = 0; i < w; i++) cur[i] = (row[i + 1] + prev[i]) & 255; }
+      else if (f === 3) { cur[0] = (row[1] + (prev[0] >> 1)) & 255; for (let i = 1; i < w; i++) cur[i] = (row[i + 1] + ((cur[i - 1] + prev[i]) >> 1)) & 255; }
+      else if (f === 4) { cur[0] = (row[1] + prev[0]) & 255;
+        for (let i = 1; i < w; i++) { const a = cur[i - 1], b = prev[i], c = prev[i - 1], pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c);
+          cur[i] = (row[i + 1] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255; } }
+      else throw new Error('bad PNG filter');
+      if (y >= win.r0) out.set(cur.subarray(win.c0, win.c1 + 1), (y - win.r0) * W);
+      const t = prev; prev = cur; cur = t; fill = 0; y++;
+      if (y > win.r1) { rd.cancel().catch(() => {}); break outer; }
+    }
+  }
+  return out;
+}
+
+/* ---------- which files make up a window ---------- */
+const liveUrl = h => `${IEM}/data/gis/images/4326/mrms/p${h}h`;
+// Archive files exist for every hour: p24h/p48h/p72h_YYYYMMDDHH00 is the total for the hours ending then (UTC).
+const archUrl = (h, end) => { const y = end.getUTCFullYear(), m = pad(end.getUTCMonth() + 1), d = pad(end.getUTCDate()); return `${IEM}/archive/data/${y}/${m}/${d}/GIS/mrms/p${h}h_${y}${m}${d}${pad(end.getUTCHours())}00.png`; };
+const HOUR = 36e5;
+function blocksBack(end, hours) { // cover `hours` ending at `end` with 72 h files plus a 48 or 24 h remainder
+  const out = []; let t = end.getTime(), rem = hours;
+  while (rem >= 72) { out.push({ h: 72, end: new Date(t) }); t -= 72 * HOUR; rem -= 72; }
+  if (rem >= 48) { out.push({ h: 48, end: new Date(t) }); t -= 48 * HOUR; rem -= 48; }
+  if (rem >= 24) out.push({ h: 24, end: new Date(t) });
+  return out;
+}
+const archivePlan = (days, endIso) => blocksBack(new Date(endIso + 'T12:00:00Z'), days * 24);
+async function getJSON(url) { for (let i = 0; i < 3; i++) { try { const r = await fetch(url, { cache: 'no-store' }); if (r.ok) return await r.json(); if (r.status === 404) break; } catch (e) {} await sleep(1200 * (i + 1)); } throw new Error('not reachable'); }
+function latestArchiveEnd() { const n = new Date(); const d = ymd(n); return n.getUTCHours() >= 13 ? d : addDays(d, -1); }
+
+/* ---------- state, map ---------- */
+const S = { centre: null, win: 168, result: null, cache: new Map(), run: 0 };
+let map, marker, circle, rainLayer, pinLayer, popup;
+const accent = () => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1D6B55';
+function initMap() {
+  map = L.map('map', { scrollWheelZoom: false }).setView([41.24, -81.55], 9);
+  L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, maxNativeZoom: 16, attribution: 'Basemap: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS The National Map</a> · Rain: NOAA MRMS via IEM' }).addTo(map);
+  pinLayer = L.layerGroup().addTo(map);
+  map.on('click', e => { if (S.result && cellAt(e.latlng.lat, e.latlng.lng)) showCell(e.latlng); else { clearResult(); setCentre(e.latlng.lat, e.latlng.lng); } });
+}
+function clearResult() { S.result = null; if (rainLayer) { rainLayer.remove(); rainLayer = null; } pinLayer.clearLayers(); $('#mapfoot').classList.add('hidden'); }
+function setCentre(lat, lon, label, zoom) {
+  S.centre = { lat, lon, label: label || null };
+  const r = +$('#radius').value * 1000, c = accent();
+  if (marker) marker.setLatLng([lat, lon]); else marker = L.circleMarker([lat, lon], { radius: 5, color: c, fillColor: c, fillOpacity: 1, interactive: false }).addTo(map);
+  if (circle) { circle.setLatLng([lat, lon]); circle.setRadius(r); } else circle = L.circle([lat, lon], { radius: r, color: c, weight: 2, fill: false, interactive: false }).addTo(map);
+  if (zoom) map.setView([lat, lon], zoom); else if (!map.getBounds().contains(circle.getBounds())) map.fitBounds(circle.getBounds(), { padding: [10, 10] });
+  $('#spotTxt').textContent = `${label ? label + ' · ' : ''}${lat.toFixed(4)}, ${lon.toFixed(4)}. ${S.result ? 'Tap inside the shaded area to read a value there.' : 'Tap the map to move the centre.'}`;
+}
+$('#radius').addEventListener('change', () => { clearResult(); if (S.centre) { setCentre(S.centre.lat, S.centre.lon, S.centre.label); map.fitBounds(circle.getBounds(), { padding: [10, 10] }); } });
+
+/* place search (iNaturalist places, as in Plan a Visit) */
+(function () {
+  const input = $('#placeQ'), list = $('#placeList'); let timer = null, items = [];
+  const close = () => list.classList.add('hidden');
+  input.addEventListener('input', () => { clearTimeout(timer); const q = input.value.trim(); if (q.length < 2) { close(); return; }
+    timer = setTimeout(async () => { try { const r = await fetch(`${INAT}/v1/places/autocomplete?q=${encodeURIComponent(q)}&per_page=8`); const d = await r.json();
+      items = d.results.filter(p => p.location); list.innerHTML = items.map((p, i) => `<li role="option" data-i="${i}">${esc(p.display_name)}</li>`).join(''); list.classList.toggle('hidden', !items.length); } catch (e) { close(); } }, 250); });
+  list.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (!li) return; e.preventDefault(); const p = items[+li.dataset.i];
+    const [lat, lon] = p.location.split(',').map(Number); input.value = p.display_name; close(); setCentre(lat, lon, p.display_name); map.fitBounds(circle.getBounds(), { padding: [10, 10] }); });
+  input.addEventListener('blur', () => setTimeout(close, 150));
+})();
+$('#hereBtn').onclick = () => {
+  if (!navigator.geolocation) { $('#formMsg').textContent = 'This browser can’t share its location.'; return; }
+  $('#hereBtn').disabled = true;
+  navigator.geolocation.getCurrentPosition(p => { $('#hereBtn').disabled = false; setCentre(p.coords.latitude, p.coords.longitude, 'Your location'); map.fitBounds(circle.getBounds(), { padding: [10, 10] }); },
+    () => { $('#hereBtn').disabled = false; $('#formMsg').textContent = 'Couldn’t get your location; tap the map instead.'; }, { timeout: 15000 });
+};
+
+/* time window controls */
+function setWin(w) { S.win = w; document.querySelectorAll('#winSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.w === String(w)))); $('#customWrap').classList.toggle('hidden', w !== 'custom'); customHint(); }
+$('#winSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setWin(b.dataset.w === 'custom' ? 'custom' : +b.dataset.w); });
+function customHint() { const d = Math.max(1, Math.min(60, Math.round(+$('#days').value || 14))), e = $('#endDate').value; if (!e) return;
+  const files = archivePlan(d, e).length; $('#customHint').textContent = `${niceDate(new Date(addDays(e, -d) + 'T12:00:00Z'))} 7 am to ${niceDate(new Date(e + 'T12:00:00Z'))} 7 am (EST). Downloads ${files} file${files > 1 ? 's' : ''}, about ${files * 3} MB.`; }
+$('#days').addEventListener('input', customHint); $('#endDate').addEventListener('input', customHint);
+
+/* ---------- run ---------- */
+function windowFor(c, rKm) {
+  const dLat = rKm / KM_LAT, dLon = rKm / (KM_LAT * Math.cos(c.lat * Math.PI / 180));
+  const r0 = Math.max(0, Math.floor((GRID.lat0 - (c.lat + dLat)) / GRID.d)), r1 = Math.min(GRID.h - 1, Math.ceil((GRID.lat0 - (c.lat - dLat)) / GRID.d));
+  const c0 = Math.max(0, Math.floor((c.lon - dLon - GRID.lon0) / GRID.d)), c1 = Math.min(GRID.w - 1, Math.ceil((c.lon + dLon - GRID.lon0) / GRID.d));
+  return { r0, r1, c0, c1 };
+}
+async function loadIndices(url, win, prog) {
+  const key = `${url}|${win.r0},${win.r1},${win.c0},${win.c1}`;
+  if (S.cache.has(key)) { prog(1); return S.cache.get(key); }
+  let bytes;
+  for (let i = 0; i < 3; i++) {
+    try { bytes = await fetchBytes(url, (g, t) => prog(0.9 * g / t)); break; }
+    catch (e) { if (e.status === 404 || i === 2) throw e; await sleep(1500 * (i + 1)); }
+  }
+  const idx = await readWindow(bytes, win); prog(1);
+  if (S.cache.size > 40) S.cache.delete(S.cache.keys().next().value);
+  S.cache.set(key, idx); return idx;
+}
+async function build() {
+  $('#formMsg').textContent = '';
+  if (!S.centre) { $('#formMsg').textContent = 'Pick an area first: tap the map or search a place.'; return; }
+  const c = S.centre, rKm = +$('#radius').value;
+  if (c.lat < 20.5 || c.lat > 54.5 || c.lon < -129.5 || c.lon > -60.5) { $('#formMsg').textContent = 'Radar rainfall here covers the lower 48 states and nearby areas only.'; return; }
+  const run = ++S.run, win = windowFor(c, rKm);
+  let jobs, label, endTime, startTime;
+  if (S.win === 'custom') {
+    const days = Math.max(1, Math.min(60, Math.round(+$('#days').value || 14))), end = $('#endDate').value;
+    if (!end || end < '2018-01-04' || end > latestArchiveEnd()) { $('#formMsg').textContent = `Choose an end date between Jan 4, 2018 and ${niceDate(new Date(latestArchiveEnd() + 'T12:00:00Z'))}.`; return; }
+    jobs = archivePlan(days, end).map(b => ({ url: archUrl(b.h, b.end), h: b.h, end: b.end }));
+    startTime = new Date(addDays(end, -days) + 'T12:00:00Z'); endTime = new Date(end + 'T12:00:00Z'); label = `${days} day${days > 1 ? 's' : ''}`;
+  } else {
+    // IEM's live files past 72 h stopped updating in 2023, so longer windows are the live 72 h file plus archive files joined onto its start.
+    const h = S.win, lh = Math.min(h, 72); label = h === 24 ? '24 hours' : `${h / 24} days`;
+    let m; try { m = await getJSON(liveUrl(lh) + '.json'); } catch (e) { $('#formMsg').textContent = 'Couldn’t reach IEM for the latest radar rainfall. Try again in a minute.'; setChip('fail', 'not reachable'); return; }
+    endTime = new Date(m.meta.end_valid); startTime = new Date(endTime.getTime() - h * HOUR);
+    if (Date.now() - endTime > 12 * HOUR) { $('#formMsg').textContent = `IEM’s latest radar file ends ${niceDate(endTime, true)}, so it is out of date; try “Other dates” instead.`; return; }
+    jobs = [{ url: liveUrl(lh) + '.png', h: lh, live: true }].concat(blocksBack(new Date(endTime.getTime() - lh * HOUR), h - lh).map(b => ({ url: archUrl(b.h, b.end), h: b.h, end: b.end })));
+  }
+  $('#goBtn').disabled = true;
+  const fr = new Array(jobs.length).fill(0), prog = i => f => { fr[i] = f; if (run === S.run) status(`Downloading radar rainfall (${jobs.length} file${jobs.length > 1 ? 's' : ''})…`, fr.reduce((a, b) => a + b, 0) / jobs.length); };
+  status('Downloading radar rainfall…', 0);
+  const H = win.r1 - win.r0 + 1, W = win.c1 - win.c0 + 1, sum = new Float32Array(H * W), missing = []; let okFiles = 0;
+  try {
+    let next = 0;
+    const worker = async () => { while (next < jobs.length) { const i = next++, j = jobs[i];
+      let idx; try { idx = await loadIndices(j.url, win, prog(i)); }
+      catch (e) { if (e.status === 404 && j.h > 24 && !j.live) { // fall back to single days for a missing multi-day file
+          const subs = Array.from({ length: j.h / 24 }, (_, k) => new Date(j.end.getTime() - k * 24 * HOUR));
+          for (const d of subs) { try { const s = await loadIndices(archUrl(24, d), win, () => {}); add(s); } catch (e2) { missing.push(new Date(d.getTime() - 24 * HOUR)); } }
+          prog(i)(1); continue; }
+        if (e.status === 404 && !j.live) { missing.push(new Date(j.end.getTime() - j.h * HOUR)); prog(i)(1); continue; } throw e; }
+      add(idx); } };
+    const add = idx => { okFiles++; for (let k = 0; k < idx.length; k++) sum[k] = Number.isNaN(sum[k]) ? NaN : sum[k] + LUT[idx[k]]; };
+    await Promise.all([worker(), worker(), worker()].slice(0, Math.min(3, jobs.length)));
+    if (run !== S.run) return;
+    if (!okFiles) throw new Error('IEM has no radar file for that time yet');
+    setChip('live', 'live');
+  } catch (e) {
+    if (run === S.run) { $('#statusBox').classList.add('hidden'); $('#formMsg').textContent = `Couldn’t get the radar rainfall (${e.message}). IEM may be busy; try again in a minute.`; setChip('fail', 'not reachable'); $('#goBtn').disabled = false; }
+    return;
+  }
+  $('#goBtn').disabled = false; $('#statusBox').classList.add('hidden');
+  S.result = { c: { ...c }, rKm, win, H, W, sum, label, startTime, endTime, missing, custom: S.win === 'custom', days: S.win === 'custom' ? Math.round(+$('#days').value) : S.win / 24, endIso: S.win === 'custom' ? $('#endDate').value : null };
+  analyse(); render(); loadDaily(run);
+  store.set('rain.last', { centre: c, radius: rKm, win: S.win, days: +$('#days').value, mm: mmUnits(), soak: $('#soak').value });
+  history.replaceState(null, '', '?' + permalinkParams());
+}
+
+/* ---------- analysis ---------- */
+function analyse() {
+  const R = S.result, { H, W, sum, win, c, rKm } = R, cosl = Math.cos(c.lat * Math.PI / 180);
+  const lat = i => GRID.lat0 - (win.r0 + i) * GRID.d, lon = j => GRID.lon0 + (win.c0 + j) * GRID.d;
+  const inside = new Uint8Array(H * W), sm = new Float32Array(H * W).fill(NaN), vals = [];
+  let nIn = 0, nMiss = 0;
+  for (let i = 0; i < H; i++) for (let j = 0; j < W; j++) {
+    const dy = (lat(i) - c.lat) * KM_LAT, dx = (lon(j) - c.lon) * KM_LAT * cosl, k = i * W + j;
+    if (dx * dx + dy * dy <= rKm * rKm) { inside[k] = 1; nIn++; if (Number.isNaN(sum[k])) nMiss++; else vals.push(sum[k]); }
+    let s = 0, n = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= H || jj >= W) continue; const v = sum[ii * W + jj]; if (!Number.isNaN(v)) { s += v; n++; } }
+    if (n >= 5) sm[k] = s / n;
+  }
+  vals.sort((a, b) => a - b);
+  const q = p => vals.length ? vals[Math.min(vals.length - 1, Math.floor(p * (vals.length - 1)))] : NaN;
+  const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1), median = q(0.5);
+  const soak = +$('#soak').value, soakShare = vals.length ? vals.filter(v => v >= soak).length / vals.length : 0;
+  // pockets: local maxima of the smoothed surface inside the circle, greedy-separated
+  const sepKm = Math.max(3, rKm / 6), cands = [];
+  for (let i = 1; i < H - 1; i++) for (let j = 1; j < W - 1; j++) { const k = i * W + j, v = sm[k]; if (!inside[k] || !(v > 0)) continue;
+    let top = true; for (let a = -2; a <= 2 && top; a++) for (let b = -2; b <= 2; b++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= H || jj >= W || (!a && !b)) continue; if (sm[ii * W + jj] > v) { top = false; break; } }
+    if (top) cands.push({ i, j, v }); }
+  cands.sort((a, b) => b.v - a.v);
+  const cellKm2 = GRID.d * KM_LAT * GRID.d * KM_LAT * cosl, pockets = [];
+  for (const p of cands) {
+    if (pockets.length >= 8) break;
+    if (pockets.some(o => Math.hypot((o.i - p.i) * GRID.d * KM_LAT, (o.j - p.j) * GRID.d * KM_LAT * cosl) < sepKm)) continue;
+    // size: connected cells at or above peak − ¼(peak − median)
+    const cut = p.v - 0.25 * (p.v - median), seen = new Uint8Array(H * W), st = [p.i * W + p.j]; let n = 0, raw = 0; seen[st[0]] = 1;
+    while (st.length) { const k = st.pop(); n++; raw = Math.max(raw, sum[k] || 0); const i = (k / W) | 0, j = k % W;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + a, jj = j + b, kk = ii * W + jj; if (ii < 0 || jj < 0 || ii >= H || jj >= W || seen[kk] || !inside[kk] || !(sm[kk] >= cut)) continue; seen[kk] = 1; st.push(kk); } }
+    const la = lat(p.i), lo = lon(p.j), dy = (la - c.lat) * KM_LAT, dx = (lo - c.lon) * KM_LAT * cosl;
+    pockets.push({ ...p, edge: Math.hypot(dx, dy) > rKm - 2, lat: la, lon: lo, raw, km2: n * cellKm2, dist: Math.hypot(dx, dy), dir: compass(Math.atan2(dx, dy)), above: p.v - median });
+  }
+  const spread = q(0.95) - q(0.05);
+  Object.assign(R, { p05: q(0.05), inside, sm, nIn, nMiss, mean, median, min: vals[0], max: vals[vals.length - 1], p95: q(0.95), spread, soak, soakShare, pockets, lat, lon });
+}
+const compass = a => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((a * 180 / Math.PI) + 360) % 360 / 45) % 8];
+
+/* ---------- rendering ---------- */
+const FIXED = [0.25, 2.5, 6.35, 12.7, 19, 25.4, 38.1, 50.8, 76.2, 101.6]; // mm: 0.01, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4 in
+const COLS = ['#e3eef9', '#c4dcf1', '#9ec5e8', '#74a9dc', '#4b8cce', '#2a6fbb', '#1b55a0', '#2b3f8a', '#4a2d7f', '#6e1f74'];
+S.colours = store.get('rain.colours') || 'rel';
+function breaks() { // "within this area": ten equal steps from the area's driest 5% to its wettest cell, so pockets stand out even when it rained everywhere
+  const R = S.result; if (S.colours === 'fixed' || !(R.max - R.p05 >= 1)) return { b: FIXED, rel: false };
+  const lo = Math.max(0.25, R.p05), st = (R.max - lo) / COLS.length; return { b: COLS.map((_, i) => lo + i * st), rel: true };
+}
+function render() {
+  const R = S.result, { H, W, sum, inside, win, c } = R, { b: BREAKS, rel } = breaks();
+  const colIdx = v => { let k = -1; for (let i = 0; i < BREAKS.length; i++) if (v >= BREAKS[i]) k = i; return rel && k < 0 && v >= 0.25 ? 0 : k; };
+  document.querySelectorAll('#colSeg button[data-c]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.c === S.colours)));
+  // map layer
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
+  const rgb = COLS.map(h => [1, 3, 5].map(o => parseInt(h.slice(o, o + 2), 16)));
+  for (let k = 0; k < H * W; k++) { const v = sum[k], o = k * 4;
+    if (!inside[k]) continue;
+    if (Number.isNaN(v)) { img.data[o] = img.data[o + 1] = img.data[o + 2] = 150; img.data[o + 3] = 140; continue; }
+    const ci = colIdx(v); if (ci < 0) continue; const [r, g, b] = rgb[ci]; img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 185; }
+  ctx.putImageData(img, 0, 0);
+  const n = GRID.lat0 - win.r0 * GRID.d + GRID.d / 2, s = GRID.lat0 - win.r1 * GRID.d - GRID.d / 2, w = GRID.lon0 + win.c0 * GRID.d - GRID.d / 2, e = GRID.lon0 + win.c1 * GRID.d + GRID.d / 2;
+  if (rainLayer) rainLayer.remove();
+  rainLayer = L.imageOverlay(cv.toDataURL(), [[s, w], [n, e]], { className: 'rainlayer', interactive: false }).addTo(map);
+  circle.bringToFront(); map.fitBounds(circle.getBounds(), { padding: [10, 10] });
+  pinLayer.clearLayers();
+  R.pockets.slice(0, 6).forEach((p, i) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="pin">${i + 1}</div>`, iconSize: [24, 24], iconAnchor: [12, 12] }), title: `Pocket ${i + 1}: ${fmtR(p.v)}`, keyboard: false })
+    .on('click', () => showCell(L.latLng(p.lat, p.lon))).addTo(pinLayer));
+  // legend
+  $('#mapfoot').classList.remove('hidden');
+  const lab = b => mmUnits() ? (b < 1 ? '<1' : Math.round(b)) : (b / 25.4 < 0.1 ? (b / 25.4).toFixed(2).replace(/^0/, '') : rel ? (b / 25.4).toFixed(2) : +(b / 25.4).toFixed(2));
+  $('#legend').innerHTML = `<span class="t">${mmUnits() ? 'mm' : 'inches'}${rel ? ', this area' : ''}</span>` + BREAKS.map((b, i) => `<span class="sw"><i style="background:${COLS[i]}"></i>${i % (rel ? 2 : 1) ? '&nbsp;' : lab(b)}${!rel && i === BREAKS.length - 1 ? '+' : ''}</span>`).join('') + (rel ? `<span class="sw" style="min-width:40px">${lab(R.max)}</span>` : '');
+  $('#spotTxt').textContent = `${c.label ? c.label + ' · ' : ''}${c.lat.toFixed(4)}, ${c.lon.toFixed(4)}. Tap inside the shaded area to read a value there; tap outside it to move the centre.`;
+  renderText();
+}
+function renderText() {
+  const R = S.result, P = R.pockets, top = P[0];
+  $('#out').classList.remove('hidden');
+  const when = R.endTime ? `${niceDate(R.startTime, !R.custom)} to ${niceDate(R.endTime, !R.custom)}` : `last ${R.label}`;
+  $('#whenSub').textContent = `${R.label} · ${when}${R.custom ? ' (7 am EST each end)' : ''} · ${R.rKm} km around ${R.c.label || 'the centre'}`;
+  const even = !(R.spread > Math.max(2.5, 0.35 * R.median));
+  let f;
+  if (!(R.max > 0.25)) f = `Essentially no rain fell anywhere in this area in the ${R.label.startsWith('24') ? 'last 24 hours' : 'last ' + R.label}.`;
+  else if (even) f = `Rain was fairly even across the area: most of it got between ${fmtR(R.p05)} and ${fmtR(R.p95)}, so no spot stands out much.${top ? ` The wettest, by a little, is ${top.dist < 1 ? 'at the centre' : `${top.dist.toFixed(1)} km ${top.dir} of the centre`}.` : ''}`;
+  else f = `The wettest pocket got about ${fmtR(top.v)}, ${fmtR(top.above)} more than the area’s typical ${fmtR(R.median)}. It is ${top.dist < 1 ? 'at the centre' : `${top.dist.toFixed(1)} km ${top.dir} of the centre`}${P[1] ? `; the next wettest, ${fmtR(P[1].v)}, is ${P[1].dist.toFixed(1)} km ${P[1].dir}` : ''}.`;
+  $('#finding').textContent = f;
+  $('#tiles').innerHTML = [
+    ['Typical (median)', fmtR(R.median), `average ${fmtR(R.mean)}`, 'median'],
+    ['Wettest pocket', top ? fmtR(top.v) : '—', top ? '3 km average' : '', 'pocket'],
+    ['Wettest single cell', fmtR(R.max), 'about 1 km', 'cell'],
+    ['Driest part', fmtR(R.min), '', null],
+    [`Got ${fmtR(R.soak)} or more`, `${Math.round(R.soakShare * 100)}%`, 'of the area', 'soak'],
+    ['Against normal', '…', 'at the centre', 'normal'],
+  ].map(([k, v, s, h], i) => `<div class="tile"${i === 5 ? ' id="normTile"' : ''}><div class="k">${esc(k)}${h ? `<button type="button" class="mv-i" data-help="${h}" aria-label="What does ${esc(k)} mean?" aria-expanded="false" aria-controls="mv-pop">i</button>` : ''}</div><div class="v">${esc(v)}</div><div class="s">${esc(s)}</div></div>`).join('');
+  if (R.normalPct != null) setNormalTile();
+  const w = [];
+  if (R.nMiss / R.nIn > 0.03) w.push(`Radar couldn’t see ${Math.round(100 * R.nMiss / R.nIn)}% of this area (grey on the map); totals there are unknown, not zero.`);
+  if (R.missing.length) w.push(`IEM has no radar file for ${R.missing.length > 1 ? R.missing.length + ' parts' : 'part'} of this window (starting ${R.missing.slice(0, 4).map(d => niceDate(d, true)).join(', ')}${R.missing.length > 4 ? '…' : ''}); totals leave that time out and will be low if rain fell then.`);
+  const m = new Date().getUTCMonth(); if (m >= 10 || m <= 2) w.push('Cold-season rain and snow: radar-only totals are least reliable now. Compare places with each other rather than trusting exact amounts.');
+  $('#warns').innerHTML = w.map(t => `<div class="warnbox">${esc(t)}</div>`).join('');
+  // pockets table
+  $('#pocketSub').textContent = P.length ? `ranked by 3 km average · at least ${Math.max(3, R.rKm / 6).toFixed(0)} km apart` : '';
+  if (!P.length) { $('#pockets').innerHTML = '<p class="note">No rain to rank.</p>'; return; }
+  $('#pockets').innerHTML = `<div class="tablewrap"><table class="stack"><thead><tr><th>#</th><th>Where</th><th class="num">Rain</th><th class="num">Above typical</th><th class="num">Size</th><th>Coordinates</th><th>Open</th></tr></thead><tbody>${P.map((p, i) => {
+    const ll = `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`, lbl = `Rain pocket ${i + 1}`;
+    return `<tr><td data-l="#"><span class="rank">${i + 1}</span></td><td data-l="Where">${p.dist < 1 ? 'centre' : `${p.dist.toFixed(1)} km ${p.dir}`}${p.edge ? ' <span class="tag" title="It may be wetter just outside the area: widen the area to check">at the edge</span>' : ''}${i >= 6 ? ' <span class="tag">not pinned</span>' : ''}</td>
+      <td class="num" data-l="Rain">${fmtR(p.v)}</td><td class="num" data-l="Above typical">${p.above > 0.2 ? '+' + fmtR(p.above) : 'about the same'}</td><td class="num" data-l="Size">${p.km2 < 1 ? '<1' : Math.round(p.km2)} km²</td>
+      <td class="coord" data-l="Coordinates">${ll} <button type="button" class="mini cp" data-v="${ll}" aria-label="Copy coordinates of pocket ${i + 1}">Copy</button></td>
+      <td class="links" data-l="Open"><a href="/investigate/plan-a-visit/?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&label=${encodeURIComponent(lbl)}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&radius=2&taxon_id=47170" target="_blank" rel="noopener">iNat fungi</a><a href="https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(5)},${p.lon.toFixed(5)}" target="_blank" rel="noopener">Map</a></td></tr>`; }).join('')}</tbody></table></div>`;
+}
+function setNormalTile() { const R = S.result, t = $('#normTile'); if (!t) return;
+  t.querySelector('.v').textContent = R.normalPct == null ? '—' : `${Math.round(R.normalPct)}%`;
+  t.querySelector('.s').textContent = R.normalPct == null ? 'not available' : `of normal (${fmtR(R.normalSum)} is normal)`; }
+function cellAt(lat, lon) { const R = S.result; if (!R) return null; const i = Math.round((GRID.lat0 - lat) / GRID.d) - R.win.r0, j = Math.round((lon - GRID.lon0) / GRID.d) - R.win.c0;
+  if (i < 0 || j < 0 || i >= R.H || j >= R.W || !R.inside[i * R.W + j]) return null; return { i, j, k: i * R.W + j }; }
+function showCell(ll) { const R = S.result, c = cellAt(ll.lat, ll.lng); if (!c) return;
+  const v = R.sum[c.k], s = R.sm[c.k], la = ll.lat.toFixed(5), lo = ll.lng.toFixed(5);
+  const html = `<b>${Number.isNaN(v) ? 'No radar coverage' : fmtR(v)}</b> in this 1 km cell<br>${Number.isNaN(s) ? '' : `${fmtR(s)} averaged over 3 km<br>`}<span style="font-size:11px">${la}, ${lo}</span><br>
+    <a href="/investigate/plan-a-visit/?lat=${la}&lng=${lo}" target="_blank" rel="noopener">Plan a Visit here</a> · <a href="#" class="recentre" data-lat="${la}" data-lon="${lo}">Centre the area here</a>`;
+  popup = L.popup().setLatLng(ll).setContent(html).openOn(map); }
+document.addEventListener('click', e => {
+  const rc = e.target.closest('.recentre'); if (rc) { e.preventDefault(); map.closePopup(); clearResult(); setCentre(+rc.dataset.lat, +rc.dataset.lon, null); return; }
+  const cp = e.target.closest('button.cp'); if (cp) { navigator.clipboard.writeText(cp.dataset.v).then(() => { cp.textContent = 'Copied'; setTimeout(() => cp.textContent = 'Copy', 1400); }, () => { cp.textContent = 'Select and copy'; }); }
+});
+
+/* ---------- day by day + normal at the centre (IEM daily reanalysis, ~14 km) ---------- */
+async function loadDaily(run) {
+  const R = S.result, box = $('#daily');
+  const n = Math.max(1, Math.round(R.days)), last = R.custom ? addDays(R.endIso, -1) : addDays(ymd(new Date()), -1), startDay = addDays(last, 1 - n), end = last;
+  try {
+    const r = await fetch(`${IEM}/iemre/multiday/${startDay}/${end}/${R.c.lat.toFixed(3)}/${R.c.lon.toFixed(3)}/json`); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = (await r.json()).data || []; if (run !== S.run) return;
+    const normal = d.reduce((a, x) => a + (x.climate_daily_precip_in || 0), 0) * 25.4 * (n / Math.max(1, d.length));
+    R.normalSum = normal; R.normalPct = normal > 0.5 ? 100 * R.mean / normal : null; setNormalTile();
+    const vals = d.map(x => x.mrms_precip_in == null ? null : x.mrms_precip_in * 25.4), mx = Math.max(5, ...vals.filter(v => v != null));
+    box.innerHTML = `<div class="daybars" role="img" aria-label="Daily rain at the centre">${d.map((x, i) => { const v = vals[i];
+        return `<div class="db${v == null ? ' na' : ''}" title="${esc(x.date)}: ${v == null ? 'no data yet' : fmtR(v)}"><span style="height:${v == null ? 2 : Math.max(1, 100 * v / mx)}%"></span>${d.length <= 10 || i % Math.ceil(d.length / 8) === 0 ? `<em>${esc(x.date.slice(5).replace('-', '/'))}</em>` : ''}</div>`; }).join('')}</div>
+      <p class="note">Radar rain by calendar day at the centre, on IEM’s ~14 km grid; tallest bar ${fmtR(Math.max(0, ...vals.filter(v => v != null)))}. ${R.normalPct != null ? `The area’s average total (${fmtR(R.mean)}) is <b>${Math.round(R.normalPct)}%</b> of the ${fmtR(normal)} that is normal for ${n > 1 ? `these ${n} days` : 'this day'} here.` : ''} The most recent day may not be in yet.</p>`;
+  } catch (e) { if (run === S.run) { box.innerHTML = '<p class="note">Daily figures aren’t available right now.</p>'; R.normalPct = null; setNormalTile(); } }
+}
+
+/* ---------- export, links ---------- */
+function permalinkParams() { const R = S.result, p = new URLSearchParams({ lat: R.c.lat.toFixed(4), lng: R.c.lon.toFixed(4), r: R.rKm });
+  if (R.c.label) p.set('label', R.c.label); if (R.custom) { p.set('days', R.days); p.set('end', R.endIso); } else p.set('h', S.result.days * 24); return p.toString(); }
+$('#csvBtn').onclick = () => { const R = S.result; if (!R) return; const u = mmUnits() ? 'mm' : 'in', cv = v => mmUnits() ? v.toFixed(1) : (v / 25.4).toFixed(2);
+  const rows = [['rank', 'latitude', 'longitude', `rain_3km_${u}`, `rain_peak_cell_${u}`, `above_median_${u}`, 'size_km2', 'distance_km', 'direction', 'window_start_utc', 'window_end_utc', 'source']]
+    .concat(R.pockets.map((p, i) => [i + 1, p.lat.toFixed(4), p.lon.toFixed(4), cv(p.v), cv(p.raw), cv(p.above), p.km2.toFixed(1), p.dist.toFixed(1), p.dir, R.startTime ? R.startTime.toISOString() : '', R.endTime ? R.endTime.toISOString() : '', 'NOAA MRMS radar-only via IEM']));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' })); a.download = `rain-pockets-${ymd(new Date())}.csv`; document.body.appendChild(a); a.click(); a.remove(); };
+$('#linkBtn').onclick = () => { const url = location.origin + location.pathname + '?' + permalinkParams();
+  navigator.clipboard.writeText(url).then(() => $('#copyMsg').textContent = 'Link copied.', () => $('#copyMsg').textContent = url); };
+$('#colSeg').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (!b) return; S.colours = b.dataset.c; store.set('rain.colours', S.colours); if (S.result) render(); });
+$('#mmUnits').addEventListener('change', () => { if (S.result) { render(); setNormalTile(); loadDaily(S.run); } });
+$('#soak').addEventListener('change', () => { if (S.result) { analyse(); renderText(); } });
+
+/* ---------- help popups ---------- */
+MVHelp.init({
+  radius: '<b>Area.</b> How far around the centre to look. 5–10 km for one park or a few nearby woods; 20–35 km to choose between parks; 60 km for a whole region. Every size downloads the same files, so bigger areas cost no more.',
+  window: '<b>Rain in the last…</b> “24 h” to “7 days” run up to the latest hour of radar IEM has processed, usually within the last hour or two. <b>Other dates</b> lets you pick any stretch of whole days since 2018, for example the two weeks before a past find.',
+  days: '<b>Days.</b> How many whole days, 1 to 60, ending on the morning you pick. Each day runs 7 am to 7 am Eastern Standard Time (12:00 UTC). Longer stretches download more files, about 3 MB for every 3 days.',
+  soak: '<b>Good soaking.</b> The amount you count as enough to matter, used for the “got … or more” figure. Many hunters treat about an inch over a week or two as the point where fruiting picks up, but it depends on the season, soil and what fell before.',
+  median: '<b>Typical (median).</b> Half the area got more than this and half got less. It’s the fairest “what most places got”, because a few downpours don’t pull it up the way they pull up the average.',
+  pocket: '<b>Pocket.</b> A spot that got more rain than the land around it. Each 1 km cell is averaged with its neighbours, about 3 km across, so one odd radar cell can’t make a pocket; then the highest points are ranked. “Above typical” is how much more than the area’s median it got; “Size” is roughly how big the wettest part of it is.',
+  cell: '<b>Wettest single cell.</b> The highest total in any one radar cell, about 1 km across. Single cells can be noisy, so the pocket figures use a 3 km average.',
+  normal: '<b>Against normal.</b> The area’s average total as a percentage of the normal rain for the same calendar days at the centre, from IEM’s daily climate normals. 100% is normal. A rough guide: radar totals here aren’t gauge-adjusted.',
+  colours: '<b>Map colours.</b> <b>Within this area</b> (the default) spreads the colours from the area’s driest parts to its wettest cell, so the pockets stand out even after a soaking everywhere; check the key for the amounts. <b>Fixed amounts</b> uses the same colours for the same rain every time, for comparing areas or weeks.',
+  daily: '<b>Day by day.</b> How the rain at the centre of the area was spread over the window, by calendar day, from IEM’s ~14 km daily radar grid. Useful to see whether it came in one storm or a run of wet days, and how long ago.',
+});
+
+/* ---------- wiring ---------- */
+$('#form').addEventListener('submit', e => { e.preventDefault(); build(); });
+$('#example').onclick = e => { e.preventDefault(); $('#radius').value = '20'; setWin(168); setCentre(41.2808, -81.5678, 'Cuyahoga Valley National Park, Ohio'); $('#form').requestSubmit(); };
+$('#themeBtn').addEventListener('click', () => { const r = document.documentElement, cur = r.dataset.theme || 'light'; r.dataset.theme = cur === 'dark' ? 'light' : 'dark'; store.set('rain.theme', r.dataset.theme); });
+initMap();
+$('#endDate').max = latestArchiveEnd(); $('#endDate').value = latestArchiveEnd();
+const params = new URLSearchParams(location.search), last = store.get('rain.last');
+if (last) { $('#mmUnits').checked = !!last.mm; if (last.soak) $('#soak').value = last.soak; if (last.days) $('#days').value = last.days; }
+if (params.get('lat') && params.get('lng')) {
+  if (params.get('r')) $('#radius').value = params.get('r');
+  if (params.get('days')) { $('#days').value = params.get('days'); if (params.get('end')) $('#endDate').value = params.get('end'); setWin('custom'); } else setWin(+params.get('h') || 168);
+  setCentre(+params.get('lat'), +params.get('lng'), params.get('label') || null); map.fitBounds(circle.getBounds(), { padding: [10, 10] }); build();
+} else if (last && last.centre) { $('#radius').value = String(last.radius || 20); setWin(last.win || 168); setCentre(last.centre.lat, last.centre.lon, last.centre.label); map.fitBounds(circle.getBounds(), { padding: [10, 10] }); }
+else setWin(168);
+customHint();
+(async () => { try { const m = await getJSON(liveUrl(24) + '.json'); setChip('live', 'updated ' + niceDate(new Date(m.meta.end_valid), true)); } catch (e) { setChip('fail', 'not reachable'); } })();
+})();
+</script>
+</body>
+</html>

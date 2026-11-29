@@ -104,9 +104,18 @@ details.method li{margin-bottom:6px}
 .mpanel input[type=date]{background:#0f1420;color:var(--m-ink);border-color:var(--m-line);font-size:14px;color-scheme:dark}
 .mpanel button.go{background:var(--m-blue);border-color:var(--m-blue);color:#fff;width:100%;margin-top:8px}
 .winline{font-size:12px;color:var(--m-muted);margin-top:8px}
-#searchBox{right:12px;top:12px;width:300px;padding:6px;display:flex;gap:6px;align-items:center}
+#searchBox{right:12px;top:12px;width:360px;padding:6px;display:flex;gap:6px;align-items:center}
 #searchBox input{-webkit-appearance:none;background:#0f1420;border:1px solid var(--m-line);color:var(--m-ink);border-radius:10px;font-size:15px}
 #searchBox{z-index:1100}
+.ac .clr{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:30px;height:30px;min-height:30px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:20px;line-height:1;display:none;align-items:center;justify-content:center}
+.ac .clr:hover{background:rgba(127,127,127,.18);color:var(--ink)} #searchBox .ac .clr{color:var(--m-muted)} #searchBox .ac .clr:hover{color:var(--m-ink)}
+.ac.has .clr{display:inline-flex} .ac.has input{padding-right:38px}
+input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+.ibtn.on{background:var(--m-blue);border-color:var(--m-blue);color:#fff}
+#rainBtn{width:auto;padding:0 12px;gap:6px;font-size:13px;font-weight:600}
+.rng{width:100%;accent-color:var(--m-blue)}
+.rnglab{display:flex;justify-content:space-between;font-size:13px;color:var(--m-ink);margin-top:8px}.rnglab small{color:var(--m-muted)}
+#legend.off{opacity:.55}
 #searchBox .aclist{background:#121826;border-color:var(--m-line);color:var(--m-ink);max-height:min(420px,60vh)}#searchBox .aclist li:hover,.aclist li.hi{background:#1c2436}
 .aclist li b{display:block;font-weight:600}.aclist li small{display:block;color:var(--muted);font-size:12px}#searchBox .aclist li small{color:var(--m-muted)}.aclist li.none{color:var(--muted);cursor:default}
 .aclist li.hi{background:var(--surface-2)}#searchBox .aclist li.hi{background:#1c2436}
@@ -152,6 +161,7 @@ details.method li{margin-bottom:6px}
   #panel .opts{display:none} #panel.open .opts{display:block}
   #panelBtn{display:inline-flex}
   #searchBox{left:8px;right:8px;top:8px;width:auto}
+  #rainBtn .t{display:none}
   #pockets{left:8px;right:8px;top:auto;bottom:36px;width:auto;max-height:46%}
   .leaflet-control-attribution{font-size:10px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #pockets.closed{max-height:none}
@@ -188,6 +198,7 @@ details.method li{margin-bottom:6px}
 
     <div class="mpanel" id="searchBox">
       <span class="ac" style="flex:1"><input type="search" id="placeQ" placeholder="Search a park, town or trail" aria-label="Search a park, town, trail or coordinates" autocomplete="off" enterkeyhint="search" aria-controls="placeList" aria-expanded="false"><ul class="aclist hidden" id="placeList" role="listbox"></ul></span>
+      <button type="button" class="ibtn on" id="rainBtn" title="Show or hide the rain colours (shortcut: R)" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/></svg><span class="t">Rain</span></button>
       <button type="button" class="ibtn" id="hereBtn" title="Go to my location" aria-label="Go to my location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
       <button type="button" class="ibtn" id="panelBtn" aria-label="Map settings" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#0e121c"/><circle cx="15" cy="12" r="2" fill="#0e121c"/><circle cx="7" cy="18" r="2" fill="#0e121c"/></svg></button>
     </div>
@@ -202,13 +213,17 @@ details.method li{margin-bottom:6px}
       </div>
       <div class="winline" id="winLine"></div>
       <div class="opts">
+        <div class="sec"><h4>Base map</h4>
+          <div class="chips" id="bmChips" role="group" aria-label="Base map"><button type="button" class="chip" data-b="dark">Dark</button><button type="button" class="chip" data-b="topo">Topo</button><button type="button" class="chip" data-b="sat">Satellite</button></div>
+          <label class="rnglab" for="opac"><span>Rain colour strength</span><small id="opacV"></small></label><input type="range" class="rng" id="opac" min="15" max="100" step="5">
+        </div>
         <div class="sec"><h4>Display</h4>
           <label class="tog"><span>Explore mode<small>Read rain anywhere by hovering</small></span><input type="checkbox" class="sw" id="oExplore" checked></label>
           <label class="tog"><span>Wettest in view<small>Number the wettest pockets</small></span><input type="checkbox" class="sw" id="oPockets" checked></label>
           <label class="tog"><span>My spots<small>Show saved spots with their totals</small></span><input type="checkbox" class="sw" id="oSpots" checked></label>
           <label class="tog"><span>Stretch colours to this view<small>Make small differences stand out</small></span><input type="checkbox" class="sw" id="oStretch"></label>
           <label class="tog"><span>Show radar cells<small>Sharp 1 km squares, no smoothing</small></span><input type="checkbox" class="sw" id="oSharp"></label>
-          <label class="tog"><span>Place names on top</span><input type="checkbox" class="sw" id="oLabels" checked></label>
+          <label class="tog"><span>Roads and place names on top<small>Drawn above the rain colours</small></span><input type="checkbox" class="sw" id="oLabels" checked></label>
         </div>
       </div>
     </aside>
@@ -375,13 +390,27 @@ const last = store.get('rain.mapView');
 const map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true, minZoom: 3, maxZoom: 15 }).setView(last ? [last.lat, last.lng] : [39.5, -95], last ? last.z : 5);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
-const ESRI = 'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/';
-L.tileLayer(ESRI + 'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 15, maxNativeZoom: 16, attribution: 'Basemap © Esri, HERE, Garmin, © OpenStreetMap contributors · Rain: NOAA MRMS via <a href="https://mesonet.agron.iastate.edu">IEM</a>' }).addTo(map);
-const labels = L.tileLayer(ESRI + 'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 15, maxNativeZoom: 16, pane: 'labels' });
-if (O.labels) labels.addTo(map);
+const ESRI = 'https://services.arcgisonline.com/ArcGIS/rest/services/', ATTR = ' · Rain: NOAA MRMS via <a href="https://mesonet.agron.iastate.edu">IEM</a>';
+const tl = (path, o = {}) => L.tileLayer(ESRI + path + '/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, maxNativeZoom: 16, ...o });
+const roads = o => tl('Reference/World_Transportation', { pane: 'labels', ...o }), places = o => tl('Reference/World_Boundaries_and_Places', { pane: 'labels', ...o });
+const BASES = {
+  dark: { base: tl('Canvas/World_Dark_Gray_Base', { maxNativeZoom: 16, attribution: 'Basemap © Esri, HERE, Garmin, © OpenStreetMap contributors' + ATTR }), top: () => [roads({ opacity: 0.45 }), tl('Canvas/World_Dark_Gray_Reference', { pane: 'labels' })] },
+  topo: { base: tl('World_Topo_Map', { attribution: 'Basemap © Esri, HERE, Garmin, USGS, NGA, © OpenStreetMap contributors' + ATTR }), top: () => [roads({ opacity: 0.85 }), places()] },
+  sat: { base: tl('World_Imagery', { attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, USDA, USGS' + ATTR }), top: () => [roads(), places()] } };
+let baseNow = null, topNow = [];
+function setBase(k) { if (!BASES[k]) k = 'dark'; O.base = k; store.set('rain.mapOpts', O);
+  if (baseNow) baseNow.remove(); topNow.forEach(l => l.remove()); baseNow = BASES[k].base.addTo(map); topNow = BASES[k].top(); if (O.labels) topNow.forEach(l => l.addTo(map));
+  document.querySelectorAll('#bmChips .chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.b === k))); $('#mapapp').style.background = k === 'dark' ? '#0b0e15' : '#1b2230'; }
+const labels = { addTo() { topNow.forEach(l => l.addTo(map)); }, remove() { topNow.forEach(l => l.remove()); } };
+setBase(O.base || 'dark');
 const radarNow = L.tileLayer(`${IEM}/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}`, { t: () => Math.floor(Date.now() / 3e5), opacity: .75, maxNativeZoom: 12, attribution: 'NEXRAD composite: IEM' });
 const spotLayer = L.layerGroup().addTo(map), pinLayer = L.layerGroup().addTo(map);
-let rainLayer = null, rainUrl = null;
+let rainLayer = null, rainUrl = null, rainOn = true;
+if (!(O.opacity >= 15)) O.opacity = 85;
+const rainOpacity = () => rainOn ? O.opacity / 100 : 0;
+function setRainOn(on) { rainOn = on; if (rainLayer) rainLayer.setOpacity(rainOpacity()); radarNow.setOpacity(on ? 0.75 * O.opacity / 100 : 0);
+  $('#rainBtn').classList.toggle('on', on); $('#rainBtn').setAttribute('aria-pressed', String(on)); $('#rainBtn').title = on ? 'Hide the rain colours to see the map (shortcut: R)' : 'Show the rain colours again (shortcut: R)';
+  $('#rainBtn .t').textContent = on ? 'Rain' : 'Rain off'; $('#legend').classList.toggle('off', !on); if (!on) ro.hidden = true; }
 $('#mapapp').classList.toggle('sharp', O.sharp);
 
 /* ---------- loading a period and the area in view ---------- */
@@ -431,7 +460,7 @@ async function drawRain() {
   ctx.putImageData(img, 0, 0);
   const n = GRID.lat0 - g.r0 * GRID.d + GRID.d / 2, s = GRID.lat0 - (g.r0 + g.H * g.s - 1) * GRID.d - GRID.d / 2, w = GRID.lon0 + g.c0 * GRID.d - GRID.d / 2, e = GRID.lon0 + (g.c0 + g.W * g.s - 1) * GRID.d + GRID.d / 2;
   const blob = await new Promise(r => cv.toBlob(r)), url = URL.createObjectURL(blob);
-  const old = rainLayer, oldUrl = rainUrl; rainLayer = L.imageOverlay(url, [[s, w], [n, e]], { className: 'rainlayer', interactive: false }).addTo(map); rainUrl = url;
+  const old = rainLayer, oldUrl = rainUrl; rainLayer = L.imageOverlay(url, [[s, w], [n, e]], { className: 'rainlayer', interactive: false, opacity: rainOpacity() }).addTo(map); rainUrl = url;
   if (old) setTimeout(() => { old.remove(); URL.revokeObjectURL(oldUrl); }, 120);
   legend(mx);
 }
@@ -493,7 +522,7 @@ function drawSpotBubbles() {
 
 /* ---------- hover readout and click popups ---------- */
 const ro = $('#readout');
-map.on('mousemove', e => { if (!O.explore || S.pid === 'radar' || !S.grid) { ro.hidden = true; return; } const c = cellAt(e.latlng.lat, e.latlng.lng);
+map.on('mousemove', e => { if (!O.explore || !rainOn || S.pid === 'radar' || !S.grid) { ro.hidden = true; return; } const c = cellAt(e.latlng.lat, e.latlng.lng);
   if (!c || Number.isNaN(c.v)) { ro.hidden = true; return; } ro.hidden = false; ro.style.left = e.containerPoint.x + 'px'; ro.style.top = e.containerPoint.y + 'px';
   ro.innerHTML = `${fmtR(c.v)}<small>${esc(S.plan ? S.plan.label.toLowerCase() : '')}</small>`; });
 map.on('mouseout', () => { ro.hidden = true; });
@@ -522,6 +551,11 @@ function setPeriod(pid, noLoad) {
 $('#perChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) setPeriod(b.dataset.p); });
 $('#dGo').onclick = () => refresh(true);
 const today = localYmd(new Date()); $('#dTo').max = today; $('#dFrom').max = today; $('#dTo').value = today; $('#dFrom').value = localYmd(new Date(Date.now() - 13 * 864e5));
+$('#rainBtn').onclick = () => setRainOn(!rainOn);
+document.addEventListener('keydown', e => { if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey && !/input|textarea|select/i.test(e.target.tagName) && !$('#mapView').classList.contains('hidden')) setRainOn(!rainOn); });
+$('#bmChips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) setBase(b.dataset.b); });
+$('#opac').value = O.opacity; $('#opacV').textContent = O.opacity + '%';
+$('#opac').addEventListener('input', () => { O.opacity = +$('#opac').value; $('#opacV').textContent = O.opacity + '%'; if (!rainOn) setRainOn(true); else { if (rainLayer) rainLayer.setOpacity(rainOpacity()); radarNow.setOpacity(0.75 * O.opacity / 100); } store.set('rain.mapOpts', O); });
 const optMap = { oExplore: 'explore', oPockets: 'pockets', oSpots: 'spots', oStretch: 'stretch', oSharp: 'sharp', oLabels: 'labels' };
 Object.entries(optMap).forEach(([id, k]) => { const el = $('#' + id); el.checked = !!O[k]; el.addEventListener('change', () => { O[k] = el.checked; store.set('rain.mapOpts', O);
   if (k === 'sharp') $('#mapapp').classList.toggle('sharp', O.sharp); else if (k === 'labels') O.labels ? labels.addTo(map) : labels.remove(); else if (k === 'stretch') { lastMax = null; if (S.grid) drawRain().then(afterGrid); } else afterGrid(); }); });
@@ -577,11 +611,16 @@ function attachSearch(input, list, onPick, getNear) {
   const close = () => { list.classList.add('hidden'); input.setAttribute('aria-expanded', 'false'); };
   const paint = () => { list.innerHTML = items.length ? items.map((it, i) => `<li role="option" data-i="${i}" aria-selected="${i === hi}" class="${i === hi ? 'hi' : ''}"><b>${esc(it.name)}</b><small>${esc(it.sub)}</small></li>`).join('') : '<li class="none">No places found. Try fewer words, or paste coordinates.</li>';
     list.classList.remove('hidden'); input.setAttribute('aria-expanded', 'true'); };
-  const pick = it => { if (!it) return; close(); input.blur(); pendingEnter = false; onPick(it); };
+  const pick = it => { if (!it) return; close(); input.blur(); pendingEnter = false; onPick(it); wrap.classList.toggle('has', input.value.length > 0); };
   const run = async () => { const q = input.value.trim(); if (q.length < 2) { close(); return; }
     if (ctrl) ctrl.abort(); ctrl = new AbortController(); list.innerHTML = '<li class="none">Searching…</li>'; list.classList.remove('hidden');
     try { const res = await searchPlaces(q, getNear && getNear(), ctrl.signal); if (q !== input.value.trim()) return; items = res; hi = 0; lastQ = q; if (pendingEnter && items.length) { pick(items[0]); return; } pendingEnter = false; paint(); } catch (e) { if (e.name !== 'AbortError') { items = []; paint(); } } };
   input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list');
+  const wrap = input.closest('.ac'), clr = document.createElement('button'); clr.type = 'button'; clr.className = 'clr'; clr.innerHTML = '&times;'; clr.setAttribute('aria-label', 'Clear the search'); wrap.appendChild(clr);
+  const mark = () => wrap.classList.toggle('has', input.value.length > 0); mark();
+  clr.addEventListener('pointerdown', e => e.preventDefault());
+  clr.addEventListener('click', () => { input.value = ''; items = []; lastQ = ''; if (ctrl) ctrl.abort(); clearTimeout(timer); close(); mark(); input.focus(); });
+  input.addEventListener('input', mark); input.addEventListener('change', mark);
   input.addEventListener('input', () => { clearTimeout(timer); pendingEnter = false; items = []; if (ctrl) ctrl.abort();
     if (input.value.trim().length >= 2) { list.innerHTML = '<li class="none">Searching…</li>'; list.classList.remove('hidden'); } else close(); timer = setTimeout(run, 300); });
   input.addEventListener('keydown', e => {

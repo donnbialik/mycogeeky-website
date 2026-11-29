@@ -178,6 +178,8 @@
         body: 'Click <b>B</b> on the rows to compare against, such as one GenBank type sequence. Or press <b>Make all other included sequences B</b> to compare your A with everything else that is ticked in the current view.',
         fill: () => { if (!state.seqs.some((x) => x.pick === 'B')) { const b = $('#pickRest'); if (b) b.click(); } }, fillLabel: 'Make all others B for me',
         wait: () => state.seqs.some((x) => x.pick === 'B'), waitText: 'Waiting for at least one B…' },
+      { title: 'Pick many at once', target: () => cardOf('#seqFilter'),
+        body: 'With dozens of rows there are two shortcuts. <b>Shift-click</b>: click <b>A</b> on one row, then hold Shift and click <b>A</b> on another, and every ticked row in between is picked too. <b>Filter, then pick all shown</b>: narrow the table with <b>Show group</b>, <b>Only</b> (for example <i>Not type material</i> or <i>From GenBank</i>) and <b>Find</b> (any words: a name, a place, an accession), then press <b>Pick shown as A</b> or <b>as B</b>. Unticked rows are always left out, and <b>Unpick shown</b> undoes a batch.' },
       { title: 'Compare A vs B', target: () => $('#pickBar'),
         prep: () => { runMark = ($('#runInfo') || {}).textContent || ''; },
         body: 'Press <b>Compare A vs B</b>. The run uses your picks only, so it is quick even when many sequences are loaded. The picked sequences are put in groups named after them for the run.',

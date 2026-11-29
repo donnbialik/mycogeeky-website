@@ -105,8 +105,11 @@ details.method li{margin-bottom:6px}
 .mpanel button.go{background:var(--m-blue);border-color:var(--m-blue);color:#fff;width:100%;margin-top:8px}
 .winline{font-size:12px;color:var(--m-muted);margin-top:8px}
 #searchBox{right:12px;top:12px;width:300px;padding:6px;display:flex;gap:6px;align-items:center}
-#searchBox input{background:#0f1420;border:1px solid var(--m-line);color:var(--m-ink);border-radius:10px;font-size:15px}
-#searchBox .aclist{background:#121826;border-color:var(--m-line);color:var(--m-ink)}#searchBox .aclist li:hover{background:#1c2436}
+#searchBox input{-webkit-appearance:none;background:#0f1420;border:1px solid var(--m-line);color:var(--m-ink);border-radius:10px;font-size:15px}
+#searchBox{z-index:1100}
+#searchBox .aclist{background:#121826;border-color:var(--m-line);color:var(--m-ink);max-height:min(420px,60vh)}#searchBox .aclist li:hover,.aclist li.hi{background:#1c2436}
+.aclist li b{display:block;font-weight:600}.aclist li small{display:block;color:var(--muted);font-size:12px}#searchBox .aclist li small{color:var(--m-muted)}.aclist li.none{color:var(--muted);cursor:default}
+.aclist li.hi{background:var(--surface-2)}#searchBox .aclist li.hi{background:#1c2436}
 .ibtn{flex:none;width:40px;height:40px;min-height:40px;padding:0;border-radius:10px;background:var(--m-chip);border:1px solid var(--m-line);color:var(--m-ink);display:inline-flex;align-items:center;justify-content:center}
 .ibtn svg{width:18px;height:18px}
 #pockets{right:12px;top:68px;width:300px;max-height:calc(100% - 140px);display:flex;flex-direction:column}
@@ -184,7 +187,7 @@ details.method li{margin-bottom:6px}
     <div id="map" aria-label="Rain map"></div>
 
     <div class="mpanel" id="searchBox">
-      <span class="ac" style="flex:1"><input type="text" id="placeQ" placeholder="Search a place or paste lat, lon" aria-label="Search a place" autocomplete="off"><ul class="aclist hidden" id="placeList" role="listbox"></ul></span>
+      <span class="ac" style="flex:1"><input type="search" id="placeQ" placeholder="Search a park, town or trail" aria-label="Search a park, town, trail or coordinates" autocomplete="off" enterkeyhint="search" aria-controls="placeList" aria-expanded="false"><ul class="aclist hidden" id="placeList" role="listbox"></ul></span>
       <button type="button" class="ibtn" id="hereBtn" title="Go to my location" aria-label="Go to my location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
       <button type="button" class="ibtn" id="panelBtn" aria-label="Map settings" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#0e121c"/><circle cx="15" cy="12" r="2" fill="#0e121c"/><circle cx="7" cy="18" r="2" fill="#0e121c"/></svg></button>
     </div>
@@ -538,22 +541,66 @@ $('#csvBtn').onclick = e => { e.preventDefault(); if (!S.pockets.length) return;
 $('#mmUnits').addEventListener('change', () => { store.set('rain.metric', mmUnits()); if (S.grid) { legend(maxNow()); afterGrid(); } document.dispatchEvent(new Event('rp-units')); });
 $('#mmUnits').checked = !!store.get('rain.metric');
 
-/* place search and my location */
-(function () {
-  const input = $('#placeQ'), list = $('#placeList'); let timer = null, items = [];
-  const close = () => list.classList.add('hidden');
-  input.addEventListener('input', () => { clearTimeout(timer); const q = input.value.trim(), m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
-    if (m) { items = [{ ll: [+m[1], +m[2]], display_name: `Go to ${(+m[1]).toFixed(4)}, ${(+m[2]).toFixed(4)}` }]; list.innerHTML = `<li data-i="0">${esc(items[0].display_name)}</li>`; list.classList.remove('hidden'); return; }
-    if (q.length < 2) { close(); return; }
-    timer = setTimeout(async () => { try { const r = await fetch(`${INAT}/v1/places/autocomplete?q=${encodeURIComponent(q)}&per_page=8`); const d = await r.json();
-      items = d.results.filter(p => p.location); list.innerHTML = items.map((p, i) => `<li role="option" data-i="${i}">${esc(p.display_name)}</li>`).join(''); list.classList.toggle('hidden', !items.length); } catch (e) { close(); } }, 250); });
-  list.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (!li) return; e.preventDefault(); const p = items[+li.dataset.i]; close(); input.blur();
-    if (p.ll) { map.setView(p.ll, 12); return; }
-    const bb = p.bounding_box_geojson && p.bounding_box_geojson.coordinates && p.bounding_box_geojson.coordinates[0];
-    if (bb) map.fitBounds(L.latLngBounds(bb.map(([x, y]) => [y, x])), { maxZoom: 13 }); else map.setView(p.location.split(',').map(Number), 11); input.value = p.display_name; });
-  input.addEventListener('blur', () => setTimeout(close, 150));
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') { const li = list.querySelector('li'); if (li) li.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); } });
-})();
+/* ---------- place search: your spots + OpenStreetMap (Photon) + iNaturalist places + coordinates ---------- */
+const KIND = { nature_reserve: 'Nature reserve', park: 'Park', national_park: 'National park', protected_area: 'Protected area', state_park: 'State park', forest: 'Forest', wood: 'Woods', grassland: 'Grassland', wetland: 'Wetland',
+  city: 'City', town: 'Town', village: 'Village', hamlet: 'Hamlet', suburb: 'Neighbourhood', locality: 'Locality', county: 'County', state: 'State', waterfall: 'Waterfall', stream: 'Stream', river: 'River', lake: 'Lake', reservoir: 'Lake',
+  peak: 'Peak', valley: 'Valley', cliff: 'Cliff', footway: 'Trail', path: 'Trail', track: 'Track', cycleway: 'Trail', bridleway: 'Trail', parking: 'Parking', camp_site: 'Campground', picnic_site: 'Picnic area', viewpoint: 'Viewpoint',
+  attraction: 'Attraction', golf_course: 'Golf course', cemetery: 'Cemetery', garden: 'Garden', nature_centre: 'Nature centre', building: 'Building', house: 'Address', residential: 'Road', primary: 'Road', secondary: 'Road', tertiary: 'Road', unclassified: 'Road' };
+const NATURE = new Set(['nature_reserve', 'park', 'national_park', 'protected_area', 'forest', 'wood', 'wetland', 'grassland', 'state_park']);
+const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+async function searchPlaces(q, near, signal) {
+  q = q.trim(); const out = [], m = q.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+  if (m) return [{ name: `${(+m[1]).toFixed(5)}, ${(+m[2]).toFixed(5)}`, sub: 'Coordinates', lat: +m[1], lon: +m[2], zoom: 13, src: 'coords' }];
+  const nq = norm(q);
+  S.spots.filter(sp => norm(sp.name).includes(nq)).slice(0, 3).forEach(sp => out.push({ name: sp.name, sub: 'My spot' + (sp.group ? ' · ' + sp.group : ''), lat: sp.lat, lon: sp.lon, zoom: 13, src: 'spot', spot: sp }));
+  const c = near || map.getCenter();
+  const [ph, inat] = await Promise.all([
+    fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}&zoom=${Math.max(6, Math.min(12, map.getZoom()))}&location_bias_scale=0.5`, { signal }).then(r => r.ok ? r.json() : { features: [] }).catch(e => { if (e.name === 'AbortError') throw e; return { features: [] }; }),
+    fetch(`${INAT}/v1/places/autocomplete?q=${encodeURIComponent(q)}&per_page=6`, { signal }).then(r => r.ok ? r.json() : { results: [] }).catch(e => { if (e.name === 'AbortError') throw e; return { results: [] }; }) ]);
+  const osm = (ph.features || []).map(f => { const p = f.properties, [lon, lat] = f.geometry.coordinates, k = p.osm_value, ex = p.extent;
+    const where = [p.city || p.town || p.village || p.county, p.state, p.countrycode && p.countrycode !== 'US' ? p.country : null].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== p.name);
+    return { name: p.name || p.street || '(unnamed)', sub: [KIND[k] || (k ? k.replace(/_/g, ' ').replace(/^./, x => x.toUpperCase()) : 'Place'), ...where].join(' · '), lat, lon, bounds: ex ? [[ex[3], ex[0]], [ex[1], ex[2]]] : null, zoom: NATURE.has(k) ? 13 : 14, src: 'osm', nature: NATURE.has(k), minor: /^(office|building|amenity|shop|craft|man_made|power)$/.test(p.osm_key) && !NATURE.has(k) }; })
+    .filter((x, i, a) => a.findIndex(y => norm(y.name) === norm(x.name) && Math.abs(y.lat - x.lat) < 0.02 && Math.abs(y.lon - x.lon) < 0.02) === i);
+  const inatItems = (inat.results || []).filter(p => p.location).map(p => { const [lat, lon] = p.location.split(',').map(Number), bb = p.bounding_box_geojson && p.bounding_box_geojson.coordinates && p.bounding_box_geojson.coordinates[0];
+    return { name: p.display_name, sub: 'iNaturalist place', lat, lon, bounds: bb ? bb.map(([x, y]) => [y, x]) : null, zoom: 12, src: 'inat', inatId: p.id }; })
+    .filter(x => !osm.some(o => o.nature && norm(x.name).includes(norm(o.name)) && Math.abs(o.lat - x.lat) < 0.1 && Math.abs(o.lon - x.lon) < 0.1));
+  // rank: exact name, then names starting with the query, then all words present; parks, preserves and iNat places up, offices and buildings down; ties keep distance order
+  const words = nq.split(' '), cos = Math.cos(c.lat * Math.PI / 180), km = it => Math.hypot((it.lat - c.lat) * 111.32, (it.lon - c.lng) * 111.32 * cos);
+  const score = (it, i) => { const n = norm(it.name); return (n === nq ? 40 : 0) + (n.startsWith(nq) ? 30 : 0) + (words.every(w => n.includes(w)) ? 20 : 0) + (it.nature || it.src === 'inat' ? 15 : 0) - (it.minor ? 25 : 0) - Math.min(45, 13 * Math.log10(1 + km(it))) - i * 0.3; };
+  const ranked = [...osm.map((x, i) => [x, score(x, i)]), ...inatItems.map((x, i) => [x, score(x, i) - 2])].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  out.push(...ranked);
+  return out.slice(0, 10);
+}
+// wires a text box + list to searchPlaces; onPick(item) runs when a result is chosen (click, tap, Enter)
+function attachSearch(input, list, onPick, getNear) {
+  let timer = null, items = [], hi = 0, ctrl = null, pendingEnter = false, lastQ = '';
+  const close = () => { list.classList.add('hidden'); input.setAttribute('aria-expanded', 'false'); };
+  const paint = () => { list.innerHTML = items.length ? items.map((it, i) => `<li role="option" data-i="${i}" aria-selected="${i === hi}" class="${i === hi ? 'hi' : ''}"><b>${esc(it.name)}</b><small>${esc(it.sub)}</small></li>`).join('') : '<li class="none">No places found. Try fewer words, or paste coordinates.</li>';
+    list.classList.remove('hidden'); input.setAttribute('aria-expanded', 'true'); };
+  const pick = it => { if (!it) return; close(); input.blur(); pendingEnter = false; onPick(it); };
+  const run = async () => { const q = input.value.trim(); if (q.length < 2) { close(); return; }
+    if (ctrl) ctrl.abort(); ctrl = new AbortController(); list.innerHTML = '<li class="none">Searching…</li>'; list.classList.remove('hidden');
+    try { const res = await searchPlaces(q, getNear && getNear(), ctrl.signal); if (q !== input.value.trim()) return; items = res; hi = 0; lastQ = q; if (pendingEnter && items.length) { pick(items[0]); return; } pendingEnter = false; paint(); } catch (e) { if (e.name !== 'AbortError') { items = []; paint(); } } };
+  input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list');
+  input.addEventListener('input', () => { clearTimeout(timer); pendingEnter = false; items = []; if (ctrl) ctrl.abort();
+    if (input.value.trim().length >= 2) { list.innerHTML = '<li class="none">Searching…</li>'; list.classList.remove('hidden'); } else close(); timer = setTimeout(run, 300); });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!items.length) return; e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; paint(); }
+    else if (e.key === 'Escape') close();
+    else if (e.key === 'Enter') { e.preventDefault(); if (items.length && list.querySelector('li[data-i]')) pick(items[hi]); else { pendingEnter = true; clearTimeout(timer); run(); } } });
+  list.addEventListener('pointerdown', e => e.preventDefault()); // keep focus so the tap lands
+  list.addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) pick(items[+li.dataset.i]); });
+  input.addEventListener('blur', () => setTimeout(close, 200));
+  input.addEventListener('focus', () => { if (items.length && input.value.trim() === lastQ) paint(); });
+}
+let searchPin = null;
+attachSearch($('#placeQ'), $('#placeList'), it => {
+  $('#placeQ').value = it.name;
+  if (it.bounds) map.fitBounds(L.latLngBounds(it.bounds).pad(0.15), { maxZoom: Math.max(it.zoom, 12) }); else map.setView([it.lat, it.lon], it.zoom);
+  if (searchPin) searchPin.remove();
+  searchPin = L.circleMarker([it.lat, it.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#ff7a1a', fillOpacity: 1 }).addTo(map).on('click', () => popAt(L.latLng(it.lat, it.lon), it.name, it.spot));
+  setTimeout(() => popAt(L.latLng(it.lat, it.lon), it.name, it.spot), 650);
+});
 let hereMark = null;
 $('#hereBtn').onclick = () => { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; map.setView(ll, 11);
   if (hereMark) hereMark.setLatLng(ll); else hereMark = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#4d7cfe', fillOpacity: 1 }).addTo(map); }, () => pill('Couldn’t get your location.'), { timeout: 15000 }); };
@@ -566,7 +613,7 @@ MVHelp.init({
 /* ---------- shared with spots.js (My spots and spot pages) ---------- */
 window.RP = { IEM, GRID, LUT, HOUR, liveUrl, archUrl, blocksBack, fetchBytes, readWindows, getJSON, fmtR, mmUnits, esc, store, niceDate, ymd, addDays, sleep, setChip, map,
   showMapAt(lat, lon, label) { location.hash = '#map'; setTimeout(() => { map.invalidateSize(); map.setView([lat, lon], 12); }, 40); },
-  drawSpots(list, open) { S.spots = list; S.openSpot = open; drawSpotBubbles(); } };
+  drawSpots(list, open) { S.spots = list; S.openSpot = open; drawSpotBubbles(); }, searchPlaces, attachSearch };
 
 /* ---------- size the map to the screen space left below the page header ---------- */
 function fitMap() { const el = $('#mapapp'); if (!el.offsetParent) return; const top = el.getBoundingClientRect().top + scrollY; el.style.height = Math.max(420, innerHeight - top) + 'px'; map.invalidateSize(); }

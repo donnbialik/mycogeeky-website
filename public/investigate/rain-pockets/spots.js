@@ -173,7 +173,7 @@ async function renderBoard() {
   const groups = [...new Set(spots.map(s => s.group).filter(Boolean))].sort();
   v.innerHTML = `<section class="card">
     <div class="sbar"><h2 style="margin:0">My spots</h2><span class="grow"></span>
-      <span class="ac grow" style="max-width:340px"><input type="text" id="addQ" placeholder="Add a spot: search a park or paste lat, lon" aria-label="Add a spot" autocomplete="off"><ul class="aclist hidden" id="addList" role="listbox"></ul></span>
+      <span class="ac grow" style="max-width:340px"><input type="search" id="addQ" placeholder="Add a spot: search a park, town or trail" aria-label="Add a spot: search a park, town, trail or coordinates" autocomplete="off" enterkeyhint="search" aria-controls="addList" aria-expanded="false"><ul class="aclist hidden" id="addList" role="listbox"></ul></span>
       <a href="#map" class="muted" style="font-size:12.5px">or pick one on the map</a></div>
     ${spots.length ? `<div class="sbar">
       <label class="inline">Sort <select id="sortSel">${[['name', 'Name'], ['d7', 'Most rain, 7 days'], ['soak', 'Most recent soaking'], ['soil', 'Warmest soil'], ['fc', 'Most rain coming']].map(([k, l]) => `<option value="${k}"${k === sortKey ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -227,16 +227,10 @@ async function renderBoard() {
   msg(`Radar to ${radar && radar._end ? RP.niceDate(radar._end, true) : '—'} · daily history to ${th ? dShort(th) : '—'}`);
 }
 function wireAdd() {
-  const input = $('#addQ'), list = $('#addList'); if (!input) return; let timer = null, items = [];
-  const close = () => list.classList.add('hidden');
-  input.addEventListener('input', () => { clearTimeout(timer); const q = input.value.trim(); const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
-    if (m) { items = [{ coords: [+m[1], +m[2]], display_name: `Coordinates ${(+m[1]).toFixed(5)}, ${(+m[2]).toFixed(5)}` }]; list.innerHTML = `<li data-i="0">${esc(items[0].display_name)}</li>`; list.classList.remove('hidden'); return; }
-    if (q.length < 2) { close(); return; }
-    timer = setTimeout(async () => { try { const d = await getJ(`${INAT}/v1/places/autocomplete?q=${encodeURIComponent(q)}&per_page=8`, 1); items = d.results.filter(p => p.location);
-      list.innerHTML = items.map((p, i) => `<li data-i="${i}">${esc(p.display_name)}</li>`).join(''); list.classList.toggle('hidden', !items.length); } catch (e) { close(); } }, 250); });
-  list.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (!li) return; e.preventDefault(); const p = items[+li.dataset.i]; close(); input.value = '';
-    const [lat, lon] = p.coords || p.location.split(',').map(Number); openSave({ lat, lon, name: p.coords ? '' : p.display_name.split(',')[0] }); });
-  input.addEventListener('blur', () => setTimeout(close, 150));
+  const input = $('#addQ'), list = $('#addList'); if (!input) return;
+  // search near your existing spots (or the map view) so local parks come first
+  const near = () => spots.length ? L.latLng(spots.reduce((a, s) => a + s.lat, 0) / spots.length, spots.reduce((a, s) => a + s.lon, 0) / spots.length) : RP.map.getCenter();
+  RP.attachSearch(input, list, it => { input.value = ''; if (it.spot) { location.hash = '#spot-' + it.spot.id; return; } openSave({ lat: it.lat, lon: it.lon, name: it.src === 'coords' ? '' : it.name.split(',')[0] }); }, near);
 }
 function wireSettings() {
   const upd = () => { set = { soak: +$('#setSoak').value, dry: +$('#setDry').value, soil: +$('#setSoil').value, inat: $('#setInat').value.trim().replace(/^@/, '') }; store.set('rain.spotSettings', set); };

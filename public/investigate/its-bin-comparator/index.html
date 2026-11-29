@@ -259,6 +259,8 @@ details.trim>summary h3{display:inline;margin:0}
 .trimrules input[type=number],.trimrules input[type=text],.trimrules select{padding:3px 6px;max-width:100%}
 .trimrules label.inline{flex-wrap:wrap;white-space:normal;min-width:0}
 .pickbar>*{min-width:0}
+.pickmany{display:inline-flex;flex-wrap:wrap;gap:6px}
+#seqFind{width:100%;box-sizing:border-box}
 .trimlist{max-height:240px;overflow:auto;margin:6px 0;padding-left:18px}
 .inatbox{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 .inatbox pre{white-space:pre-wrap;font:12.5px/1.5 var(--f-mono,monospace);background:var(--bg2,rgba(0,0,0,.03));border:1px solid var(--line);border-radius:8px;padding:10px;max-height:420px;overflow:auto}
@@ -385,17 +387,21 @@ details.trim>summary h3{display:inline;margin:0}
   <div class="card">
     <div class="card-head">
       <h2><span class="stepn">2</span>Check your sequences</h2>
-      <div class="row" style="flex:0 1 640px">
+      <div class="row" style="flex:1 1 640px;justify-content:flex-end">
         <label>Show group<select id="seqFilter"><option value="">All groups</option></select></label>
         <label>Sequencing technology<select id="techFilter"><option value="">All technologies</option></select></label>
+        <label>Only<select id="seqKind" data-tip="seqKind"><option value="">All sequences</option><option value="type">Type material</option><option value="nontype">Not type material</option><option value="inat">From iNaturalist</option><option value="gb">From GenBank</option><option value="unpicked">Not picked yet</option><option value="A">Picked A</option><option value="B">Picked B</option></select></label>
+        <label style="flex:1.4 1 170px">Find<input type="text" id="seqFind" enterkeyhint="search" autocomplete="off" placeholder="name, place, accession, voucher…" data-tip="seqFind"></label>
         <button type="button" class="shrink" id="splitTech" data-tip="splitTech">Split groups by technology</button>
         <button type="button" class="shrink ghost" id="clearAll">Remove all</button>
       </div>
     </div>
     <div class="pickbar" id="pickBar">
-      <span class="small"><b>Compare any sequences:</b> click <span class="pickdemo">A</span> or <span class="pickdemo">B</span> on rows to pick them.</span>
+      <span class="small"><b>Compare any sequences:</b> click <span class="pickdemo">A</span> or <span class="pickdemo">B</span> on rows to pick them. <b>Shift-click</b> picks every row in between. To pick many, narrow the list with the filters above, then:</span>
+      <span class="pickmany"><button type="button" class="shrink" id="pickShownA" data-tip="pickShown">Pick shown as A</button><button type="button" class="shrink" id="pickShownB" data-tip="pickShown">Pick shown as B</button><button type="button" class="shrink ghost" id="pickShownNone" data-tip="pickShownNone">Unpick shown</button></span>
       <span class="small" id="pickCount"></span>
       <button type="button" class="shrink" id="pickRest" data-tip="pickRest">Make all other included sequences B</button>
+      <button type="button" class="shrink" id="pickRestA" data-tip="pickRestA">Make everything remaining A</button>
       <button type="button" class="primary shrink" id="pickGo" data-tip="pickGo">Compare A vs B</button>
       <button type="button" class="shrink ghost" id="pickClear">Clear picks</button>
       <button type="button" class="shrink ghost" id="pickRestore" data-tip="pickRestore">Restore groups</button>
@@ -996,10 +1002,19 @@ function renderGroups(){
   if(!$('#calGenus').value&&state.groupA)$('#calGenus').value=genusOf(state.groupA)||genusOf(state.groupB)||'';
   $('#splitTech').textContent=state.seqs.some(s=>s.baseGroup)?'Undo technology split':'Split groups by technology';
 }
+/* The rows the table shows: group, technology, "Only" and Find filters together. Bulk picks act on exactly these. */
+function seqHay(s){const m=s.meta||{};return[s.label,m.taxon,m.place,m.date,s.group,s.pickBase,s.source,s.tech,m.seqTech,m.gbStatusLabel,m.gbStatus==='type'?'type':'',...(m.vouchers||[]),...(m.otherLoci||[]),s.reason,s.key].filter(Boolean).join(' ').toLowerCase();}
+function seqView(){
+  const f=$('#seqFilter').value,tf=$('#techFilter').value,k=($('#seqKind')||{}).value||'',q=(($('#seqFind')||{}).value||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const kindOk=s=>{const t=(s.meta||{}).gbStatus==='type',src=(s.source||'').toLowerCase();
+    return !k||(k==='type'&&t)||(k==='nontype'&&!t)||(k==='inat'&&/inat/.test(src))||(k==='gb'&&/genbank|ncbi/.test(src))||(k==='unpicked'&&!s.pick)||(k===s.pick);};
+  return state.seqs.filter(s=>(!f||s.group===f)&&(!tf||s.tech===tf)&&kindOk(s)&&(!q.length||(h=>q.every(w=>h.includes(w)))(seqHay(s))));
+}
 function renderSeqTable(){
-  const f=$('#seqFilter').value,tf=$('#techFilter').value,an=state.analysis;
-  const rows=state.seqs.filter(s=>(!f||s.group===f)&&(!tf||s.tech===tf));
-  if(!state.seqs.length){$('#seqTable').innerHTML='<tbody><tr><td class="muted" style="white-space:normal;padding:16px">No sequences yet. Fetch from iNaturalist or GenBank, or paste FASTA.</td></tr></tbody>';return;}
+  const an=state.analysis;
+  const rows=seqView();state.viewIds=rows.map(s=>s.id);
+  if(!state.seqs.length){$('#seqTable').innerHTML='<tbody><tr><td class="muted" style="white-space:normal;padding:16px">No sequences yet. Fetch from iNaturalist or GenBank, or paste FASTA.</td></tr></tbody>';renderPickBar();return;}
+  if(!rows.length){$('#seqTable').innerHTML=`<tbody><tr><td class="muted" style="white-space:normal;padding:16px">No sequences match the filters. ${state.seqs.length} loaded in all.</td></tr></tbody>`;renderPickBar();renderTrimCount();return;}
   const head=`<thead><tr>${TH('','include')}${TH('Sequence','seqCol')}${TH('Group','groupCol')}${TH('Source','source')}${TH('Sequencing technology','seqTech')}${TH('Length','len',1)}${TH('Haplotype','hapCol')}${TH('ITS1 / 5.8S / ITS2','regLens',1)}${TH('QC','qc')}${TH('Other loci, voucher','loci')}${TH('Nearest sequence','nearest')}${TH('Exclusion note','reason')}<th></th></tr></thead>`;
   const body=rows.map(s=>{
     const r=s.regions,m=s.meta,nn=an&&an.nearest?an.nearest[s.id]:null;
@@ -1043,11 +1058,20 @@ $('#splitTech').addEventListener('click',()=>{
 });
 $('#seqTable').addEventListener('click',e=>{
   if(e.target.dataset.act==='pick'){const tr=e.target.closest('tr[data-id]'),s=state.seqs.find(x=>x.id==tr.dataset.id);if(!s)return;
-    const p=e.target.dataset.pick;s.pick=s.pick===p?null:p;if(s.pick&&!s.include){s.include=true;}renderSeqTable();return;}
+    const p=e.target.dataset.pick,ids=state.viewIds||[],last=state.lastPick;
+    if(e.shiftKey&&last&&last.p===p&&ids.includes(last.id)&&last.id!==s.id){   // Shift-click: every included row in between gets the same pick
+      const i0=ids.indexOf(last.id),i1=ids.indexOf(s.id),lo=Math.min(i0,i1),hi=Math.max(i0,i1);let n=0;
+      for(let i=lo;i<=hi;i++){const x=state.seqs.find(y=>y.id===ids[i]);if(x&&(x.include||x===s)&&x.pick!==p){x.pick=p;x.include=true;n++;}}
+      log(`${n} sequence${n===1?'':'s'} picked as ${p} (rows ${lo+1}–${hi+1} of this view; excluded rows skipped).`,'good');
+    }else{s.pick=s.pick===p?null:p;if(s.pick&&!s.include){s.include=true;}}
+    state.lastPick=s.pick?{id:s.id,p:s.pick}:null;renderSeqTable();return;}
   if(e.target.dataset.act!=='del')return;const tr=e.target.closest('tr[data-id]');
   state.seqs=state.seqs.filter(x=>x.id!=tr.dataset.id);renderAll();markStale();
 });
 $('#seqFilter').addEventListener('change',renderSeqTable);
+$('#seqKind').addEventListener('change',renderSeqTable);
+$('#seqTable').addEventListener('mousedown',e=>{if(e.shiftKey&&e.target.closest('.pickbtn'))e.preventDefault();});   // no text selection on Shift-click
+{let tFind=0;$('#seqFind').addEventListener('input',()=>{clearTimeout(tFind);tFind=setTimeout(renderSeqTable,180);});}
 $('#clearAll').addEventListener('click',()=>{
   if($('#clearAll').dataset.armed){state.seqs=[];state.analysis=null;delete $('#clearAll').dataset.armed;$('#clearAll').textContent='Remove all';renderAll();return;}
   $('#clearAll').dataset.armed='1';$('#clearAll').textContent='Click again to remove all';
@@ -2150,7 +2174,13 @@ function picks(){const A=state.seqs.filter(s=>s.pick==='A'),B=state.seqs.filter(
 function renderPickBar(){
   const {A,B}=picks(),bar=$('#pickBar');if(!bar)return;
   $('#pickCount').innerHTML=A.length||B.length?`Picked: <b>${A.length}</b> as A, <b>${B.length}</b> as B.`:'';
-  $('#pickRest').disabled=!A.length;$('#pickGo').disabled=!(A.length&&B.length);$('#pickClear').disabled=!(A.length||B.length);
+  $('#pickRest').disabled=!A.length;
+  $('#pickRestA').disabled=!seqView().some(s=>s.include&&!s.pick);$('#pickGo').disabled=!(A.length&&B.length);$('#pickClear').disabled=!(A.length||B.length);
+  const v=seqView(),inc=v.filter(s=>s.include);
+  const nA=inc.filter(s=>s.pick!=='A').length,nB=inc.filter(s=>s.pick!=='B').length,nP=v.filter(s=>s.pick).length;
+  $('#pickShownA').textContent=`Pick shown as A (${inc.length})`;$('#pickShownA').disabled=!nA;
+  $('#pickShownB').textContent=`Pick shown as B (${inc.length})`;$('#pickShownB').disabled=!nB;
+  $('#pickShownNone').disabled=!nP;
   $('#pickRestore').hidden=!state.seqs.some(s=>s.pickBase!=null);
 }
 function pickName(list,letter){
@@ -2159,10 +2189,25 @@ function pickName(list,letter){
   return names.length===1?`${letter}: ${names[0]} (${list.length})`:`${letter}: selection of ${list.length}`;
 }
 $('#pickRest').addEventListener('click',()=>{
-  const f=$('#seqFilter').value,tf=$('#techFilter').value;let n=0;
-  state.seqs.forEach(s=>{if(s.pick!=='A'&&s.include&&(!f||s.group===f)&&(!tf||s.tech===tf)){s.pick='B';n++;}});
-  log(`${n} other included sequence${n===1?'':'s'}${f||tf?' in the current view':''} picked as B.`,'good');renderSeqTable();
+  const v=seqView(),filtered=v.length!==state.seqs.length;let n=0;
+  v.forEach(s=>{if(s.pick!=='A'&&s.include&&s.pick!=='B'){s.pick='B';n++;}});
+  log(`${n} other included sequence${n===1?'':'s'}${filtered?' in the current view':''} picked as B.`,'good');renderSeqTable();
 });
+$('#pickRestA').addEventListener('click',()=>{
+  const v=seqView(),filtered=v.length!==state.seqs.length;let n=0;
+  v.forEach(s=>{if(s.include&&!s.pick){s.pick='A';n++;}});
+  log(`${n} remaining included sequence${n===1?'':'s'}${filtered?' in the current view':''} picked as A. Rows already picked as B stay B.`,'good');state.lastPick=null;renderSeqTable();
+});
+function pickShown(p){
+  const v=seqView(),filtered=v.length!==state.seqs.length;let n=0,moved=0;
+  v.forEach(s=>{if(!s.include||s.pick===p)return;if(s.pick)moved++;s.pick=p;n++;});
+  const skipped=v.filter(s=>!s.include).length;
+  log(`${n} sequence${n===1?'':'s'}${filtered?' shown':''} picked as ${p}${moved?` (${moved} moved from ${p==='A'?'B':'A'})`:''}${skipped?`; ${skipped} excluded (unticked) left out`:''}.`,'good');
+  state.lastPick=null;renderSeqTable();
+}
+$('#pickShownA').addEventListener('click',()=>pickShown('A'));
+$('#pickShownB').addEventListener('click',()=>pickShown('B'));
+$('#pickShownNone').addEventListener('click',()=>{let n=0;seqView().forEach(s=>{if(s.pick){delete s.pick;n++;}});log(`Unpicked ${n} shown sequence${n===1?'':'s'}.`);state.lastPick=null;renderSeqTable();});
 $('#pickClear').addEventListener('click',()=>{state.seqs.forEach(s=>{delete s.pick;});renderSeqTable();});
 $('#pickRestore').addEventListener('click',()=>{
   let n=0;state.seqs.forEach(s=>{if(s.pickBase!=null){s.group=s.pickBase;delete s.pickBase;n++;}});
@@ -2648,6 +2693,11 @@ $('#tfResults').addEventListener('click',e=>{
 /* ---------- hover bubbles ---------- */
 const TIPS={
  pickRest:'Picks every other included sequence in the current view as B. Use it to compare one observation (A) with everything else.',
+ pickRestA:'Picks every included sequence that is not yet picked as A. Rows already picked as B stay B. With filters set, only the rows shown count. Use it after picking the B side by hand.',
+ pickShown:'Picks every included (ticked) sequence the table is showing right now. Narrow the table first with Show group, Sequencing technology, Only and Find; unticked rows are left out. A row picked as the other letter is moved.',
+ pickShownNone:'Removes the A or B pick from every row the table is showing. Picks on rows hidden by the filters stay.',
+ seqKind:'Shows only one kind of sequence: type material (from GenBank’s type-material flag), everything else, one source, or rows by pick. Combine it with the other filters.',
+ seqFind:'Shows rows containing every word you type, searched across the name, taxon, place, date, group, source, technology, accession and vouchers. Example: “variipes Ohio”.',
  pickGo:'Runs the analysis on the picked sequences only: A against B. Their groups are renamed for the run; “Restore groups” puts them back.',
  pickRestore:'Puts every picked sequence back in the group it had before “Compare A vs B”.',
  inatComment:'A comment written for identifiers, ready to paste on an iNaturalist observation.',

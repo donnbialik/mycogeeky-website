@@ -59,6 +59,12 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 button.ghost{background:transparent}
 button.mini{font-size:11.5px;padding:2px 8px;min-height:26px}
 button:disabled{opacity:.5;cursor:not-allowed}
+.views{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));background:var(--surface);border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:4px}
+.tabs a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:3px solid transparent}
+.tabs a[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.count{font:500 11.5px var(--f-body);background:var(--surface-2);border-radius:99px;padding:1px 7px;color:var(--muted)}
+.metric{font-size:13px}
 .hint{font-size:12px;color:var(--muted);margin:6px 0 0}
 .msg{color:var(--bad);font-size:13px;margin-top:8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -133,7 +139,11 @@ details.method li{margin-bottom:6px}
     <button id="themeBtn" class="ghost" type="button" style="font-size:12px">Theme</button>
   </div>
 </header>
-<nav class="steps" aria-label="How to use this tool">
+<nav class="views" aria-label="Views">
+  <div class="tabs" role="tablist"><a href="#map" id="tabMap" role="tab">Map</a><a href="#spots" id="tabSpots" role="tab">My spots <span id="spotCount" class="count"></span></a></div>
+  <label class="inline metric"><input type="checkbox" id="mmUnits"> Metric (mm, °C)</label>
+</nav>
+<nav class="steps" id="mapSteps" aria-label="How to use this tool">
   <ol>
     <li><span class="stepn">1</span><span><strong>Pick the area</strong>: tap the map, search a park or town, or use where you are</span></li>
     <li><span class="stepn">2</span><span><strong>Pick the time</strong>: the last 1–7 days, or any stretch since 2018</span></li>
@@ -142,6 +152,7 @@ details.method li{margin-bottom:6px}
   </ol>
 </nav>
 <main>
+<div id="mapView">
   <section class="card">
     <div class="planner">
       <div>
@@ -171,7 +182,6 @@ details.method li{margin-bottom:6px}
         <label><span>Count as a good soaking<button type="button" class="mv-i" data-help="soak" aria-label="What does good soaking mean?" aria-expanded="false" aria-controls="mv-pop">i</button></span>
           <select id="soak"><option value="12.7">0.5 in (13 mm) or more</option><option value="25.4" selected>1 in (25 mm) or more</option><option value="38.1">1.5 in (38 mm) or more</option><option value="50.8">2 in (51 mm) or more</option></select>
         </label>
-        <label class="inline"><input type="checkbox" id="mmUnits"> Show millimetres instead of inches</label>
         <button class="primary" id="goBtn" type="submit">Find the wet pockets</button>
         <p class="hint">New here? <a href="#" id="example">Try an example: Cuyahoga Valley, last 7 days</a></p>
         <div id="formMsg" class="msg" role="alert"></div>
@@ -218,11 +228,15 @@ details.method li{margin-bottom:6px}
       </details>
     </section>
   </div>
-  <p class="note" style="margin-top:22px">Experimental and not independently evaluated. Rainfall: NOAA MRMS, processed and served by the <a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>, Iowa State University. Basemap: USGS The National Map. Runs in your browser: only the area’s centre point is sent to IEM for the daily figures; place searches go to iNaturalist.</p>
+</div>
+<div id="spotsView" class="hidden"></div>
+<div id="spotView" class="hidden"></div>
+  <p class="note" style="margin-top:22px">Experimental and not independently evaluated. Rainfall: NOAA MRMS, processed and served by the <a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>, Iowa State University. Basemap: USGS The National Map. Daily history and soil: IEM daily and hourly analysis. Forecast and soil moisture: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Runs in your browser: area and spot coordinates go to IEM and Open-Meteo for weather, place searches and your username (if you add one) go to iNaturalist, and saved spots stay in this browser.</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="/investigate/shared/help.js"></script>
+<script src="spots.js" defer></script>
 <script>
 (() => {
 'use strict';
@@ -269,7 +283,8 @@ async function finishGrow(buf, got, value, rd, onBytes, total) {
     buf.set(v, got); got += v.length; onBytes(got, Math.max(total, got)); }
   return buf.subarray(0, got);
 }
-async function readWindow(bytes, win) {
+const readWindow = async (bytes, win) => (await readWindows(bytes, [win]))[0];
+async function readWindows(bytes, wins) { // one decode pass, any number of row/column windows
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (dv.getUint32(0) !== 0x89504E47) throw new Error('not a PNG');
   let p = 8, w = 0, h = 0; const idat = [];
@@ -284,7 +299,7 @@ async function readWindow(bytes, win) {
   if (w !== GRID.w || h !== GRID.h) throw new Error(`unexpected raster size ${w}×${h}`);
   const src = new ReadableStream({ start(c) { idat.forEach(b => c.enqueue(b)); c.close(); } });
   const rd = src.pipeThrough(new DecompressionStream('deflate')).getReader();
-  const W = win.c1 - win.c0 + 1, out = new Uint8Array(W * (win.r1 - win.r0 + 1)).fill(255);
+  const outs = wins.map(v => new Uint8Array((v.c1 - v.c0 + 1) * (v.r1 - v.r0 + 1)).fill(255)), rMin = Math.min(...wins.map(v => v.r0)), rMax = Math.max(...wins.map(v => v.r1));
   const rowLen = w + 1; let row = new Uint8Array(rowLen), fill = 0, prev = new Uint8Array(w), cur = new Uint8Array(w), y = 0;
   outer: for (;;) {
     const { done, value } = await rd.read(); if (done) break;
@@ -301,12 +316,12 @@ async function readWindow(bytes, win) {
         for (let i = 1; i < w; i++) { const a = cur[i - 1], b = prev[i], c = prev[i - 1], pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c);
           cur[i] = (row[i + 1] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255; } }
       else throw new Error('bad PNG filter');
-      if (y >= win.r0) out.set(cur.subarray(win.c0, win.c1 + 1), (y - win.r0) * W);
+      if (y >= rMin) for (let k = 0; k < wins.length; k++) { const v = wins[k]; if (y >= v.r0 && y <= v.r1) outs[k].set(cur.subarray(v.c0, v.c1 + 1), (y - v.r0) * (v.c1 - v.c0 + 1)); }
       const t = prev; prev = cur; cur = t; fill = 0; y++;
-      if (y > win.r1) { rd.cancel().catch(() => {}); break outer; }
+      if (y > rMax) { rd.cancel().catch(() => {}); break outer; }
     }
   }
-  return out;
+  return outs;
 }
 
 /* ---------- which files make up a window ---------- */
@@ -545,7 +560,7 @@ function renderText() {
     return `<tr><td data-l="#"><span class="rank">${i + 1}</span></td><td data-l="Where">${p.dist < 1 ? 'centre' : `${p.dist.toFixed(1)} km ${p.dir}`}${p.edge ? ' <span class="tag" title="It may be wetter just outside the area: widen the area to check">at the edge</span>' : ''}${i >= 6 ? ' <span class="tag">not pinned</span>' : ''}</td>
       <td class="num" data-l="Rain">${fmtR(p.v)}</td><td class="num" data-l="Above typical">${p.above > 0.2 ? '+' + fmtR(p.above) : 'about the same'}</td><td class="num" data-l="Size">${p.km2 < 1 ? '<1' : Math.round(p.km2)} km²</td>
       <td class="coord" data-l="Coordinates">${ll} <button type="button" class="mini cp" data-v="${ll}" aria-label="Copy coordinates of pocket ${i + 1}">Copy</button></td>
-      <td class="links" data-l="Open"><a href="/investigate/plan-a-visit/?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&label=${encodeURIComponent(lbl)}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&radius=2&taxon_id=47170" target="_blank" rel="noopener">iNat fungi</a><a href="https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(5)},${p.lon.toFixed(5)}" target="_blank" rel="noopener">Map</a></td></tr>`; }).join('')}</tbody></table></div>`;
+      <td class="links" data-l="Open"><a href="/investigate/plan-a-visit/?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&label=${encodeURIComponent(lbl)}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&radius=2&taxon_id=47170" target="_blank" rel="noopener">iNat fungi</a><a href="https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(5)},${p.lon.toFixed(5)}" target="_blank" rel="noopener">Map</a><a href="#" class="savespot" data-lat="${p.lat.toFixed(5)}" data-lon="${p.lon.toFixed(5)}" data-name="${esc(lbl)}">Save spot</a></td></tr>`; }).join('')}</tbody></table></div>`;
 }
 function setNormalTile() { const R = S.result, t = $('#normTile'); if (!t) return;
   t.querySelector('.v').textContent = R.normalPct == null ? '—' : `${Math.round(R.normalPct)}%`;
@@ -555,7 +570,7 @@ function cellAt(lat, lon) { const R = S.result; if (!R) return null; const i = M
 function showCell(ll) { const R = S.result, c = cellAt(ll.lat, ll.lng); if (!c) return;
   const v = R.sum[c.k], s = R.sm[c.k], la = ll.lat.toFixed(5), lo = ll.lng.toFixed(5);
   const html = `<b>${Number.isNaN(v) ? 'No radar coverage' : fmtR(v)}</b> in this 1 km cell<br>${Number.isNaN(s) ? '' : `${fmtR(s)} averaged over 3 km<br>`}<span style="font-size:11px">${la}, ${lo}</span><br>
-    <a href="/investigate/plan-a-visit/?lat=${la}&lng=${lo}" target="_blank" rel="noopener">Plan a Visit here</a> · <a href="#" class="recentre" data-lat="${la}" data-lon="${lo}">Centre the area here</a>`;
+    <a href="/investigate/plan-a-visit/?lat=${la}&lng=${lo}" target="_blank" rel="noopener">Plan a Visit here</a> · <a href="#" class="recentre" data-lat="${la}" data-lon="${lo}">Centre the area here</a><br><a href="#" class="savespot" data-lat="${la}" data-lon="${lo}">Save as one of my spots</a>`;
   popup = L.popup().setLatLng(ll).setContent(html).openOn(map); }
 document.addEventListener('click', e => {
   const rc = e.target.closest('.recentre'); if (rc) { e.preventDefault(); map.closePopup(); clearResult(); setCentre(+rc.dataset.lat, +rc.dataset.lon, null); return; }
@@ -588,7 +603,7 @@ $('#csvBtn').onclick = () => { const R = S.result; if (!R) return; const u = mmU
 $('#linkBtn').onclick = () => { const url = location.origin + location.pathname + '?' + permalinkParams();
   navigator.clipboard.writeText(url).then(() => $('#copyMsg').textContent = 'Link copied.', () => $('#copyMsg').textContent = url); };
 $('#colSeg').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (!b) return; S.colours = b.dataset.c; store.set('rain.colours', S.colours); if (S.result) render(); });
-$('#mmUnits').addEventListener('change', () => { if (S.result) { render(); setNormalTile(); loadDaily(S.run); } });
+$('#mmUnits').addEventListener('change', () => { store.set('rain.metric', mmUnits()); if (S.result) { render(); setNormalTile(); loadDaily(S.run); } document.dispatchEvent(new Event('rp-units')); });
 $('#soak').addEventListener('change', () => { if (S.result) { analyse(); renderText(); } });
 
 /* ---------- help popups ---------- */
@@ -612,7 +627,8 @@ $('#themeBtn').addEventListener('click', () => { const r = document.documentElem
 initMap();
 $('#endDate').max = latestArchiveEnd(); $('#endDate').value = latestArchiveEnd();
 const params = new URLSearchParams(location.search), last = store.get('rain.last');
-if (last) { $('#mmUnits').checked = !!last.mm; if (last.soak) $('#soak').value = last.soak; if (last.days) $('#days').value = last.days; }
+$('#mmUnits').checked = !!(store.get('rain.metric') ?? (last && last.mm));
+if (last) { if (last.soak) $('#soak').value = last.soak; if (last.days) $('#days').value = last.days; }
 if (params.get('lat') && params.get('lng')) {
   if (params.get('r')) $('#radius').value = params.get('r');
   if (params.get('days')) { $('#days').value = params.get('days'); if (params.get('end')) $('#endDate').value = params.get('end'); setWin('custom'); } else setWin(+params.get('h') || 168);
@@ -621,6 +637,14 @@ if (params.get('lat') && params.get('lng')) {
 else setWin(168);
 customHint();
 (async () => { try { const m = await getJSON(liveUrl(24) + '.json'); setChip('live', 'updated ' + niceDate(new Date(m.meta.end_valid), true)); } catch (e) { setChip('fail', 'not reachable'); } })();
+
+/* ---------- shared with spots.js (My spots and spot pages) ---------- */
+let spotLayer = L.layerGroup().addTo(map);
+window.RP = { IEM, GRID, LUT, HOUR, liveUrl, archUrl, blocksBack, fetchBytes, readWindows, getJSON, fmtR, mmUnits, esc, store, niceDate, ymd, addDays, sleep, setChip,
+  map, showMapAt(lat, lon, label) { location.hash = '#map'; setTimeout(() => { map.invalidateSize(); clearResult(); setCentre(lat, lon, label); map.fitBounds(circle.getBounds(), { padding: [10, 10] }); }, 30); },
+  drawSpots(list, open) { spotLayer.clearLayers(); list.forEach(sp => L.circleMarker([sp.lat, sp.lon], { radius: 6, weight: 2, color: '#fff', fillColor: '#c2410c', fillOpacity: 1 })
+    .bindTooltip(sp.name, { direction: 'top', offset: [0, -6] }).on('click', ev => { L.DomEvent.stopPropagation(ev); open(sp.id); }).addTo(spotLayer)); } };
+document.dispatchEvent(new Event('rp-ready'));
 })();
 </script>
 </body>

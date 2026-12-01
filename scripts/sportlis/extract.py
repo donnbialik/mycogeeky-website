@@ -17,34 +17,27 @@ def rng(url, a, b):
             if '404' in str(e): return None
             time.sleep(4 * (t + 1))
     return None
-LAYOUT = {}   # cached (offset, length) per wanted key, re-learned when a check fails
-def walk(url):
-    """Read each GRIB1 header (8 bytes + PDS) to map the file."""
-    lay = {}; off = 0
-    while True:
-        h = rng(url, off, off + 40)
-        if not h or h[:4] != b'GRIB': break
-        n = int.from_bytes(h[4:7], 'big'); p = h[8:]                      # PDS starts at octet 9
-        key = (p[8], p[10], p[11])                                         # parameter, top, bottom (layer levels)
-        lay[key] = (off, n); off += n
-    return lay
 def fetch(d):
+    """Download the whole morning file (one fast request), keep only the wanted messages."""
     url = URL.format(d=d)
-    for attempt in range(2):
-        lay = LAYOUT.get('l') if attempt == 0 and 'l' in LAYOUT else walk(url)
-        if not lay: return d, None
-        out = {}; ok = True
-        for key, name in WANT.items():
-            if key not in lay: ok = False; break
-            a, n = lay[key]; buf = rng(url, a, a + n - 1)
-            if not buf or buf[:4] != b'GRIB' or int.from_bytes(buf[4:7], 'big') != n: ok = False; break
-            out[name] = buf
-        if ok: LAYOUT['l'] = lay; return d, out
-    return d, None
+    for t in range(4):
+        try:
+            r = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + TOKEN})
+            data = urllib.request.urlopen(r, timeout=300).read(); break
+        except Exception as e:
+            if '404' in str(e): return d, None
+            time.sleep(5 * (t + 1))
+    else: return d, None
+    out = {}; off = 0
+    while off + 40 <= len(data) and data[off:off + 4] == b'GRIB':
+        n = int.from_bytes(data[off + 4:off + 7], 'big'); p = data[off + 8:off + 40]
+        name = WANT.get((p[8], p[10], p[11]))
+        if name: out[name] = data[off:off + n]
+        off += n
+    return d, (out if len(out) == len(WANT) else None)
 days = pd.date_range(f'{YEAR}-04-01', f'{YEAR}-11-30')
 G = {}; res = {}; t0 = time.time()
-d0, raw0 = fetch(days[0]) if days[0] else (None, None)
-with ThreadPoolExecutor(6) as ex:
+with ThreadPoolExecutor(4) as ex:
     for n, (d, raw) in enumerate(ex.map(fetch, days)):
         if raw is None: res[d] = None; continue
         vals = {}

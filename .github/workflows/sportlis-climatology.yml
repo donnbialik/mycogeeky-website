@@ -1,0 +1,41 @@
+name: SPoRT-LIS climatology
+on:
+  push:
+    branches: [claude/sportlis-probe]
+    paths: ['.github/workflows/sportlis-climatology.yml', 'scripts/sportlis/clim_*.py']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix: { year: [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install eccodes numpy pandas
+      - env: { EARTHDATA_TOKEN: '${{ secrets.EARTHDATA_TOKEN }}' }
+        run: python scripts/sportlis/clim_extract.py ${{ matrix.year }} vsm_${{ matrix.year }}.npz
+      - uses: actions/upload-artifact@v4
+        with: { name: 'vsm-${{ matrix.year }}', path: 'vsm_${{ matrix.year }}.npz', retention-days: 3 }
+  combine:
+    needs: extract
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install numpy
+      - uses: actions/download-artifact@v4
+        with: { path: in, pattern: 'vsm-*' }
+      - run: python scripts/sportlis/clim_combine.py
+      - name: Publish as a release (read by the live job; not served to the app)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view soil-climatology >/dev/null 2>&1 || gh release create soil-climatology --title "Soil moisture climatology (NASA SPoRT-LIS, 2015-2025)" --notes "Monthly percentiles of 10-40 cm soil moisture at 3 km, used by the Rain Pockets soil job. Source: NASA SPoRT LIS, doi:10.5067/SPORT/LIS/DATA101." --prerelease
+          gh release upload soil-climatology clim_*.npz --clobber

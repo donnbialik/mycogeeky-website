@@ -1,19 +1,34 @@
-/* Rain Pockets iPhone app: fit the page to the notch and home indicator, and drop web-only chrome. */
+/* Rain Pockets iPhone app: full-screen layout with a bottom tab bar; fits the notch and home indicator. */
 html.in-app{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 html.in-app body{overscroll-behavior:none}
-html.in-app .site-home{display:none}
-html.in-app .top{display:none}
-html.in-app nav.views{padding-top:env(safe-area-inset-top)}
-html.in-app .app-tools{display:flex;align-items:center;gap:10px}
-html.in-app .app-tools label{font-size:13px}
-html.in-app[data-tier] #themeBtn{font-size:0!important;padding:0!important;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
-html.in-app[data-tier] #themeBtn::before{content:'';width:18px;height:18px;box-sizing:border-box;border-radius:50%;border:2px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
-html.in-app #map .leaflet-bottom{margin-bottom:env(safe-area-inset-bottom)}
-html.in-app #legend{bottom:calc(18px + env(safe-area-inset-bottom))}
-html.in-app main{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
+html.in-app .site-home,html.in-app .top,html.in-app nav.views{display:none}
+
+/* the map runs under the status bar and the tab bar; floating controls keep clear of both */
+html.in-app main{padding-top:calc(18px + env(safe-area-inset-top));padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+html.in-app #mapView{margin-top:calc(-18px - env(safe-area-inset-top))}
+html.in-app .mapapp{--mb:calc(76px + env(safe-area-inset-bottom))}
+html.in-app #searchBox{top:calc(env(safe-area-inset-top) + 6px)}
+html.in-app #panel{top:calc(env(safe-area-inset-top) + 62px)}
+html.in-app #mapMore{display:none}
 html.in-app #map{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-@media (max-width:760px){
-  html.in-app #pockets{bottom:calc(36px + env(safe-area-inset-bottom))}
-  html.in-app #legend{bottom:calc(90px + env(safe-area-inset-bottom))}
-  html.in-app #pill{bottom:calc(150px + env(safe-area-inset-bottom))}
-}
+
+/* bottom tab bar */
+.apptabs{position:fixed;z-index:3000;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 6px);display:flex;justify-content:space-around;
+  padding:6px;border-radius:999px;background:rgba(22,25,33,.86);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 28px rgba(0,0,0,.4)}
+.apptabs button{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:52px;border:0;border-radius:999px;background:transparent;color:#d6dbe4;font:500 11.5px var(--f-body);padding:4px 0}
+.apptabs button svg{width:23px;height:23px}
+.apptabs button[aria-current="page"]{background:rgba(255,255,255,.08);color:#7fa2ff}
+html.in-app[data-theme="light"] .apptabs{background:rgba(255,255,255,.88);border-color:rgba(0,0,0,.08)}
+html.in-app[data-theme="light"] .apptabs button{color:#3a4250}
+html.in-app[data-theme="light"] .apptabs button[aria-current="page"]{background:rgba(47,111,228,.1);color:#2f6fe4}
+
+/* settings sheet */
+.appsheet{position:fixed;inset:0;z-index:2900;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+.appsheet[hidden]{display:none}
+.sheetcard{width:100%;background:var(--surface);color:var(--ink);border-radius:22px 22px 0 0;padding:16px 18px calc(96px + env(safe-area-inset-bottom))}
+.sheethead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.sheethead b{font-size:18px}
+.sheetx{width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;border:0;background:var(--surface-2);color:var(--ink);font-size:22px;line-height:1}
+.sheetrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
+.sheetrow label{display:inline-flex;align-items:center;gap:8px;font-size:15px}
+.sheetbtn{min-height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink)}
+.sheetnote{font-size:13px;color:var(--muted);margin:12px 0 0}

@@ -115,6 +115,24 @@ details.settings{margin-top:4px} details.settings summary{cursor:pointer;font-we
   .stack td[data-l="Next 7 days"]{padding-inline-start:0!important}.stack td[data-l="Next 7 days"]::before{float:none;display:block;margin:0 0 4px;width:auto}
   .fcrow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}}
 @media (max-width:600px){.fcd{min-width:0}.cal .c{min-height:46px;padding:3px}.cal .c .v{font-size:11px}.shead h2{font-size:22px}.scard{padding:11px 12px}.scard .hv{font-size:20px}.scard .hs{font-size:12px}.hero{height:160px}.nowchips span{font-size:12px;padding:3px 9px}}
+
+/* Precip-style look: regular font for numbers, big blue values, quieter chips */
+.big,.scard .hv,.cal .c .v{font-family:var(--f-body);font-variant-numeric:tabular-nums}
+.big{font-weight:600}
+.scard .hv{font-size:30px;font-weight:500;color:var(--rain);letter-spacing:-.01em}
+.cal .c .v{font-weight:500}
+.flag{border:0;background:var(--surface-2);color:var(--ink);font-size:12px;padding:3px 9px}
+.flag.good{background:color-mix(in oklab,var(--good) 18%,var(--surface));color:var(--good)}.flag.warn{background:color-mix(in oklab,var(--warn) 16%,var(--surface));color:var(--warn)}.flag.cold{background:color-mix(in oklab,var(--rain) 18%,var(--surface));color:var(--rain)}
+.stabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;font-size:13px}
+.stabs button svg{width:20px;height:20px}
+.stabs{overflow:visible}
+.stabs button{flex:1 1 0;min-width:0}
+details.more .menu a{display:block;padding:9px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:14px}
+details.more .menu a:hover{background:var(--surface-2)}
+details.more .menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+.card,.scard,.stabs{border-color:transparent}
+details.more .menu{z-index:1200}
+@media (max-width:600px){.scard .hv{font-size:24px}}
 `; document.head.appendChild(st);
 const tip = document.createElement('div'); tip.className = 'rptip'; tip.hidden = true; document.body.appendChild(tip);
 const showTip = (e, html) => { tip.innerHTML = html; tip.hidden = false; const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 12) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; };
@@ -352,11 +370,10 @@ async function renderSpot(sp) {
   v.innerHTML = `<section class="card">
     <a href="#spots" class="site-home">← My spots</a>
     <div class="shead"><div class="stitle"><h2>${esc(sp.name)}</h2>${sp.group ? `<span class="tag">${esc(sp.group)}</span>` : ''}<span id="qBadge"></span></div>
-      <details class="more"><summary aria-label="More options for this spot">⋯</summary><div class="menu"><button type="button" class="cp" data-v="${ll}">Copy coordinates</button><button type="button" id="spGauge">Enter my gauge reading</button><button type="button" id="spEdit">Rename or regroup</button><button type="button" id="spDel">Delete spot</button></div></details></div>
+      <details class="more"><summary aria-label="More options for this spot">⋯</summary><div class="menu"><button type="button" id="spMap">Rain map around here</button><a href="/investigate/plan-a-visit/?lat=${sp.lat}&lng=${sp.lon}&label=${encodeURIComponent(sp.name)}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${sp.lat}&lng=${sp.lon}&radius=1&taxon_id=${FUNGI}" target="_blank" rel="noopener">Fungi found here (iNaturalist)</a><hr><button type="button" class="cp" data-v="${ll}">Copy coordinates</button><button type="button" id="spGauge">Enter my gauge reading</button><button type="button" id="spEdit">Rename or regroup</button><button type="button" id="spDel">Delete spot</button></div></details></div>
     <div class="hero" id="spHero" role="button" tabindex="0" aria-label="Open the rain map around ${esc(sp.name)}"><div class="hmap" id="heroMap"></div><div class="nowchips" id="nowChips"></div><span class="hcoord">${ll}</span></div>
-    <div class="slinks"><button type="button" id="spMap">Rain map around here</button><a href="/investigate/plan-a-visit/?lat=${sp.lat}&lng=${sp.lon}&label=${encodeURIComponent(sp.name)}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${sp.lat}&lng=${sp.lon}&radius=1&taxon_id=${FUNGI}" target="_blank" rel="noopener">Fungi found here</a></div>
     <div id="spFlags"></div></section>
-  <nav class="stabs" role="tablist" aria-label="Spot details">${[['rain', 'Rain gauge'], ['weather', 'Weather station'], ['soil', 'Soil probe'], ['insights', 'Insights']].map(([k, l]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === spotTab}" aria-controls="tab-${k}">${l}</button>`).join('')}</nav>
+  <nav class="stabs" role="tablist" aria-label="Spot details">${[['rain', 'Rain', '<path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/>'], ['weather', 'Weather', '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>'], ['soil', 'Soil', '<path d="M3 10h18M3 15h18M3 20h18M8 10V4M16 10V6"/>'], ['insights', 'Insights', '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>']].map(([k, l, ic]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === spotTab}" aria-controls="tab-${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg>${l}</button>`).join('')}</nav>
 
   <div class="tabp" id="tab-rain" role="tabpanel">
     <div class="pair">

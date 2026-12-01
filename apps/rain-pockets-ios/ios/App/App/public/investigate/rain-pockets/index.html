@@ -177,6 +177,49 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
   .mapapp:has(#pockets:not(.closed)) #legend{display:none} /* the open list would slide under the legend */
   .leaflet-control-zoom{display:none}
 }
+
+/* ---- Precip-style look: map fills the screen, controls float, numbers in the regular font ---- */
+html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#13161d;--surface-2:#1b1f28;--line:#272c37;--ink:#eceff4;--muted:#9aa3b2;--faint:#8a93a3}
+.mapapp{--mb:0px;--m-panel:rgba(16,19,26,.92);--m-chip:rgba(22,26,35,.92);--m-line:#2b313d}
+.pk .v,.pop b.big,#readout,.bub{font-family:var(--f-body);font-variant-numeric:tabular-nums}
+.pk .v{font-weight:600;font-size:17px;color:#7fa2ff}
+.pop b.big{font-weight:600;font-size:20px}
+.bub{font-weight:600;font-size:13.5px;padding:4px 10px;background:#1d3a8a;border-color:#2f55c4}
+.pin{display:inline-flex;align-items:center;width:max-content;height:auto;gap:6px;border-radius:999px;padding:3px 9px 3px 3px;background:rgba(16,19,26,.94);color:#fff;border:1px solid #3a4253;font:600 13px/1 var(--f-body);font-variant-numeric:tabular-nums;transform:translate(-50%,-50%);white-space:nowrap;cursor:pointer}
+.pin b{width:20px;height:20px;border-radius:50%;background:#fff;color:#0b0e15;display:inline-flex;align-items:center;justify-content:center;font-size:11.5px}
+.ibtn{border-radius:50%;width:44px;height:44px;min-height:44px;background:var(--m-panel);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.fab{position:absolute;z-index:850;right:12px;bottom:calc(var(--mb) + 110px);display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+.fab #rainBtn{width:44px;padding:0}.fab #rainBtn .t{display:none}
+#layerMenu{position:absolute;right:54px;bottom:0;padding:6px;border-radius:14px}
+#layerMenu .bmq{display:flex;flex-direction:column;background:transparent;border:0;gap:2px}
+#layerMenu .bmq button{min-height:36px;padding:4px 16px;text-align:left;font-size:13.5px;color:var(--m-ink)}
+#searchBox{border-radius:999px;padding:5px 5px 5px 8px}
+#searchBox input{border:0;background:transparent;font-size:16px}
+#searchBox .ibtn{width:38px;height:38px;min-height:38px;box-shadow:none;background:transparent;border:0}
+#legend{bottom:calc(var(--mb) + 18px);padding:8px 14px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 12px;border-radius:999px}
+#legend .lg-t{grid-row:1 / span 2;margin:0;font-size:12.5px;white-space:nowrap}
+#legend .lg-bar{height:7px}
+#legend .lg-row{margin:0;font-size:10.5px}
+#pockets{max-height:calc(100% - 345px - var(--mb))}
+.leaflet-bottom{margin-bottom:var(--mb)}
+.mv-i{width:20px!important;height:20px!important;min-height:0!important;min-width:0!important;padding:0!important;flex:none;border-radius:50%!important}
+@media (max-width:760px){
+  #searchBox{left:10px;right:10px;top:10px}
+  #panel{top:66px;left:0;right:0;padding:0 10px;background:transparent;border:0;box-shadow:none;backdrop-filter:none;border-radius:0}
+  #panel .chip{background:var(--m-chip);box-shadow:0 3px 10px rgba(0,0,0,.35);border-color:transparent;min-height:36px}
+  #panel .chip[aria-pressed="true"]{background:var(--m-blue)}
+  #panel>h4,#panel .winline{display:none}
+  #panel.open{left:10px;right:10px;padding:10px 12px;background:var(--m-panel);border:1px solid var(--m-line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.35);max-height:calc(100% - 90px - var(--mb))}
+  #panel.open>h4,#panel.open .winline{display:block}
+  #legend{left:10px;right:10px;width:auto;bottom:calc(var(--mb) + 12px)}
+  .fab{right:10px;bottom:calc(var(--mb) + 64px)}
+  #pockets{left:10px;right:10px;bottom:calc(var(--mb) + 12px);max-height:calc(100% - 140px - var(--mb))}
+  #pockets.closed{right:auto;bottom:calc(var(--mb) + 64px);border-radius:999px}
+  #pockets.closed .pp-h{padding:10px 16px}
+  #pockets.closed #ppToggle{display:none}
+  #pill{bottom:calc(var(--mb) + 118px)}
+  .mapapp:has(#pockets:not(.closed)) .fab{display:none}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <link rel="stylesheet" href="/investigate/shared/lab-tool.css"><!-- Lab tier theme -->
@@ -206,8 +249,6 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
 
     <div class="mpanel" id="searchBox">
       <span class="ac" style="flex:1"><input type="search" id="placeQ" placeholder="Search a park, town or trail" aria-label="Search a park, town, trail or coordinates" autocomplete="off" enterkeyhint="search" aria-controls="placeList" aria-expanded="false"><ul class="aclist hidden" id="placeList" role="listbox"></ul></span>
-      <button type="button" class="ibtn on" id="rainBtn" title="Show or hide the rain colours (shortcut: R)" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/></svg><span class="t">Rain</span></button>
-      <button type="button" class="ibtn" id="hereBtn" title="Go to my location" aria-label="Go to my location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
       <button type="button" class="ibtn" id="panelBtn" aria-label="Map settings" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#0e121c"/><circle cx="15" cy="12" r="2" fill="#0e121c"/><circle cx="7" cy="18" r="2" fill="#0e121c"/></svg></button>
     </div>
 
@@ -236,13 +277,19 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
       </div>
     </aside>
 
+    <div class="fab" id="mapFab">
+      <button type="button" class="ibtn on" id="rainBtn" title="Show or hide the rain colours (shortcut: R)" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/></svg><span class="t">Rain</span></button>
+      <button type="button" class="ibtn" id="hereBtn" title="Go to my location" aria-label="Go to my location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+      <button type="button" class="ibtn" id="layerBtn" title="Base map" aria-label="Base map" aria-expanded="false" aria-controls="layerMenu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/></svg></button>
+      <div class="mpanel hidden" id="layerMenu" role="group" aria-label="Base map"><span class="bmq" id="bmQuick"><button type="button" data-b="dark">Dark</button><button type="button" data-b="topo">Topo</button><button type="button" data-b="sat">Satellite</button></span></div>
+    </div>
     <aside class="mpanel" id="pockets" aria-label="Wettest in view">
       <div class="pp-h" id="ppHead" role="button" tabindex="0" aria-expanded="true"><b>Wettest in view</b><span class="muted" id="ppToggle" style="color:var(--m-muted);font-size:12px">hide</span></div>
       <div class="pp-b"><div class="ppsum" id="ppSum"></div><div id="ppList"></div><div id="ppWarn"></div>
         <div class="ppfoot"><a href="#" id="csvBtn">Download pockets (CSV)</a><a href="#" id="linkBtn">Copy link to this view</a><span id="copyMsg" style="color:var(--m-muted)"></span></div></div>
     </aside>
 
-    <div class="mpanel" id="legend" aria-label="Colour key"><div class="lg-t"><span><span id="lgTitle">Rain</span> <span style="color:var(--m-muted)" id="lgUnit"></span></span><span class="bmq" id="bmQuick" role="group" aria-label="Base map"><button type="button" data-b="dark">Dark</button><button type="button" data-b="topo">Topo</button><button type="button" data-b="sat">Satellite</button></span></div><div class="lg-bar" id="lgBar"></div><div class="lg-row" id="lgTicks"></div></div>
+    <div class="mpanel" id="legend" aria-label="Colour key"><div class="lg-t"><span><span id="lgTitle">Rain</span> <span style="color:var(--m-muted)" id="lgUnit"></span></span></div><div class="lg-bar" id="lgBar"></div><div class="lg-row" id="lgTicks"></div></div>
     <div class="mpanel hidden" id="pill" role="status" aria-live="polite"><span id="pillTxt"></span><span class="bar"><span id="pillBar"></span></span></div>
     <div id="readout" hidden></div>
   </div>
@@ -503,7 +550,7 @@ function findPockets() {
   for (const p of cands) { if (P.length >= 6) break; if (!(p.v > med + Math.max(1.3, 0.12 * med))) break;
     const la = lat(p.i), lo = lon(p.j); if (P.some(q => Math.hypot((q.lat - la) * KM_LAT, (q.lon - lo) * KM_LAT * cos) < sep)) continue; P.push({ lat: la, lon: lo, v: p.v, above: p.v - med }); }
   S.pockets = P; pinLayer.clearLayers();
-  if (O.pockets) P.forEach((p, k) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="pin">${k + 1}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: false, zIndexOffset: 500 }).on('click', () => { popAt(L.latLng(p.lat, p.lon), `Pocket ${k + 1}`); S.pkPop = { lat: p.lat, lon: p.lon, pop: S.lastPop, k, pid: S.pid }; }).addTo(pinLayer));
+  if (O.pockets) P.forEach((p, k) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="pin"><b>${k + 1}</b>${fmtR(p.v)}</div>`, iconSize: [0, 0] }), keyboard: false, zIndexOffset: 500 }).on('click', () => { popAt(L.latLng(p.lat, p.lon), `Pocket ${k + 1}`); S.pkPop = { lat: p.lat, lon: p.lon, pop: S.lastPop, k, pid: S.pid }; }).addTo(pinLayer));
   // a pocket popup left open while the pockets are recalculated (new period, still loading, panned) would keep its old number
   if (S.pkPop && map.hasLayer(S.pkPop.pop)) { const k = O.pockets ? P.findIndex(q => Math.abs(q.lat - S.pkPop.lat) < 1e-6 && Math.abs(q.lon - S.pkPop.lon) < 1e-6) : -1;
     if (k < 0) { map.closePopup(S.pkPop.pop); S.pkPop = null; } else if (k !== S.pkPop.k || S.pid !== S.pkPop.pid) { popAt(L.latLng(P[k].lat, P[k].lon), `Pocket ${k + 1}`); Object.assign(S.pkPop, { pop: S.lastPop, k, pid: S.pid }); } } else S.pkPop = null;
@@ -570,6 +617,10 @@ $('#opac').addEventListener('input', () => { O.opacity = +$('#opac').value; $('#
 const optMap = { oExplore: 'explore', oPockets: 'pockets', oSpots: 'spots', oStretch: 'stretch', oSharp: 'sharp', oLabels: 'labels' };
 Object.entries(optMap).forEach(([id, k]) => { const el = $('#' + id); el.checked = !!O[k]; el.addEventListener('change', () => { O[k] = el.checked; store.set('rain.mapOpts', O);
   if (k === 'sharp') $('#mapapp').classList.toggle('sharp', O.sharp); else if (k === 'labels') O.labels ? labels.addTo(map) : labels.remove(); else if (k === 'stretch') { lastMax = null; if (S.grid) drawRain().then(afterGrid); } else afterGrid(); }); });
+const layerOpen = o => { $('#layerMenu').classList.toggle('hidden', !o); $('#layerBtn').setAttribute('aria-expanded', String(o)); };
+$('#layerBtn').onclick = e => { e.stopPropagation(); layerOpen($('#layerMenu').classList.contains('hidden')); };
+$('#bmQuick').addEventListener('click', () => setTimeout(() => layerOpen(false), 150));
+document.addEventListener('click', e => { if (!e.target.closest('#layerMenu, #layerBtn')) layerOpen(false); });
 $('#panelBtn').onclick = () => { const p = $('#panel'), o = !p.classList.contains('open'); p.classList.toggle('open', o); $('#panelBtn').setAttribute('aria-expanded', String(o)); };
 const ppT = () => { const c = $('#pockets').classList.toggle('closed'); $('#ppToggle').textContent = c ? 'show' : 'hide'; $('#ppHead').setAttribute('aria-expanded', String(!c)); store.set('rain.ppClosed', c); };
 $('#ppHead').onclick = ppT; $('#ppHead').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ppT(); } };

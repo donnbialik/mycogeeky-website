@@ -1,0 +1,23 @@
+name: SPoRT-LIS real-time probe
+on:
+  push:
+    branches: [claude/sportlis-probe]
+    paths: ['.github/workflows/sportlis-realtime-probe.yml']
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: NASA SPoRT real-time server
+        run: |
+          for u in https://geo.nsstc.nasa.gov/SPoRT/modeling/lis/conus3km/ https://geo.nsstc.nasa.gov/SPoRT/modeling/lis/conus3km/realtime/ https://geo.nsstc.nasa.gov/SPoRT/modeling/lis/conus3km/geotiff/ https://geo.nsstc.nasa.gov/SPoRT/modeling/lis/conus3km/forecasts/ https://weather.ndc.nasa.gov/sport/viewer/?dataset=lis_conus; do
+            echo "== $u"; curl -sSL -m 40 -w "\nHTTP %{http_code} %{size_download}B\n" "$u" | sed 's/<[^>]*>/ /g' | tr -s ' \n' | tail -c 1500; echo
+          done
+      - name: Newest granules in NASA's archive catalogue
+        run: curl -s "https://cmr.earthdata.nasa.gov/search/granules.json?collection_concept_id=C3607165585-GHRC_DAAC&page_size=3&sort_key=-start_date" | python3 -c "import json,sys; [print(g['title'], g['time_start']) for g in json.load(sys.stdin)['feed']['entry']]"
+      - name: NOAA drought.gov copies
+        run: |
+          for u in https://www.ncei.noaa.gov/pub/data/nidis/tile/nasa-sport-3km/ https://www.ncei.noaa.gov/pub/data/nidis/tile/nasa-sport-3km/info.json https://www.ncei.noaa.gov/pub/data/nidis/geotiff/; do
+            echo "== $u"; curl -sSL -m 40 "$u" | sed 's/<[^>]*>/ /g' | tr -s ' \n' | head -c 1500; echo
+          done

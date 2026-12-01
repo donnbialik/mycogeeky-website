@@ -67,6 +67,7 @@ const st = document.createElement('style'); st.textContent = `
 .olt{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--surface-2);white-space:nowrap}
 .olt.o4{background:color-mix(in oklab,var(--good) 55%,var(--surface))}.olt.o3{background:color-mix(in oklab,var(--good) 25%,var(--surface))}.olt.o1{background:color-mix(in oklab,var(--warn) 16%,var(--surface))}.olt.o0{background:color-mix(in oklab,var(--warn) 34%,var(--surface))}
 @media (max-width:600px){.od{font-size:10.5px;padding:4px 1px}.od span{font-size:10px}.olhead{font-size:15.5px}}
+.spback{align-self:flex-start;display:inline-block;font-size:14px;font-weight:600;color:var(--accent);text-decoration:none;padding:8px 10px 8px 0;margin:-8px 0 -4px}.spback:hover{text-decoration:underline}
 .empty-state{padding:26px;text-align:center;color:var(--muted)} .empty-state p{max-width:60ch;margin:6px auto 14px}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
 .shead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:4px 0 10px}.stitle{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
@@ -438,7 +439,7 @@ async function renderSpot(sp) {
   calMonth = today().slice(0, 7);
   const help = (k, l) => `<button type="button" class="mv-i" data-help="${k}" aria-label="${l}" aria-expanded="false" aria-controls="mv-pop">i</button>`;
   v.innerHTML = `<section class="card">
-    <a href="#spots" class="site-home">← My spots</a>
+    <a href="#spots" class="spback">← My spots</a>
     <div class="shead"><div class="stitle"><h2>${esc(sp.name)}</h2>${sp.group ? `<span class="tag">${esc(sp.group)}</span>` : ''}<span id="qBadge"></span></div>
       <details class="more"><summary aria-label="More options for this spot">⋯</summary><div class="menu"><button type="button" id="spMap">Rain map around here</button><a href="/investigate/plan-a-visit/?lat=${sp.lat}&lng=${sp.lon}&label=${encodeURIComponent(sp.name)}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${sp.lat}&lng=${sp.lon}&radius=1&taxon_id=${FUNGI}" target="_blank" rel="noopener">Fungi found here (iNaturalist)</a><hr><button type="button" class="cp" data-v="${ll}">Copy coordinates</button><button type="button" id="spGauge">Enter my gauge reading</button><button type="button" id="spEdit">Rename or regroup</button><button type="button" id="spDel">Delete spot</button></div></details></div>
     <div class="hero" id="spHero" role="button" tabindex="0" aria-label="Open the rain map around ${esc(sp.name)}"><div class="hmap" id="heroMap"></div><div class="nowchips" id="nowChips"></div><span class="hcoord">${ll}</span></div>

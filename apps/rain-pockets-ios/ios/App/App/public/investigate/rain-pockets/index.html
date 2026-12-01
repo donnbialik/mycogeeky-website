@@ -177,6 +177,68 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
   .mapapp:has(#pockets:not(.closed)) #legend{display:none} /* the open list would slide under the legend */
   .leaflet-control-zoom{display:none}
 }
+
+/* ---- Precip-style look: map fills the screen, controls float, numbers in the regular font ---- */
+html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#13161d;--surface-2:#1b1f28;--line:#272c37;--ink:#eceff4;--muted:#9aa3b2;--faint:#8a93a3}
+.mapapp{--mb:0px;--m-panel:rgba(16,19,26,.92);--m-chip:rgba(22,26,35,.92);--m-line:#2b313d}
+.pk .v,.pop b.big,#readout,.bub{font-family:var(--f-body);font-variant-numeric:tabular-nums}
+.pk .v{font-weight:600;font-size:17px;color:#7fa2ff}
+.pop b.big{font-weight:600;font-size:20px}
+.bub{font-weight:600;font-size:13.5px;padding:4px 10px;background:#1d3a8a;border-color:#2f55c4}
+.pin{display:inline-flex;align-items:center;width:max-content;height:auto;gap:6px;border-radius:999px;padding:3px 9px 3px 3px;background:rgba(16,19,26,.94);color:#fff;border:1px solid #3a4253;font:600 13px/1 var(--f-body);font-variant-numeric:tabular-nums;transform:translate(-50%,-50%);white-space:nowrap;cursor:pointer}
+.pin b{width:20px;height:20px;border-radius:50%;background:#fff;color:#0b0e15;display:inline-flex;align-items:center;justify-content:center;font-size:11.5px}
+.ibtn{border-radius:50%;width:44px;height:44px;min-height:44px;background:var(--m-panel);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.fab{position:absolute;z-index:850;right:12px;bottom:calc(var(--mb) + 110px);display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+.fab #rainBtn{width:44px;padding:0}.fab #rainBtn .t{display:none}
+#layerMenu{position:absolute;right:54px;bottom:0;padding:6px;border-radius:14px}
+#layerMenu .bmq{display:flex;flex-direction:column;background:transparent;border:0;gap:2px}
+#layerMenu .bmq button{min-height:36px;padding:4px 16px;text-align:left;font-size:13.5px;color:var(--m-ink)}
+#searchBox{border-radius:999px;padding:5px 5px 5px 8px}
+#searchBox input{border:0;background:transparent;font-size:16px}
+#searchBox .ibtn{width:38px;height:38px;min-height:38px;box-shadow:none;background:transparent;border:0}
+#legend{bottom:calc(var(--mb) + 18px);padding:8px 14px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 12px;border-radius:999px}
+#legend .lg-t{grid-row:1 / span 2;margin:0;font-size:12.5px;white-space:nowrap}
+#legend .lg-bar{height:7px}
+#legend .lg-row{margin:0;font-size:10.5px}
+#pockets{max-height:calc(100% - 345px - var(--mb))}
+.leaflet-bottom{margin-bottom:var(--mb)}
+.pclose{display:none}
+.ppclr{width:28px;height:28px;min-height:28px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:var(--m-ink);font-size:18px;line-height:1;flex:none}
+#pockets .pp-h .grow{flex:1}
+#ppBrief .flags{margin:0 6px 8px}#pockets .flag{background:rgba(255,255,255,.08);color:var(--m-ink)}#pockets .flag.good{color:#8fd9a8;background:rgba(143,217,168,.12)}#pockets .flag.warn{color:#f2c46b;background:rgba(242,196,107,.12)}#pockets .flag.cold{color:#8fb0ff;background:rgba(127,162,255,.14)}
+.dstrip{display:grid;grid-template-columns:repeat(14,1fr);gap:3px;align-items:end;height:64px;margin:4px 6px 0;padding-bottom:14px;position:relative}
+.dstrip .db{position:relative;height:100%;display:flex;align-items:flex-end}.dstrip .db i{display:block;width:100%;border-radius:3px 3px 1px 1px;background:#5b8cff}
+.dstrip .db.sn i{background:#a78bfa}.dstrip .db.td i{background:repeating-linear-gradient(135deg,#5b8cff 0 3px,#3a5bb8 3px 6px)}
+.dstrip .db span{position:absolute;top:100%;left:50%;transform:translateX(-50%);font-size:10px;color:var(--m-muted);white-space:nowrap;margin-top:2px}
+.dstrip .db:first-child span{left:0;transform:none}.dstrip .db:last-child span{left:auto;right:0;transform:none}
+.dnote{font-size:11px;color:var(--m-muted);margin:6px 6px 8px}
+.pin.wettest b{background:#5b8cff;color:#fff;font-size:10px}.pin.driest b{background:#9aa3b2;color:#0b0e15;font-size:10px}
+.pstat{display:flex;gap:16px;margin:8px 0 6px}.pstat span{display:flex;flex-direction:column;font-size:11.5px;color:var(--m-muted)}.pstat b{font:600 19px var(--f-body);font-variant-numeric:tabular-nums;color:#7fa2ff}
+@media (max-width:760px){
+  #panel.open .ph{display:flex;position:sticky;top:-10px;z-index:2;background:var(--m-panel);margin:-10px -12px 8px;padding:10px 12px;border-bottom:1px solid var(--m-line)}
+  .pclose{display:inline-flex;align-items:center;min-height:34px;padding:0 16px;border-radius:999px;border:0;background:var(--m-blue);color:#fff;font-weight:600}
+  .mapapp:has(#panel.open) :is(.fab,#pockets,#legend,#pill){display:none}
+  .mapapp:has(#panel.open) .leaflet-popup{display:none}
+}
+.mv-i{width:20px!important;height:20px!important;min-height:0!important;min-width:0!important;padding:0!important;flex:none;border-radius:50%!important}
+@media (max-width:760px){
+  #searchBox{left:10px;right:10px;top:10px}
+  #panel{top:66px;left:0;right:0;padding:0 10px;background:transparent;border:0;box-shadow:none;backdrop-filter:none;border-radius:0}
+  #panel .chip{background:var(--m-chip);box-shadow:0 3px 10px rgba(0,0,0,.35);border-color:transparent;min-height:36px}
+  #panel .chip[aria-pressed="true"]{background:var(--m-blue)}
+  #panel>h4,#panel .winline{display:none}
+  #panel.open{left:10px;right:10px;padding:10px 12px;background:var(--m-panel);border:1px solid var(--m-line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.35);max-height:calc(100% - 90px - var(--mb))}
+  #panel.open>h4,#panel.open .winline{display:block}
+  #legend{left:10px;right:10px;width:auto;bottom:calc(var(--mb) + 12px)}
+  .fab{right:10px;bottom:calc(var(--mb) + 64px)}
+  #pockets{left:10px;right:10px;bottom:calc(var(--mb) + 12px);max-height:calc(100% - 140px - var(--mb))}
+  #pockets.closed{right:auto;bottom:calc(var(--mb) + 64px);border-radius:999px}
+  #pockets.closed .pp-h{padding:10px 16px}
+  #pockets.closed #ppToggle{display:none}
+  #pill{bottom:calc(var(--mb) + 118px)}
+  .mapapp:has(#pockets:not(.closed)) .fab{display:none}
+  #pockets.place:not(.closed){max-height:48%}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <link rel="stylesheet" href="/investigate/shared/lab-tool.css"><!-- Lab tier theme -->
@@ -206,13 +268,11 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
 
     <div class="mpanel" id="searchBox">
       <span class="ac" style="flex:1"><input type="search" id="placeQ" placeholder="Search a park, town or trail" aria-label="Search a park, town, trail or coordinates" autocomplete="off" enterkeyhint="search" aria-controls="placeList" aria-expanded="false"><ul class="aclist hidden" id="placeList" role="listbox"></ul></span>
-      <button type="button" class="ibtn on" id="rainBtn" title="Show or hide the rain colours (shortcut: R)" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/></svg><span class="t">Rain</span></button>
-      <button type="button" class="ibtn" id="hereBtn" title="Go to my location" aria-label="Go to my location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
       <button type="button" class="ibtn" id="panelBtn" aria-label="Map settings" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#0e121c"/><circle cx="15" cy="12" r="2" fill="#0e121c"/><circle cx="7" cy="18" r="2" fill="#0e121c"/></svg></button>
     </div>
 
     <aside class="mpanel" id="panel" aria-label="Map settings">
-      <div class="ph"><b>Map settings</b></div>
+      <div class="ph"><b>Map settings</b><button type="button" class="pclose" id="panelClose" aria-label="Close map settings">Done</button></div>
       <h4>Rain total<button type="button" class="mv-i" data-help="period" aria-label="About the rain totals" aria-expanded="false" aria-controls="mv-pop">i</button></h4>
       <div class="chips per" id="perChips" role="group" aria-label="Time period"></div>
       <div id="customBox" class="hidden" style="margin-top:10px">
@@ -236,13 +296,19 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
       </div>
     </aside>
 
+    <div class="fab" id="mapFab">
+      <button type="button" class="ibtn on" id="rainBtn" title="Show or hide the rain colours (shortcut: R)" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/></svg><span class="t">Rain</span></button>
+      <button type="button" class="ibtn" id="hereBtn" title="Go to my location" aria-label="Go to my location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+      <button type="button" class="ibtn" id="layerBtn" title="Base map" aria-label="Base map" aria-expanded="false" aria-controls="layerMenu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/></svg></button>
+      <div class="mpanel hidden" id="layerMenu" role="group" aria-label="Base map"><span class="bmq" id="bmQuick"><button type="button" data-b="dark">Dark</button><button type="button" data-b="topo">Topo</button><button type="button" data-b="sat">Satellite</button></span></div>
+    </div>
     <aside class="mpanel" id="pockets" aria-label="Wettest in view">
-      <div class="pp-h" id="ppHead" role="button" tabindex="0" aria-expanded="true"><b>Wettest in view</b><span class="muted" id="ppToggle" style="color:var(--m-muted);font-size:12px">hide</span></div>
-      <div class="pp-b"><div class="ppsum" id="ppSum"></div><div id="ppList"></div><div id="ppWarn"></div>
+      <div class="pp-h" id="ppHead" role="button" tabindex="0" aria-expanded="true"><b id="ppTitle">Wettest in view</b><button type="button" class="ppclr" id="ppClear" hidden aria-label="Stop assessing this place">×</button><span class="grow"></span><span class="muted" id="ppToggle" style="color:var(--m-muted);font-size:12px">hide</span></div>
+      <div class="pp-b"><div id="ppBrief"></div><div class="ppsum" id="ppSum"></div><div id="ppList"></div><div id="ppWarn"></div>
         <div class="ppfoot"><a href="#" id="csvBtn">Download pockets (CSV)</a><a href="#" id="linkBtn">Copy link to this view</a><span id="copyMsg" style="color:var(--m-muted)"></span></div></div>
     </aside>
 
-    <div class="mpanel" id="legend" aria-label="Colour key"><div class="lg-t"><span><span id="lgTitle">Rain</span> <span style="color:var(--m-muted)" id="lgUnit"></span></span><span class="bmq" id="bmQuick" role="group" aria-label="Base map"><button type="button" data-b="dark">Dark</button><button type="button" data-b="topo">Topo</button><button type="button" data-b="sat">Satellite</button></span></div><div class="lg-bar" id="lgBar"></div><div class="lg-row" id="lgTicks"></div></div>
+    <div class="mpanel" id="legend" aria-label="Colour key"><div class="lg-t"><span><span id="lgTitle">Rain</span> <span style="color:var(--m-muted)" id="lgUnit"></span></span></div><div class="lg-bar" id="lgBar"></div><div class="lg-row" id="lgTicks"></div></div>
     <div class="mpanel hidden" id="pill" role="status" aria-live="polite"><span id="pillTxt"></span><span class="bar"><span id="pillBar"></span></span></div>
     <div id="readout" hidden></div>
   </div>
@@ -266,7 +332,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
 </div>
 <div id="spotsView" class="hidden"></div>
 <div id="spotView" class="hidden"></div>
-  <p class="note" style="margin-top:22px">Experimental and not independently evaluated. Rainfall: NOAA MRMS, processed and served by the <a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>, Iowa State University. Basemap: Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Live radar: NEXRAD composite from IEM. Daily history and soil: IEM daily and hourly analysis. Forecast and soil moisture: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Runs in your browser: map and spot coordinates go to IEM and Open-Meteo for weather, place searches and your username (if you add one) go to iNaturalist, and saved spots stay in this browser.</p>
+  <p class="note" id="srcNote" style="margin-top:22px">Experimental and not independently evaluated. Rainfall: NOAA MRMS, processed and served by the <a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>, Iowa State University. Basemap: Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Live radar: NEXRAD composite from IEM. Daily history and soil: IEM daily and hourly analysis. Forecast and soil moisture: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Runs in your browser: map and spot coordinates go to IEM and Open-Meteo for weather, place searches and your username (if you add one) go to iNaturalist, and saved spots stay in this browser.</p>
 </main>
 
 <script src="/vendor/leaflet/leaflet.js"></script>
@@ -293,6 +359,7 @@ const mmUnits = () => $('#mmUnits').checked;
 const fmtR = (mm, unit = true) => { if (mm == null || !Number.isFinite(mm)) return '—';
   if (mmUnits()) return `${mm < 10 ? mm.toFixed(1) : Math.round(mm)}${unit ? ' mm' : ''}`;
   const i = mm / 25.4; return `${i < 10 ? i.toFixed(2) : i.toFixed(1)}${unit ? '"' : ''}`; };
+const fmtR1 = mm => mm == null || !Number.isFinite(mm) ? '—' : mmUnits() ? `${Math.round(mm)} mm` : `${(mm / 25.4).toFixed(1)}"`;
 function setChip(cls, text) { const c = $('#src-iem'); c.classList.remove('live', 'fail'); if (cls) c.classList.add(cls); c.querySelector('.st').textContent = text; }
 function pill(txt, frac) { const p = $('#pill'); if (txt == null) { p.classList.add('hidden'); return; } p.classList.remove('hidden'); $('#pillTxt').textContent = txt; $('#pillBar').parentNode.hidden = frac == null; if (frac != null) $('#pillBar').style.width = Math.round(frac * 100) + '%'; }
 async function getJSON(url) { for (let i = 0; i < 3; i++) { try { const r = await fetch(url, { cache: 'no-store' }); if (r.ok) return await r.json(); if (r.status === 404) break; } catch (e) {} await sleep(1200 * (i + 1)); } throw new Error('not reachable'); }
@@ -397,6 +464,7 @@ const O = Object.assign({ explore: true, pockets: true, spots: true, stretch: fa
 const last = store.get('rain.mapView');
 const map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true, minZoom: 3, maxZoom: 15 }).setView(last ? [last.lat, last.lng] : [39.5, -95], last ? last.z : 5);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
+map.createPane('place'); map.getPane('place').style.zIndex = 445; map.getPane('place').style.pointerEvents = 'none';
 map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
 const ESRI = 'https://services.arcgisonline.com/ArcGIS/rest/services/', ATTR = ' · Rain: NOAA MRMS via <a href="https://mesonet.agron.iastate.edu">IEM</a>';
 const tl = (path, o = {}) => L.tileLayer(ESRI + path + '/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, maxNativeZoom: 16, ...o });
@@ -460,22 +528,23 @@ const clamp = v => ({ r0: Math.max(0, v.r0), r1: Math.min(GRID.h - 1, v.r1), c0:
 const planKey = () => S.pid === 'custom' ? $('#dFrom').value + '|' + $('#dTo').value : S.pid;
 function cacheBytes(k, b) { S.bytes.set(k, b); let tot = 0; for (const v of S.bytes.values()) tot += v.length; while (tot > 90e6 && S.bytes.size > 1) { const f = S.bytes.keys().next().value; tot -= S.bytes.get(f).length; S.bytes.delete(f); } }
 function clearRain() { if (rainLayer) { rainLayer.remove(); rainLayer = null; } pinLayer.clearLayers(); }
-function maxNow() { const g = S.grid; if (!O.stretch) return scaleMax(g.plan.hours); const v = visVals(); return v.length ? Math.max(2.5, v[Math.floor(0.98 * (v.length - 1))]) : scaleMax(g.plan.hours); }
+function placeRange() { const pm = S.place && S.grid ? placeMask(S.grid) : null; if (!pm || pm.vals.length < 4) return null; const v = pm.vals, lo = v[Math.floor(0.02 * (v.length - 1))], hi = v[Math.floor(0.98 * (v.length - 1))], mid = (lo + hi) / 2, half = Math.max((hi - lo) / 2, 1.5); return { mn: Math.max(0, mid - half), mx: mid + half }; }
+function maxNow() { const g = S.grid, pr = placeRange(); if (pr) return pr.mx; if (!O.stretch) return scaleMax(g.plan.hours); const v = visVals(); return v.length ? Math.max(2.5, v[Math.floor(0.98 * (v.length - 1))]) : scaleMax(g.plan.hours); }
 async function drawRain() {
-  const g = S.grid, mx = maxNow(), cv = document.createElement('canvas'); cv.width = g.W; cv.height = g.H;
+  const g = S.grid, mx = maxNow(), pr = placeRange(), mn = pr ? pr.mn : 0, cv = document.createElement('canvas'); cv.width = g.W; cv.height = g.H;
   const ctx = cv.getContext('2d'), img = ctx.createImageData(g.W, g.H), d = img.data;
-  for (let k = 0; k < g.sum.length; k++) { const v = g.sum[k]; if (!(v >= 0.25)) continue; const ci = Math.min(255, Math.round(255 * v / mx)) * 4, o = k * 4; d[o] = RAMP[ci]; d[o + 1] = RAMP[ci + 1]; d[o + 2] = RAMP[ci + 2]; d[o + 3] = RAMP[ci + 3]; }
+  for (let k = 0; k < g.sum.length; k++) { const v = g.sum[k]; if (!(v >= 0.25)) continue; const ci = Math.max(0, Math.min(255, Math.round(255 * (v - mn) / (mx - mn)))) * 4, o = k * 4; d[o] = RAMP[ci]; d[o + 1] = RAMP[ci + 1]; d[o + 2] = RAMP[ci + 2]; d[o + 3] = RAMP[ci + 3]; }
   ctx.putImageData(img, 0, 0);
   const n = GRID.lat0 - g.r0 * GRID.d + GRID.d / 2, s = GRID.lat0 - (g.r0 + g.H * g.s - 1) * GRID.d - GRID.d / 2, w = GRID.lon0 + g.c0 * GRID.d - GRID.d / 2, e = GRID.lon0 + (g.c0 + g.W * g.s - 1) * GRID.d + GRID.d / 2;
   const blob = await new Promise(r => cv.toBlob(r)), url = URL.createObjectURL(blob);
   const old = rainLayer, oldUrl = rainUrl; rainLayer = L.imageOverlay(url, [[s, w], [n, e]], { className: 'rainlayer', interactive: false, opacity: rainOpacity() }).addTo(map); rainUrl = url;
   if (old) setTimeout(() => { old.remove(); URL.revokeObjectURL(oldUrl); }, 120);
-  legend(mx);
+  legend(mx, mn);
 }
-function legend(mx) {
-  const P = PERIODS.find(p => p.id === S.pid); $('#lgTitle').textContent = S.pid === 'radar' ? 'Radar right now (reflectivity, not totals)' : `Rain, ${S.plan ? S.plan.label.toLowerCase() : ''}${O.stretch ? ' · stretched to this view' : ''}`;
+function legend(mx, mn = 0) {
+  const P = PERIODS.find(p => p.id === S.pid); $('#lgTitle').textContent = S.pid === 'radar' ? 'Radar right now (reflectivity, not totals)' : S.place && placeRange() ? `${S.plan ? S.plan.label : ''}, place range` : `Rain, ${S.plan ? S.plan.label.toLowerCase() : ''}${O.stretch ? ' · stretched to this view' : ''}`;
   $('#lgUnit').textContent = S.pid === 'radar' ? '' : mmUnits() ? '(mm)' : '(in)';
-  $('#lgTicks').innerHTML = S.pid === 'radar' ? '<span>light</span><span>heavy</span>' : [0, .25, .5, .75, 1].map(f => `<span>${f === 0 ? 'less' : fmtR(mx * f, false)}${f === 1 ? '+' : ''}</span>`).join('');
+  $('#lgTicks').innerHTML = S.pid === 'radar' ? '<span>light</span><span>heavy</span>' : [0, .25, .5, .75, 1].map(f => `<span>${f === 0 ? (mn > 0 ? fmtR(mn, false) + '−' : 'less') : fmtR(mn + (mx - mn) * f, false)}${f === 1 ? '+' : ''}</span>`).join('');
 }
 function cellAt(lat, lon) { const g = S.grid; if (!g) return null; const r = Math.round((GRID.lat0 - lat) / GRID.d), c = Math.round((lon - GRID.lon0) / GRID.d), i = Math.floor((r - g.r0) / g.s), j = Math.floor((c - g.c0) / g.s);
   if (i < 0 || j < 0 || i >= g.H || j >= g.W) return null; return { i, j, k: i * g.W + j, v: g.sum[i * g.W + j] }; }
@@ -492,27 +561,29 @@ function afterGrid() {
   findPockets(); drawSpotBubbles(); saveView();
 }
 function findPockets() {
-  const g = S.grid, { i0, i1, j0, j1 } = visRange(), vals = visVals(), med = vals.length ? vals[Math.floor(vals.length / 2)] : 0, top = vals.length ? vals[vals.length - 1] : 0;
+  const g = S.grid, pm = placeMask(g), { i0, i1, j0, j1 } = pm ? { i0: 0, i1: g.H - 1, j0: 0, j1: g.W - 1 } : visRange(), vals = pm && pm.vals.length ? pm.vals : visVals(), med = vals.length ? vals[Math.floor(vals.length / 2)] : 0, top = vals.length ? vals[vals.length - 1] : 0;
   const b = map.getBounds(), cos = Math.cos(map.getCenter().lat * Math.PI / 180), viewKm = (b.getEast() - b.getWest()) * KM_LAT * cos, sep = Math.max(3, viewKm / 9);
   const cands = [];
-  for (let i = Math.max(i0, 2); i <= Math.min(i1, g.H - 3); i++) for (let j = Math.max(j0, 2); j <= Math.min(j1, g.W - 3); j++) { const v = g.sum[i * g.W + j]; if (!(v >= 1)) continue;
-    let topLocal = true; for (let a = -2; a <= 2 && topLocal; a++) for (let c = -2; c <= 2; c++) if ((a || c) && g.sum[(i + a) * g.W + j + c] > v) { topLocal = false; break; }
-    if (topLocal) cands.push({ i, j, v: avg3(i, j) }); }
+  for (let i = Math.max(i0, 2); i <= Math.min(i1, g.H - 3); i++) for (let j = Math.max(j0, 2); j <= Math.min(j1, g.W - 3); j++) { const v = g.sum[i * g.W + j]; if (!(v >= 1) || (pm && pm.n && !pm.mask[i * g.W + j])) continue;
+    let topLocal = true; for (let a = -2; a <= 2 && topLocal; a++) for (let c = -2; c <= 2; c++) if ((a || c) && (!pm || !pm.n || pm.mask[(i + a) * g.W + j + c]) && g.sum[(i + a) * g.W + j + c] > v) { topLocal = false; break; }
+    if (topLocal) cands.push({ i, j, v: pm && pm.n < 60 ? v : avg3(i, j) }); } // a small place has too few cells to smooth
   cands.sort((a, b) => b.v - a.v);
   const lat = i => GRID.lat0 - (g.r0 + i * g.s) * GRID.d, lon = j => GRID.lon0 + (g.c0 + j * g.s) * GRID.d, P = [];
-  for (const p of cands) { if (P.length >= 6) break; if (!(p.v > med + Math.max(1.3, 0.12 * med))) break;
+  for (const p of cands) { if (P.length >= (pm ? 4 : 6)) break; if (!(p.v > med + Math.max(1.3, (pm ? 0.05 : 0.12) * med))) break; // inside a place, smaller differences still matter
     const la = lat(p.i), lo = lon(p.j); if (P.some(q => Math.hypot((q.lat - la) * KM_LAT, (q.lon - lo) * KM_LAT * cos) < sep)) continue; P.push({ lat: la, lon: lo, v: p.v, above: p.v - med }); }
+  const small = pm && pm.n && pm.n < 60; if (small) P.length = 0;
   S.pockets = P; pinLayer.clearLayers();
-  if (O.pockets) P.forEach((p, k) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="pin">${k + 1}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: false, zIndexOffset: 500 }).on('click', () => { popAt(L.latLng(p.lat, p.lon), `Pocket ${k + 1}`); S.pkPop = { lat: p.lat, lon: p.lon, pop: S.lastPop, k, pid: S.pid }; }).addTo(pinLayer));
+  if (small && pm.hi && pm.lo && O.pockets) [['wettest', pm.hi], ['driest', pm.lo]].forEach(([t, c]) => { const ll = [lat(c.i), lon(c.j)]; L.marker(ll, { icon: L.divIcon({ className: '', html: `<div class="pin ${t}"><b>${t === 'wettest' ? '▲' : '▼'}</b>${fmtR1(c.v)}</div>`, iconSize: [0, 0] }), keyboard: false, zIndexOffset: 500 }).on('click', () => popAt(L.latLng(ll[0], ll[1]), `${t === 'wettest' ? 'Wettest' : 'Driest'} part of ${S.place.name}`)).addTo(pinLayer); });
+  if (O.pockets) P.forEach((p, k) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="pin"><b>${k + 1}</b>${fmtR(p.v)}</div>`, iconSize: [0, 0] }), keyboard: false, zIndexOffset: 500 }).on('click', () => { popAt(L.latLng(p.lat, p.lon), `Pocket ${k + 1}`); S.pkPop = { lat: p.lat, lon: p.lon, pop: S.lastPop, k, pid: S.pid }; }).addTo(pinLayer));
   // a pocket popup left open while the pockets are recalculated (new period, still loading, panned) would keep its old number
   if (S.pkPop && map.hasLayer(S.pkPop.pop)) { const k = O.pockets ? P.findIndex(q => Math.abs(q.lat - S.pkPop.lat) < 1e-6 && Math.abs(q.lon - S.pkPop.lon) < 1e-6) : -1;
     if (k < 0) { map.closePopup(S.pkPop.pop); S.pkPop = null; } else if (k !== S.pkPop.k || S.pid !== S.pkPop.pid) { popAt(L.latLng(P[k].lat, P[k].lon), `Pocket ${k + 1}`); Object.assign(S.pkPop, { pop: S.lastPop, k, pid: S.pid }); } } else S.pkPop = null;
-  $('#ppSum').innerHTML = vals.length ? `Typical in view <b style="color:#fff">${fmtR(med)}</b> · wettest cell <b style="color:#fff">${fmtR(top)}</b>${g.s > 1 ? `<br>Zoomed out: using every ${g.s === 2 ? '2nd' : g.s === 3 ? '3rd' : g.s + 'th'} radar cell. Zoom in for 1 km detail.` : ''}` : 'No radar data in view.';
-  $('#ppList').innerHTML = !vals.length ? '' : !P.length ? `<p class="ppsum">${top < 0.25 ? 'No rain in view.' : 'Rain was fairly even across this view; no spot stands out. Zoom in or pick a longer period.'}</p>` : P.map((p, k) => {
-    const near = nearSpot(p), ll = `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`;
+  if (pm) $('#ppSum').innerHTML = placeSummary(pm); else $('#ppSum').innerHTML = vals.length ? `Typical in view <b style="color:#fff">${fmtR(med)}</b> · wettest cell <b style="color:#fff">${fmtR(top)}</b>${g.s > 1 ? `<br>Zoomed out: using every ${g.s === 2 ? '2nd' : g.s === 3 ? '3rd' : g.s + 'th'} radar cell. Zoom in for 1 km detail.` : ''}` : 'No radar data in view.';
+  $('#ppList').innerHTML = small ? placeSpread(pm, lat, lon) : !vals.length ? '' : !P.length ? `<p class="ppsum">${top < 0.25 ? 'No rain in view.' : (pm ? `Rain was fairly even across ${esc(S.place.name)}; no pocket stands out.` : 'Rain was fairly even across this view; no spot stands out. Zoom in or pick a longer period.')}</p>` : P.map((p, k) => {
+    const near = pm ? placeArea(p.lat, p.lon) : nearSpot(p), ll = `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`;
     return `<div class="pk"><span class="n">${k + 1}</span><div><span class="v">${fmtR(p.v)}</span> <span class="s">+${fmtR(p.above)} above typical</span><div class="s">${near ? esc(near) : ll}</div></div>
       <div class="acts"><a href="#" class="zoomto" data-lat="${p.lat}" data-lon="${p.lon}">Zoom in</a><a href="#" class="savespot" data-lat="${p.lat.toFixed(5)}" data-lon="${p.lon.toFixed(5)}" data-name="Rain pocket ${esc(near ? near : ll)}">Save spot</a><a href="/investigate/plan-a-visit/?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&label=${encodeURIComponent('Rain pocket ' + (k + 1))}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&radius=2&taxon_id=47170" target="_blank" rel="noopener">iNat fungi</a></div></div>`; }).join('');
-  const w = []; const cnt = vals.length, tot = (i1 - i0 + 1) * (j1 - j0 + 1); if (tot && cnt / tot < 0.97 && cnt / tot > 0.05) w.push(`Radar couldn’t see ${Math.round(100 * (1 - cnt / tot))}% of this view; those areas are blank, not dry.`);
+  const w = []; const cnt = pm ? pm.n - pm.miss : vals.length, tot = pm ? pm.n : (i1 - i0 + 1) * (j1 - j0 + 1); if (tot && cnt / tot < 0.97 && cnt / tot > 0.05) w.push(`Radar couldn’t see ${Math.round(100 * (1 - cnt / tot))}% of ${pm ? 'this place' : 'this view'}; those areas are blank, not dry.`);
   if (g.missing.length) w.push(`IEM is missing ${g.missing.length} file${g.missing.length > 1 ? 's' : ''} in this period; totals may be low.`);
   const m = new Date().getMonth(); if (m >= 10 || m <= 2) w.push('Cold season: radar totals are least reliable now; compare places rather than trusting exact amounts.');
   $('#ppWarn').innerHTML = w.map(t => `<div class="warnline">${esc(t)}</div>`).join('');
@@ -537,10 +608,11 @@ map.on('mousemove', e => { if (!O.explore || !rainOn || S.pid === 'radar' || !S.
   if (!c || Number.isNaN(c.v)) { ro.hidden = true; return; } ro.hidden = false; ro.style.left = e.containerPoint.x + 'px'; ro.style.top = e.containerPoint.y + 'px';
   ro.innerHTML = `${fmtR(c.v)}<small>${esc(S.plan ? S.plan.label.toLowerCase() : '')}</small>`; });
 map.on('mouseout', () => { ro.hidden = true; });
-map.on('click', e => popAt(e.latlng));
+map.on('click', e => { if ($('#panel').classList.contains('open') && innerWidth <= 760) { panelOpen(false); return; } popAt(e.latlng); });
 function popAt(ll, title, spot) {
   const c = S.pid !== 'radar' ? cellAt(ll.lat, ll.lng) : null, la = ll.lat.toFixed(5), lo = ll.lng.toFixed(5), a = c ? avg3(c.i, c.j) : NaN;
-  S.lastPop = L.popup({ maxWidth: 260 }).setLatLng(ll).setContent(`<div class="pop">${title ? `<b>${esc(title)}</b><br>` : ''}${c ? (Number.isNaN(c.v) ? 'No radar coverage here' : `<b class="big">${fmtR(c.v)}</b> ${esc(S.plan ? S.plan.label.toLowerCase() : '')}${!Number.isNaN(a) && S.grid.s === 1 ? `<br><span style="color:#9aa4b8">${fmtR(a)} averaged over ~3 km</span>` : ''}`) : ''}
+  const box = $('#mapapp').getBoundingClientRect(), top = Math.max(...['#searchBox', '#panel'].map(q => $(q).getBoundingClientRect().bottom)) - box.top, lows = ['#legend', '#pockets'].map(q => $(q).getBoundingClientRect()).filter(r => r.height && r.top > box.top + box.height / 2), bot = lows.length ? box.bottom - Math.min(...lows.map(r => r.top)) : 40;
+  S.lastPop = L.popup({ maxWidth: 260, autoPanPaddingTopLeft: [12, Math.min(top + 10, box.height / 3)], autoPanPaddingBottomRight: [12, Math.min(bot + 10, box.height / 3)] }).setLatLng(ll).setContent(`<div class="pop">${title ? `<b>${esc(title)}</b><br>` : ''}${c ? (Number.isNaN(c.v) ? 'No radar coverage here' : `<b class="big">${fmtR(c.v)}</b> ${esc(S.plan ? S.plan.label.toLowerCase() : '')}${!Number.isNaN(a) && S.grid.s === 1 ? `<br><span style="color:#9aa4b8">${fmtR(a)} averaged over ~3 km</span>` : ''}`) : ''}
     <br><span style="font-size:11px;color:#9aa4b8">${la}, ${lo}</span><br>
     ${spot ? `<a href="#spot-${esc(spot.id)}">Open spot page</a> · ` : `<a href="#" class="savespot" data-lat="${la}" data-lon="${lo}" data-name="${esc(title || '')}">Save as my spot</a> · `}<a href="/investigate/plan-a-visit/?lat=${la}&lng=${lo}" target="_blank" rel="noopener">Plan a Visit</a></div>`).openOn(map);
 }
@@ -570,8 +642,14 @@ $('#opac').addEventListener('input', () => { O.opacity = +$('#opac').value; $('#
 const optMap = { oExplore: 'explore', oPockets: 'pockets', oSpots: 'spots', oStretch: 'stretch', oSharp: 'sharp', oLabels: 'labels' };
 Object.entries(optMap).forEach(([id, k]) => { const el = $('#' + id); el.checked = !!O[k]; el.addEventListener('change', () => { O[k] = el.checked; store.set('rain.mapOpts', O);
   if (k === 'sharp') $('#mapapp').classList.toggle('sharp', O.sharp); else if (k === 'labels') O.labels ? labels.addTo(map) : labels.remove(); else if (k === 'stretch') { lastMax = null; if (S.grid) drawRain().then(afterGrid); } else afterGrid(); }); });
-$('#panelBtn').onclick = () => { const p = $('#panel'), o = !p.classList.contains('open'); p.classList.toggle('open', o); $('#panelBtn').setAttribute('aria-expanded', String(o)); };
-const ppT = () => { const c = $('#pockets').classList.toggle('closed'); $('#ppToggle').textContent = c ? 'show' : 'hide'; $('#ppHead').setAttribute('aria-expanded', String(!c)); store.set('rain.ppClosed', c); };
+const layerOpen = o => { $('#layerMenu').classList.toggle('hidden', !o); $('#layerBtn').setAttribute('aria-expanded', String(o)); };
+$('#layerBtn').onclick = e => { e.stopPropagation(); layerOpen($('#layerMenu').classList.contains('hidden')); };
+$('#bmQuick').addEventListener('click', () => setTimeout(() => layerOpen(false), 150));
+document.addEventListener('click', e => { if (!e.target.closest('#layerMenu, #layerBtn')) layerOpen(false); });
+const panelOpen = o => { $('#panel').classList.toggle('open', o); $('#panelBtn').setAttribute('aria-expanded', String(o)); };
+$('#panelBtn').onclick = () => panelOpen(!$('#panel').classList.contains('open'));
+$('#panelClose').onclick = () => panelOpen(false);
+const ppT = () => { const c = $('#pockets').classList.toggle('closed'); if (S.place && innerWidth <= 760) setTimeout(fitPlace, 30); $('#ppToggle').textContent = c ? 'show' : 'hide'; $('#ppHead').setAttribute('aria-expanded', String(!c)); store.set('rain.ppClosed', c); };
 $('#ppHead').onclick = ppT; $('#ppHead').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ppT(); } };
 if (store.get('rain.ppClosed') ?? innerWidth < 760) { $('#pockets').classList.add('closed'); $('#ppToggle').textContent = 'show'; }
 let mt = null; map.on('moveend', () => { clearTimeout(mt); mt = setTimeout(() => refresh(false), 220); });
@@ -604,7 +682,7 @@ async function searchPlaces(q, near, signal) {
     fetch(`${INAT}/v1/places/autocomplete?q=${encodeURIComponent(q)}&per_page=6`, { signal }).then(r => r.ok ? r.json() : { results: [] }).catch(e => { if (e.name === 'AbortError') throw e; return { results: [] }; }) ]);
   const osm = (ph.features || []).map(f => { const p = f.properties, [lon, lat] = f.geometry.coordinates, k = p.osm_value, ex = p.extent;
     const where = [p.city || p.town || p.village || p.county, p.state, p.countrycode && p.countrycode !== 'US' ? p.country : null].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== p.name);
-    return { name: p.name || p.street || '(unnamed)', sub: [KIND[k] || (k ? k.replace(/_/g, ' ').replace(/^./, x => x.toUpperCase()) : 'Place'), ...where].join(' · '), lat, lon, bounds: ex ? [[ex[3], ex[0]], [ex[1], ex[2]]] : null, zoom: NATURE.has(k) ? 13 : 14, src: 'osm', nature: NATURE.has(k), minor: /^(office|building|amenity|shop|craft|man_made|power)$/.test(p.osm_key) && !NATURE.has(k) }; })
+    return { name: p.name || p.street || '(unnamed)', sub: [KIND[k] || (k ? k.replace(/_/g, ' ').replace(/^./, x => x.toUpperCase()) : 'Place'), ...where].join(' · '), lat, lon, bounds: ex ? [[ex[3], ex[0]], [ex[1], ex[2]]] : null, zoom: NATURE.has(k) ? 13 : 14, src: 'osm', osmType: p.osm_type, osmId: p.osm_id, nature: NATURE.has(k), minor: /^(office|building|amenity|shop|craft|man_made|power)$/.test(p.osm_key) && !NATURE.has(k) }; })
     .filter((x, i, a) => a.findIndex(y => norm(y.name) === norm(x.name) && Math.abs(y.lat - x.lat) < 0.02 && Math.abs(y.lon - x.lon) < 0.02) === i);
   const inatItems = (inat.results || []).filter(p => p.location).map(p => { const [lat, lon] = p.location.split(',').map(Number), bb = p.bounding_box_geojson && p.bounding_box_geojson.coordinates && p.bounding_box_geojson.coordinates[0];
     return { name: p.display_name, sub: 'iNaturalist place', lat, lon, bounds: bb ? bb.map(([x, y]) => [y, x]) : null, zoom: 12, src: 'inat', inatId: p.id }; })
@@ -644,13 +722,96 @@ function attachSearch(input, list, onPick, getNear) {
   input.addEventListener('focus', () => { if (items.length && input.value.trim() === lastQ) paint(); });
 }
 let searchPin = null;
-attachSearch($('#placeQ'), $('#placeList'), it => {
-  $('#placeQ').value = it.name;
+attachSearch($('#placeQ'), $('#placeList'), async it => {
+  const seq = ++pickSeq; $('#placeQ').value = it.name;
+  if (searchPin) { searchPin.remove(); searchPin = null; }
+  const outline = it.src === 'inat' || (it.src === 'osm' && (it.osmType === 'W' || it.osmType === 'R'));
+  if (outline) { pill('Loading the outline of ' + it.name + '…'); const geo = await placeGeometry(it); pill(null); if (seq !== pickSeq) return; if (setPlace(it.name, geo)) return; }
+  if (S.place) clearPlace();
   if (it.bounds) map.fitBounds(L.latLngBounds(it.bounds).pad(0.15), { maxZoom: Math.max(it.zoom, 12) }); else map.setView([it.lat, it.lon], it.zoom);
-  if (searchPin) searchPin.remove();
   searchPin = L.circleMarker([it.lat, it.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#ff7a1a', fillOpacity: 1 }).addTo(map).on('click', () => popAt(L.latLng(it.lat, it.lon), it.name, it.spot));
-  setTimeout(() => popAt(L.latLng(it.lat, it.lon), it.name, it.spot), 650);
+  setTimeout(() => { if (seq === pickSeq) popAt(L.latLng(it.lat, it.lon), it.name, it.spot); }, 650);
 });
+
+/* ---------- places: outline an iNaturalist place or an OpenStreetMap park/town and assess the rain inside it ---------- */
+let placeLayer = null, pickSeq = 0;
+async function placeGeometry(it) {
+  try {
+    if (it.src === 'inat' && it.inatId) { const d = await getJSON(`${INAT}/v1/places/${it.inatId}`); return d && d.results && d.results[0] && d.results[0].geometry_geojson; }
+    if (it.src === 'osm' && (it.osmType === 'W' || it.osmType === 'R')) { const d = await getJSON(`https://nominatim.openstreetmap.org/lookup?osm_ids=${it.osmType}${it.osmId}&format=json&polygon_geojson=1&polygon_threshold=0.0003`); return d && d[0] && d[0].geojson; }
+  } catch (e) {}
+  return null;
+}
+function setPlace(name, geo) {
+  const polys = geo && (geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : null); if (!polys || !polys.length) return false;
+  const rings = polys.flat(); let w = 180, so = 90, e = -180, n = -90; rings.forEach(r => r.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); so = Math.min(so, y); n = Math.max(n, y); }));
+  const cos = Math.cos((so + n) / 2 * Math.PI / 180), ra = r => { let a = 0; for (let k = 0, m = r.length - 1; k < r.length; m = k++) a += r[m][0] * r[k][1] - r[k][0] * r[m][1]; return Math.abs(a) / 2 * KM_LAT * KM_LAT * cos; };
+  S.place = { name, rings, bbox: [w, so, e, n], areaKm2: polys.reduce((t, p) => t + ra(p[0]) - p.slice(1).reduce((h, r) => h + ra(r), 0), 0), center: [(so + n) / 2, (w + e) / 2] };
+  if (placeLayer) placeLayer.remove();
+  const world = [[-85, -180], [85, -180], [85, 180], [-85, 180]], holes = rings.map(r => r.map(([x, y]) => [y, x]));
+  placeLayer = L.layerGroup([L.polygon([world, ...holes], { pane: 'place', interactive: false, stroke: false, fillColor: '#05070b', fillOpacity: 0.5, fillRule: 'evenodd' }), L.geoJSON(geo, { pane: 'place', interactive: false, style: { color: '#000', weight: 5, opacity: 0.45, fill: false } }), L.geoJSON(geo, { pane: 'place', interactive: false, style: { color: '#fff', weight: 2.2, opacity: 0.95, fill: false } })]).addTo(map);
+  $('#ppTitle').textContent = name; $('#ppClear').hidden = false; $('#pockets').classList.add('place'); $('#pockets').classList.remove('closed', 'hidden'); $('#ppToggle').textContent = 'hide';
+  fitPlace();
+  if (S.grid) { drawRain(); findPockets(); }
+  placeBrief();
+  return true;
+}
+function fitPlace() { // frame the place in the part of the map the list and legend leave free
+  const P = S.place; if (!P) return; const b = P.bbox, phone = innerWidth <= 760, box = $('#mapapp').getBoundingClientRect(), open = !$('#pockets').classList.contains('closed');
+  const low = Math.min(...[open ? '#pockets' : '#legend', '#pockets'].map(q => $(q).getBoundingClientRect()).filter(r => r.height).map(r => r.top)); // top of whatever covers the bottom of the map
+  map.fitBounds([[b[1], b[0]], [b[3], b[2]]], { paddingTopLeft: phone ? [28, 125] : [300, 30], paddingBottomRight: phone ? [28, Math.max(60, Math.round(box.bottom - low + 16))] : [330, 60], maxZoom: 14 });
+}
+function clearPlace() { S.place = null; if (placeLayer) { placeLayer.remove(); placeLayer = null; } $('#ppTitle').textContent = 'Wettest in view'; $('#ppClear').hidden = true; $('#pockets').classList.remove('place'); $('#ppBrief').innerHTML = ''; if (S.grid) { drawRain(); findPockets(); } }
+// conditions at the place: the same plain flags as a saved spot, and when the rain fell over the last two weeks
+async function placeBrief() {
+  const P = S.place, box = $('#ppBrief'); if (!P || !RP.placeBrief) { box.innerHTML = ''; return; }
+  box.innerHTML = '<p class="ppsum">Checking conditions…</p>';
+  let b; try { b = await RP.placeBrief({ name: P.name, lat: P.center[0], lon: P.center[1] }); } catch (e) { b = null; }
+  if (S.place !== P) return;
+  if (!b) { box.innerHTML = '<p class="ppsum">Daily conditions aren’t reachable right now.</p>'; return; }
+  const rows = b.rows, top = Math.max(12.7, ...rows.map(r => (r.p || 0) * 25.4));
+  const bars = rows.map((r, k) => { const mm = (r.p || 0) * 25.4, h = mm < 0.5 ? 2 : Math.max(4, Math.round(44 * mm / top)), snow = r.hi != null && r.hi <= 34 && mm >= 0.5;
+    const d = new Date(r.date + 'T12:00'), lab = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return `<div class="db${snow ? ' sn' : ''}${r.partial ? ' td' : ''}" title="${esc(lab)}${r.partial ? ' (so far)' : ''}: ${fmtR(mm)}${snow ? ', likely snow or sleet' : ''}"><i style="height:${h}px"></i><span>${k === 0 || k === 7 || k === rows.length - 1 ? (r.partial ? 'today' : esc(lab)) : ''}</span></div>`; }).join('');
+  box.innerHTML = `${b.flags || '<p class="ppsum">No flags right now.</p>'}<div class="dstrip" aria-label="Daily rain, last two weeks">${bars}</div><p class="dnote">Daily rain at the park, last 14 days (IEM daily analysis, ~14 km). Map colours below are radar for the period you picked.</p>`;
+}
+// grid cells inside the place: scanline fill of the outline (holes and islands handled by the even-odd rule)
+function placeMask(g) {
+  const P = S.place; if (!P || !g) return null; if (P.cache && P.cache.g === g) return P.cache;
+  const lat = i => GRID.lat0 - (g.r0 + i * g.s) * GRID.d, lon0 = GRID.lon0 + g.c0 * GRID.d, dj = g.s * GRID.d;
+  const mask = new Uint8Array(g.H * g.W), vals = [], soak = ((store.get('rain.spotSettings') || {}).soak || 0.5) * 25.4; let n = 0, miss = 0, wet = 0, sum = 0, hi = null, lo = null;
+  for (let i = 0; i < g.H; i++) { const y = lat(i); if (y < P.bbox[1] || y > P.bbox[3]) continue; const xs = [];
+    for (const r of P.rings) for (let k = 0, m = r.length - 1; k < r.length; m = k++) { const [x1, y1] = r[m], [x2, y2] = r[k]; if ((y1 > y) !== (y2 > y)) xs.push(x1 + (y - y1) * (x2 - x1) / (y2 - y1)); }
+    xs.sort((a, b) => a - b);
+    for (let q = 0; q + 1 < xs.length; q += 2) { const ja = Math.max(0, Math.ceil((xs[q] - lon0) / dj)), jb = Math.min(g.W - 1, Math.floor((xs[q + 1] - lon0) / dj));
+      for (let j = ja; j <= jb; j++) { const idx = i * g.W + j; mask[idx] = 1; n++; const v = g.sum[idx]; if (Number.isNaN(v)) { miss++; continue; }
+        vals.push(v); sum += v; if (v >= soak) wet++; if (!hi || v > hi.v) hi = { v, i, j }; if (!lo || v < lo.v) lo = { v, i, j }; } } }
+  vals.sort((a, b) => a - b);
+  const cellKm2 = (dj * KM_LAT) ** 2 * Math.cos(P.center[0] * Math.PI / 180), cover = P.areaKm2 > 0 ? n * cellKm2 / P.areaKm2 : 1;
+  let one = null; if (!n) { const c = cellAt(P.center[0], P.center[1]); if (c && !Number.isNaN(c.v)) one = c.v; }
+  return P.cache = { g, mask, n, miss, vals, mean: vals.length ? sum / vals.length : NaN, wet, soak, cover, one, hi, lo };
+}
+function placeArea(la, lo) { // where a point sits inside the place: north end, southwest part, middle…
+  const b = S.place.bbox, dx = (lo - (b[0] + b[2]) / 2) / Math.max(1e-6, (b[2] - b[0]) / 2), dy = (la - (b[1] + b[3]) / 2) / Math.max(1e-6, (b[3] - b[1]) / 2);
+  const ns = dy > 0.33 ? 'north' : dy < -0.33 ? 'south' : '', ew = dx > 0.33 ? 'east' : dx < -0.33 ? 'west' : '';
+  return ns && ew ? `${ns}${ew} part` : ns ? `${ns} end` : ew ? `${ew} side` : 'middle';
+}
+function placeSpread(pm, lat, lon) {
+  if (!pm.hi || !pm.lo) return '';
+  const gap = pm.hi.v - pm.lo.v, even = gap < Math.max(2.5, 0.15 * pm.mean);
+  return `<p class="ppsum">${even ? `Rain was about the same across ${esc(S.place.name)}.` : `Wetter at the <b style="color:#fff">${placeArea(lat(pm.hi.i), lon(pm.hi.j))}</b> (about ${fmtR1(pm.hi.v)}), drier at the <b style="color:#fff">${placeArea(lat(pm.lo.i), lon(pm.lo.j))}</b> (about ${fmtR1(pm.lo.v)}).`} Radar cells are about 1 km, so a small park is only a few of them.</p>`;
+}
+function placeSummary(pm) {
+  const P = S.place, per = S.plan ? S.plan.label.toLowerCase() : '', km2 = P.areaKm2 >= 10 ? Math.round(P.areaKm2) : P.areaKm2.toFixed(1);
+  const head = `<span style="color:var(--m-muted)">${km2} km² · ${esc(per)}</span>`;
+  if (!pm.n) return pm.one != null ? `${head}<br>Smaller than one radar cell: about <b style="color:#fff">${fmtR(pm.one)}</b> here.` : `${head}<br>No radar data for this place.`;
+  if (!pm.vals.length) return `${head}<br>Radar couldn’t see this place in this period.`;
+  const f = pm.n < 60 ? fmtR1 : fmtR;
+  const part = pm.cover < 0.9 ? `<br><span style="color:#f2c46b">Only ${Math.round(100 * pm.cover)}% of the place is loaded; zoom out to cover it all.</span>` : '';
+  const thin = S.grid.s > 1 ? `<br>Using every ${S.grid.s === 2 ? '2nd' : S.grid.s === 3 ? '3rd' : S.grid.s + 'th'} radar cell at this zoom.` : '';
+  return `${head}<div class="pstat"><span><b>${f(pm.mean)}</b>average</span><span><b>${f(pm.hi.v)}</b>wettest</span><span><b>${f(pm.lo.v)}</b>driest</span></div>${part}${thin}`;
+}
+$('#ppClear').addEventListener('click', e => { e.stopPropagation(); clearPlace(); });
 let hereMark = null;
 $('#themeBtn').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }); // lab-theme.js saves the choice and relabels the button
 $('#hereBtn').onclick = () => { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; map.setView(ll, 11);

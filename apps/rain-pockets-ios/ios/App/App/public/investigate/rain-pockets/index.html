@@ -174,6 +174,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
   #pockets.closed{max-height:none}
   #legend{top:auto;left:8px;right:8px;transform:none;width:auto;bottom:90px}
   #pill{top:auto;bottom:150px}
+  .mapapp:has(#pockets:not(.closed)) #legend{display:none} /* the open list would slide under the legend */
   .leaflet-control-zoom{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -502,7 +503,10 @@ function findPockets() {
   for (const p of cands) { if (P.length >= 6) break; if (!(p.v > med + Math.max(1.3, 0.12 * med))) break;
     const la = lat(p.i), lo = lon(p.j); if (P.some(q => Math.hypot((q.lat - la) * KM_LAT, (q.lon - lo) * KM_LAT * cos) < sep)) continue; P.push({ lat: la, lon: lo, v: p.v, above: p.v - med }); }
   S.pockets = P; pinLayer.clearLayers();
-  if (O.pockets) P.forEach((p, k) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="pin">${k + 1}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: false, zIndexOffset: 500 }).on('click', () => popAt(L.latLng(p.lat, p.lon), `Pocket ${k + 1}`)).addTo(pinLayer));
+  if (O.pockets) P.forEach((p, k) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="pin">${k + 1}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: false, zIndexOffset: 500 }).on('click', () => { popAt(L.latLng(p.lat, p.lon), `Pocket ${k + 1}`); S.pkPop = { lat: p.lat, lon: p.lon, pop: S.lastPop, k, pid: S.pid }; }).addTo(pinLayer));
+  // a pocket popup left open while the pockets are recalculated (new period, still loading, panned) would keep its old number
+  if (S.pkPop && map.hasLayer(S.pkPop.pop)) { const k = O.pockets ? P.findIndex(q => Math.abs(q.lat - S.pkPop.lat) < 1e-6 && Math.abs(q.lon - S.pkPop.lon) < 1e-6) : -1;
+    if (k < 0) { map.closePopup(S.pkPop.pop); S.pkPop = null; } else if (k !== S.pkPop.k || S.pid !== S.pkPop.pid) { popAt(L.latLng(P[k].lat, P[k].lon), `Pocket ${k + 1}`); Object.assign(S.pkPop, { pop: S.lastPop, k, pid: S.pid }); } } else S.pkPop = null;
   $('#ppSum').innerHTML = vals.length ? `Typical in view <b style="color:#fff">${fmtR(med)}</b> · wettest cell <b style="color:#fff">${fmtR(top)}</b>${g.s > 1 ? `<br>Zoomed out: using every ${g.s === 2 ? '2nd' : g.s === 3 ? '3rd' : g.s + 'th'} radar cell. Zoom in for 1 km detail.` : ''}` : 'No radar data in view.';
   $('#ppList').innerHTML = !vals.length ? '' : !P.length ? `<p class="ppsum">${top < 0.25 ? 'No rain in view.' : 'Rain was fairly even across this view; no spot stands out. Zoom in or pick a longer period.'}</p>` : P.map((p, k) => {
     const near = nearSpot(p), ll = `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`;
@@ -536,7 +540,7 @@ map.on('mouseout', () => { ro.hidden = true; });
 map.on('click', e => popAt(e.latlng));
 function popAt(ll, title, spot) {
   const c = S.pid !== 'radar' ? cellAt(ll.lat, ll.lng) : null, la = ll.lat.toFixed(5), lo = ll.lng.toFixed(5), a = c ? avg3(c.i, c.j) : NaN;
-  L.popup({ maxWidth: 260 }).setLatLng(ll).setContent(`<div class="pop">${title ? `<b>${esc(title)}</b><br>` : ''}${c ? (Number.isNaN(c.v) ? 'No radar coverage here' : `<b class="big">${fmtR(c.v)}</b> ${esc(S.plan ? S.plan.label.toLowerCase() : '')}${!Number.isNaN(a) && S.grid.s === 1 ? `<br><span style="color:#9aa4b8">${fmtR(a)} averaged over ~3 km</span>` : ''}`) : ''}
+  S.lastPop = L.popup({ maxWidth: 260 }).setLatLng(ll).setContent(`<div class="pop">${title ? `<b>${esc(title)}</b><br>` : ''}${c ? (Number.isNaN(c.v) ? 'No radar coverage here' : `<b class="big">${fmtR(c.v)}</b> ${esc(S.plan ? S.plan.label.toLowerCase() : '')}${!Number.isNaN(a) && S.grid.s === 1 ? `<br><span style="color:#9aa4b8">${fmtR(a)} averaged over ~3 km</span>` : ''}`) : ''}
     <br><span style="font-size:11px;color:#9aa4b8">${la}, ${lo}</span><br>
     ${spot ? `<a href="#spot-${esc(spot.id)}">Open spot page</a> · ` : `<a href="#" class="savespot" data-lat="${la}" data-lon="${lo}" data-name="${esc(title || '')}">Save as my spot</a> · `}<a href="/investigate/plan-a-visit/?lat=${la}&lng=${lo}" target="_blank" rel="noopener">Plan a Visit</a></div>`).openOn(map);
 }
@@ -648,6 +652,7 @@ attachSearch($('#placeQ'), $('#placeList'), it => {
   setTimeout(() => popAt(L.latLng(it.lat, it.lon), it.name, it.spot), 650);
 });
 let hereMark = null;
+$('#themeBtn').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }); // lab-theme.js saves the choice and relabels the button
 $('#hereBtn').onclick = () => { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; map.setView(ll, 11);
   if (hereMark) hereMark.setLatLng(ll); else hereMark = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#4d7cfe', fillOpacity: 1 }).addTo(map); }, () => pill('Couldn’t get your location.'), { timeout: 15000 }); };
 

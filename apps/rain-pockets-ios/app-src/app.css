@@ -2,7 +2,12 @@
 html.in-app{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 html.in-app body{overscroll-behavior:none}
 html.in-app .site-home{display:none}
-html.in-app .top{padding-top:calc(10px + env(safe-area-inset-top))}
+html.in-app .top{display:none}
+html.in-app nav.views{padding-top:env(safe-area-inset-top)}
+html.in-app .app-tools{display:flex;align-items:center;gap:10px}
+html.in-app .app-tools label{font-size:13px}
+html.in-app[data-tier] #themeBtn{font-size:0!important;padding:0!important;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+html.in-app[data-tier] #themeBtn::before{content:'';width:18px;height:18px;box-sizing:border-box;border-radius:50%;border:2px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
 html.in-app #map .leaflet-bottom{margin-bottom:env(safe-area-inset-bottom)}
 html.in-app #legend{bottom:calc(18px + env(safe-area-inset-bottom))}
 html.in-app main{padding-bottom:calc(48px + env(safe-area-inset-bottom))}

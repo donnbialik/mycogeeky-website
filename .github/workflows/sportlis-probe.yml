@@ -1,8 +1,5 @@
 name: SPoRT-LIS backtest extract
 on:
-  push:
-    branches: [claude/sportlis-probe]
-    paths: ['.github/workflows/sportlis-probe.yml', 'scripts/sportlis/**']
   workflow_dispatch:
 permissions:
   contents: read

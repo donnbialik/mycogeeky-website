@@ -201,6 +201,9 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
 #pockets{max-height:calc(100% - 345px - var(--mb))}
 .leaflet-bottom{margin-bottom:var(--mb)}
 .pclose{display:none}
+.ppclr{width:28px;height:28px;min-height:28px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:var(--m-ink);font-size:18px;line-height:1;flex:none}
+#pockets .pp-h .grow{flex:1}
+.pstat{display:flex;gap:16px;margin:8px 0 6px}.pstat span{display:flex;flex-direction:column;font-size:11.5px;color:var(--m-muted)}.pstat b{font:600 19px var(--f-body);font-variant-numeric:tabular-nums;color:#7fa2ff}
 @media (max-width:760px){
   #panel.open .ph{display:flex;position:sticky;top:-10px;z-index:2;background:var(--m-panel);margin:-10px -12px 8px;padding:10px 12px;border-bottom:1px solid var(--m-line)}
   .pclose{display:inline-flex;align-items:center;min-height:34px;padding:0 16px;border-radius:999px;border:0;background:var(--m-blue);color:#fff;font-weight:600}
@@ -289,7 +292,7 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
       <div class="mpanel hidden" id="layerMenu" role="group" aria-label="Base map"><span class="bmq" id="bmQuick"><button type="button" data-b="dark">Dark</button><button type="button" data-b="topo">Topo</button><button type="button" data-b="sat">Satellite</button></span></div>
     </div>
     <aside class="mpanel" id="pockets" aria-label="Wettest in view">
-      <div class="pp-h" id="ppHead" role="button" tabindex="0" aria-expanded="true"><b>Wettest in view</b><span class="muted" id="ppToggle" style="color:var(--m-muted);font-size:12px">hide</span></div>
+      <div class="pp-h" id="ppHead" role="button" tabindex="0" aria-expanded="true"><b id="ppTitle">Wettest in view</b><button type="button" class="ppclr" id="ppClear" hidden aria-label="Stop assessing this place">×</button><span class="grow"></span><span class="muted" id="ppToggle" style="color:var(--m-muted);font-size:12px">hide</span></div>
       <div class="pp-b"><div class="ppsum" id="ppSum"></div><div id="ppList"></div><div id="ppWarn"></div>
         <div class="ppfoot"><a href="#" id="csvBtn">Download pockets (CSV)</a><a href="#" id="linkBtn">Copy link to this view</a><span id="copyMsg" style="color:var(--m-muted)"></span></div></div>
     </aside>
@@ -449,6 +452,7 @@ const O = Object.assign({ explore: true, pockets: true, spots: true, stretch: fa
 const last = store.get('rain.mapView');
 const map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true, minZoom: 3, maxZoom: 15 }).setView(last ? [last.lat, last.lng] : [39.5, -95], last ? last.z : 5);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
+map.createPane('place'); map.getPane('place').style.zIndex = 445; map.getPane('place').style.pointerEvents = 'none';
 map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
 const ESRI = 'https://services.arcgisonline.com/ArcGIS/rest/services/', ATTR = ' · Rain: NOAA MRMS via <a href="https://mesonet.agron.iastate.edu">IEM</a>';
 const tl = (path, o = {}) => L.tileLayer(ESRI + path + '/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, maxNativeZoom: 16, ...o });
@@ -544,27 +548,27 @@ function afterGrid() {
   findPockets(); drawSpotBubbles(); saveView();
 }
 function findPockets() {
-  const g = S.grid, { i0, i1, j0, j1 } = visRange(), vals = visVals(), med = vals.length ? vals[Math.floor(vals.length / 2)] : 0, top = vals.length ? vals[vals.length - 1] : 0;
+  const g = S.grid, pm = placeMask(g), { i0, i1, j0, j1 } = pm ? { i0: 0, i1: g.H - 1, j0: 0, j1: g.W - 1 } : visRange(), vals = pm && pm.vals.length ? pm.vals : visVals(), med = vals.length ? vals[Math.floor(vals.length / 2)] : 0, top = vals.length ? vals[vals.length - 1] : 0;
   const b = map.getBounds(), cos = Math.cos(map.getCenter().lat * Math.PI / 180), viewKm = (b.getEast() - b.getWest()) * KM_LAT * cos, sep = Math.max(3, viewKm / 9);
   const cands = [];
-  for (let i = Math.max(i0, 2); i <= Math.min(i1, g.H - 3); i++) for (let j = Math.max(j0, 2); j <= Math.min(j1, g.W - 3); j++) { const v = g.sum[i * g.W + j]; if (!(v >= 1)) continue;
-    let topLocal = true; for (let a = -2; a <= 2 && topLocal; a++) for (let c = -2; c <= 2; c++) if ((a || c) && g.sum[(i + a) * g.W + j + c] > v) { topLocal = false; break; }
-    if (topLocal) cands.push({ i, j, v: avg3(i, j) }); }
+  for (let i = Math.max(i0, 2); i <= Math.min(i1, g.H - 3); i++) for (let j = Math.max(j0, 2); j <= Math.min(j1, g.W - 3); j++) { const v = g.sum[i * g.W + j]; if (!(v >= 1) || (pm && pm.n && !pm.mask[i * g.W + j])) continue;
+    let topLocal = true; for (let a = -2; a <= 2 && topLocal; a++) for (let c = -2; c <= 2; c++) if ((a || c) && (!pm || !pm.n || pm.mask[(i + a) * g.W + j + c]) && g.sum[(i + a) * g.W + j + c] > v) { topLocal = false; break; }
+    if (topLocal) cands.push({ i, j, v: pm && pm.n < 60 ? v : avg3(i, j) }); } // a small place has too few cells to smooth
   cands.sort((a, b) => b.v - a.v);
   const lat = i => GRID.lat0 - (g.r0 + i * g.s) * GRID.d, lon = j => GRID.lon0 + (g.c0 + j * g.s) * GRID.d, P = [];
-  for (const p of cands) { if (P.length >= 6) break; if (!(p.v > med + Math.max(1.3, 0.12 * med))) break;
+  for (const p of cands) { if (P.length >= (pm ? 4 : 6)) break; if (!(p.v > med + Math.max(1.3, (pm ? 0.05 : 0.12) * med))) break; // inside a place, smaller differences still matter
     const la = lat(p.i), lo = lon(p.j); if (P.some(q => Math.hypot((q.lat - la) * KM_LAT, (q.lon - lo) * KM_LAT * cos) < sep)) continue; P.push({ lat: la, lon: lo, v: p.v, above: p.v - med }); }
   S.pockets = P; pinLayer.clearLayers();
   if (O.pockets) P.forEach((p, k) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="pin"><b>${k + 1}</b>${fmtR(p.v)}</div>`, iconSize: [0, 0] }), keyboard: false, zIndexOffset: 500 }).on('click', () => { popAt(L.latLng(p.lat, p.lon), `Pocket ${k + 1}`); S.pkPop = { lat: p.lat, lon: p.lon, pop: S.lastPop, k, pid: S.pid }; }).addTo(pinLayer));
   // a pocket popup left open while the pockets are recalculated (new period, still loading, panned) would keep its old number
   if (S.pkPop && map.hasLayer(S.pkPop.pop)) { const k = O.pockets ? P.findIndex(q => Math.abs(q.lat - S.pkPop.lat) < 1e-6 && Math.abs(q.lon - S.pkPop.lon) < 1e-6) : -1;
     if (k < 0) { map.closePopup(S.pkPop.pop); S.pkPop = null; } else if (k !== S.pkPop.k || S.pid !== S.pkPop.pid) { popAt(L.latLng(P[k].lat, P[k].lon), `Pocket ${k + 1}`); Object.assign(S.pkPop, { pop: S.lastPop, k, pid: S.pid }); } } else S.pkPop = null;
-  $('#ppSum').innerHTML = vals.length ? `Typical in view <b style="color:#fff">${fmtR(med)}</b> · wettest cell <b style="color:#fff">${fmtR(top)}</b>${g.s > 1 ? `<br>Zoomed out: using every ${g.s === 2 ? '2nd' : g.s === 3 ? '3rd' : g.s + 'th'} radar cell. Zoom in for 1 km detail.` : ''}` : 'No radar data in view.';
-  $('#ppList').innerHTML = !vals.length ? '' : !P.length ? `<p class="ppsum">${top < 0.25 ? 'No rain in view.' : 'Rain was fairly even across this view; no spot stands out. Zoom in or pick a longer period.'}</p>` : P.map((p, k) => {
+  if (pm) $('#ppSum').innerHTML = placeSummary(pm); else $('#ppSum').innerHTML = vals.length ? `Typical in view <b style="color:#fff">${fmtR(med)}</b> · wettest cell <b style="color:#fff">${fmtR(top)}</b>${g.s > 1 ? `<br>Zoomed out: using every ${g.s === 2 ? '2nd' : g.s === 3 ? '3rd' : g.s + 'th'} radar cell. Zoom in for 1 km detail.` : ''}` : 'No radar data in view.';
+  $('#ppList').innerHTML = !vals.length ? '' : !P.length ? `<p class="ppsum">${top < 0.25 ? 'No rain in view.' : (pm ? `Rain was fairly even across ${esc(S.place.name)}; no pocket stands out.` : 'Rain was fairly even across this view; no spot stands out. Zoom in or pick a longer period.')}</p>` : P.map((p, k) => {
     const near = nearSpot(p), ll = `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`;
     return `<div class="pk"><span class="n">${k + 1}</span><div><span class="v">${fmtR(p.v)}</span> <span class="s">+${fmtR(p.above)} above typical</span><div class="s">${near ? esc(near) : ll}</div></div>
       <div class="acts"><a href="#" class="zoomto" data-lat="${p.lat}" data-lon="${p.lon}">Zoom in</a><a href="#" class="savespot" data-lat="${p.lat.toFixed(5)}" data-lon="${p.lon.toFixed(5)}" data-name="Rain pocket ${esc(near ? near : ll)}">Save spot</a><a href="/investigate/plan-a-visit/?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&label=${encodeURIComponent('Rain pocket ' + (k + 1))}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&radius=2&taxon_id=47170" target="_blank" rel="noopener">iNat fungi</a></div></div>`; }).join('');
-  const w = []; const cnt = vals.length, tot = (i1 - i0 + 1) * (j1 - j0 + 1); if (tot && cnt / tot < 0.97 && cnt / tot > 0.05) w.push(`Radar couldn’t see ${Math.round(100 * (1 - cnt / tot))}% of this view; those areas are blank, not dry.`);
+  const w = []; const cnt = pm ? pm.n - pm.miss : vals.length, tot = pm ? pm.n : (i1 - i0 + 1) * (j1 - j0 + 1); if (tot && cnt / tot < 0.97 && cnt / tot > 0.05) w.push(`Radar couldn’t see ${Math.round(100 * (1 - cnt / tot))}% of ${pm ? 'this place' : 'this view'}; those areas are blank, not dry.`);
   if (g.missing.length) w.push(`IEM is missing ${g.missing.length} file${g.missing.length > 1 ? 's' : ''} in this period; totals may be low.`);
   const m = new Date().getMonth(); if (m >= 10 || m <= 2) w.push('Cold season: radar totals are least reliable now; compare places rather than trusting exact amounts.');
   $('#ppWarn').innerHTML = w.map(t => `<div class="warnline">${esc(t)}</div>`).join('');
@@ -663,7 +667,7 @@ async function searchPlaces(q, near, signal) {
     fetch(`${INAT}/v1/places/autocomplete?q=${encodeURIComponent(q)}&per_page=6`, { signal }).then(r => r.ok ? r.json() : { results: [] }).catch(e => { if (e.name === 'AbortError') throw e; return { results: [] }; }) ]);
   const osm = (ph.features || []).map(f => { const p = f.properties, [lon, lat] = f.geometry.coordinates, k = p.osm_value, ex = p.extent;
     const where = [p.city || p.town || p.village || p.county, p.state, p.countrycode && p.countrycode !== 'US' ? p.country : null].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== p.name);
-    return { name: p.name || p.street || '(unnamed)', sub: [KIND[k] || (k ? k.replace(/_/g, ' ').replace(/^./, x => x.toUpperCase()) : 'Place'), ...where].join(' · '), lat, lon, bounds: ex ? [[ex[3], ex[0]], [ex[1], ex[2]]] : null, zoom: NATURE.has(k) ? 13 : 14, src: 'osm', nature: NATURE.has(k), minor: /^(office|building|amenity|shop|craft|man_made|power)$/.test(p.osm_key) && !NATURE.has(k) }; })
+    return { name: p.name || p.street || '(unnamed)', sub: [KIND[k] || (k ? k.replace(/_/g, ' ').replace(/^./, x => x.toUpperCase()) : 'Place'), ...where].join(' · '), lat, lon, bounds: ex ? [[ex[3], ex[0]], [ex[1], ex[2]]] : null, zoom: NATURE.has(k) ? 13 : 14, src: 'osm', osmType: p.osm_type, osmId: p.osm_id, nature: NATURE.has(k), minor: /^(office|building|amenity|shop|craft|man_made|power)$/.test(p.osm_key) && !NATURE.has(k) }; })
     .filter((x, i, a) => a.findIndex(y => norm(y.name) === norm(x.name) && Math.abs(y.lat - x.lat) < 0.02 && Math.abs(y.lon - x.lon) < 0.02) === i);
   const inatItems = (inat.results || []).filter(p => p.location).map(p => { const [lat, lon] = p.location.split(',').map(Number), bb = p.bounding_box_geojson && p.bounding_box_geojson.coordinates && p.bounding_box_geojson.coordinates[0];
     return { name: p.display_name, sub: 'iNaturalist place', lat, lon, bounds: bb ? bb.map(([x, y]) => [y, x]) : null, zoom: 12, src: 'inat', inatId: p.id }; })
@@ -703,13 +707,69 @@ function attachSearch(input, list, onPick, getNear) {
   input.addEventListener('focus', () => { if (items.length && input.value.trim() === lastQ) paint(); });
 }
 let searchPin = null;
-attachSearch($('#placeQ'), $('#placeList'), it => {
-  $('#placeQ').value = it.name;
+attachSearch($('#placeQ'), $('#placeList'), async it => {
+  const seq = ++pickSeq; $('#placeQ').value = it.name;
+  if (searchPin) { searchPin.remove(); searchPin = null; }
+  const outline = it.src === 'inat' || (it.src === 'osm' && (it.osmType === 'W' || it.osmType === 'R'));
+  if (outline) { pill('Loading the outline of ' + it.name + '…'); const geo = await placeGeometry(it); pill(null); if (seq !== pickSeq) return; if (setPlace(it.name, geo)) return; }
+  if (S.place) clearPlace();
   if (it.bounds) map.fitBounds(L.latLngBounds(it.bounds).pad(0.15), { maxZoom: Math.max(it.zoom, 12) }); else map.setView([it.lat, it.lon], it.zoom);
-  if (searchPin) searchPin.remove();
   searchPin = L.circleMarker([it.lat, it.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#ff7a1a', fillOpacity: 1 }).addTo(map).on('click', () => popAt(L.latLng(it.lat, it.lon), it.name, it.spot));
-  setTimeout(() => popAt(L.latLng(it.lat, it.lon), it.name, it.spot), 650);
+  setTimeout(() => { if (seq === pickSeq) popAt(L.latLng(it.lat, it.lon), it.name, it.spot); }, 650);
 });
+
+/* ---------- places: outline an iNaturalist place or an OpenStreetMap park/town and assess the rain inside it ---------- */
+let placeLayer = null, pickSeq = 0;
+async function placeGeometry(it) {
+  try {
+    if (it.src === 'inat' && it.inatId) { const d = await getJSON(`${INAT}/v1/places/${it.inatId}`); return d && d.results && d.results[0] && d.results[0].geometry_geojson; }
+    if (it.src === 'osm' && (it.osmType === 'W' || it.osmType === 'R')) { const d = await getJSON(`https://nominatim.openstreetmap.org/lookup?osm_ids=${it.osmType}${it.osmId}&format=json&polygon_geojson=1&polygon_threshold=0.0003`); return d && d[0] && d[0].geojson; }
+  } catch (e) {}
+  return null;
+}
+function setPlace(name, geo) {
+  const polys = geo && (geo.type === 'Polygon' ? [geo.coordinates] : geo.type === 'MultiPolygon' ? geo.coordinates : null); if (!polys || !polys.length) return false;
+  const rings = polys.flat(); let w = 180, so = 90, e = -180, n = -90; rings.forEach(r => r.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); so = Math.min(so, y); n = Math.max(n, y); }));
+  const cos = Math.cos((so + n) / 2 * Math.PI / 180), ra = r => { let a = 0; for (let k = 0, m = r.length - 1; k < r.length; m = k++) a += r[m][0] * r[k][1] - r[k][0] * r[m][1]; return Math.abs(a) / 2 * KM_LAT * KM_LAT * cos; };
+  S.place = { name, rings, bbox: [w, so, e, n], areaKm2: polys.reduce((t, p) => t + ra(p[0]) - p.slice(1).reduce((h, r) => h + ra(r), 0), 0), center: [(so + n) / 2, (w + e) / 2] };
+  if (placeLayer) placeLayer.remove();
+  placeLayer = L.layerGroup([L.geoJSON(geo, { pane: 'place', interactive: false, style: { color: '#000', weight: 5, opacity: 0.45, fill: false } }), L.geoJSON(geo, { pane: 'place', interactive: false, style: { color: '#fff', weight: 2.2, opacity: 0.95, fill: false } })]).addTo(map);
+  $('#ppTitle').textContent = name; $('#ppClear').hidden = false; $('#pockets').classList.remove('closed', 'hidden'); $('#ppToggle').textContent = 'hide';
+  const phone = innerWidth <= 760;
+  const mh = $('#mapapp').clientHeight; // frame the place in the part of the map the open list doesn't cover
+  map.fitBounds([[so, w], [n, e]], { paddingTopLeft: phone ? [24, 125] : [300, 30], paddingBottomRight: phone ? [24, Math.round(mh * 0.5)] : [330, 60], maxZoom: 14 });
+  if (S.grid) findPockets();
+  return true;
+}
+function clearPlace() { S.place = null; if (placeLayer) { placeLayer.remove(); placeLayer = null; } $('#ppTitle').textContent = 'Wettest in view'; $('#ppClear').hidden = true; if (S.grid) findPockets(); }
+// grid cells inside the place: scanline fill of the outline (holes and islands handled by the even-odd rule)
+function placeMask(g) {
+  const P = S.place; if (!P || !g) return null; if (P.cache && P.cache.g === g) return P.cache;
+  const lat = i => GRID.lat0 - (g.r0 + i * g.s) * GRID.d, lon0 = GRID.lon0 + g.c0 * GRID.d, dj = g.s * GRID.d;
+  const mask = new Uint8Array(g.H * g.W), vals = [], soak = ((store.get('rain.spotSettings') || {}).soak || 0.5) * 25.4; let n = 0, miss = 0, wet = 0, sum = 0, hi = null, lo = null;
+  for (let i = 0; i < g.H; i++) { const y = lat(i); if (y < P.bbox[1] || y > P.bbox[3]) continue; const xs = [];
+    for (const r of P.rings) for (let k = 0, m = r.length - 1; k < r.length; m = k++) { const [x1, y1] = r[m], [x2, y2] = r[k]; if ((y1 > y) !== (y2 > y)) xs.push(x1 + (y - y1) * (x2 - x1) / (y2 - y1)); }
+    xs.sort((a, b) => a - b);
+    for (let q = 0; q + 1 < xs.length; q += 2) { const ja = Math.max(0, Math.ceil((xs[q] - lon0) / dj)), jb = Math.min(g.W - 1, Math.floor((xs[q + 1] - lon0) / dj));
+      for (let j = ja; j <= jb; j++) { const idx = i * g.W + j; mask[idx] = 1; n++; const v = g.sum[idx]; if (Number.isNaN(v)) { miss++; continue; }
+        vals.push(v); sum += v; if (v >= soak) wet++; if (!hi || v > hi.v) hi = { v, i, j }; if (!lo || v < lo.v) lo = { v, i, j }; } } }
+  vals.sort((a, b) => a - b);
+  const cellKm2 = (dj * KM_LAT) ** 2 * Math.cos(P.center[0] * Math.PI / 180), cover = P.areaKm2 > 0 ? n * cellKm2 / P.areaKm2 : 1;
+  let one = null; if (!n) { const c = cellAt(P.center[0], P.center[1]); if (c && !Number.isNaN(c.v)) one = c.v; }
+  return P.cache = { g, mask, n, miss, vals, mean: vals.length ? sum / vals.length : NaN, wet, soak, cover, one, hi, lo };
+}
+function placeSummary(pm) {
+  const P = S.place, per = S.plan ? S.plan.label.toLowerCase() : '', km2 = P.areaKm2 >= 10 ? Math.round(P.areaKm2) : P.areaKm2.toFixed(1);
+  const head = `<span style="color:var(--m-muted)">${km2} km² · ${esc(per)}</span>`;
+  if (!pm.n) return pm.one != null ? `${head}<br>Smaller than one radar cell: about <b style="color:#fff">${fmtR(pm.one)}</b> here.` : `${head}<br>No radar data for this place.`;
+  if (!pm.vals.length) return `${head}<br>Radar couldn’t see this place in this period.`;
+  const med = pm.vals[Math.floor(pm.vals.length / 2)], pct = Math.round(100 * pm.wet / pm.vals.length);
+  const part = pm.cover < 0.9 ? `<br><span style="color:#f2c46b">Only ${Math.round(100 * pm.cover)}% of the place is loaded; zoom out to cover it all.</span>` : '';
+  const thin = S.grid.s > 1 ? `<br>Using every ${S.grid.s === 2 ? '2nd' : S.grid.s === 3 ? '3rd' : S.grid.s + 'th'} radar cell at this zoom.` : '';
+  return `${head}<div class="pstat"><span><b>${fmtR(pm.mean)}</b>average</span><span><b>${fmtR(pm.hi.v)}</b>wettest</span><span><b>${fmtR(pm.lo.v)}</b>driest</span></div>` +
+    `${pct}% of it got a soaking (${fmtR(pm.soak)}+)${Math.abs(med - pm.mean) > 2 ? ` · typical ${fmtR(med)}` : ''}${part}${thin}`;
+}
+$('#ppClear').addEventListener('click', e => { e.stopPropagation(); clearPlace(); });
 let hereMark = null;
 $('#themeBtn').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }); // lab-theme.js saves the choice and relabels the button
 $('#hereBtn').onclick = () => { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; map.setView(ll, 11);

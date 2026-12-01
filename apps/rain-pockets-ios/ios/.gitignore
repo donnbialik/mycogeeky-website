@@ -1,0 +1,12 @@
+App/build
+App/Pods
+App/output
+DerivedData
+xcuserdata
+
+# Cordova plugins for Capacitor
+
+# Generated Config files
+
+# public/, capacitor.config.json, config.xml and capacitor-cordova-ios-plugins are committed on purpose,
+# so the project opens and runs in Xcode without running npm first.

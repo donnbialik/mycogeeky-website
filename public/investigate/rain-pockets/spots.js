@@ -109,7 +109,12 @@ dl.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));g
 dialog.rpd{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:18px 20px;width:min(440px,calc(100vw - 24px))}
 dialog.rpd::backdrop{background:rgba(0,0,0,.4)} dialog.rpd form{display:grid;gap:10px} dialog.rpd .row{justify-content:flex-end}
 details.settings{margin-top:4px} details.settings summary{cursor:pointer;font-weight:600;color:var(--accent)} details.settings .sg{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:10px}
-@media (max-width:600px){.fcd{min-width:38px}.cal .c{min-height:46px;padding:3px}.cal .c .v{font-size:11px}.shead h2{font-size:22px}.scard{padding:11px 12px}.scard .hv{font-size:20px}.scard .hs{font-size:12px}.hero{height:160px}.nowchips span{font-size:12px;padding:3px 9px}}
+@media (max-width:600px){.sbar .ac.grow{flex:1 1 100%;max-width:none!important}.sbar .ac input{width:100%}}
+.sbar .ac input{-webkit-appearance:none;appearance:none;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 38px 8px 10px}
+@media (max-width:600px){
+  .stack td[data-l="Next 7 days"]{padding-inline-start:0!important}.stack td[data-l="Next 7 days"]::before{float:none;display:block;margin:0 0 4px;width:auto}
+  .fcrow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}}
+@media (max-width:600px){.fcd{min-width:0}.cal .c{min-height:46px;padding:3px}.cal .c .v{font-size:11px}.shead h2{font-size:22px}.scard{padding:11px 12px}.scard .hv{font-size:20px}.scard .hs{font-size:12px}.hero{height:160px}.nowchips span{font-size:12px;padding:3px 9px}}
 `; document.head.appendChild(st);
 const tip = document.createElement('div'); tip.className = 'rptip'; tip.hidden = true; document.body.appendChild(tip);
 const showTip = (e, html) => { tip.innerHTML = html; tip.hidden = false; const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 12) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; };
@@ -141,7 +146,18 @@ async function loadDaily(sp, from) {
   const key = sp.id + from, hit = daily.get(key); if (hit && Date.now() - hit.t < 30 * 6e4) return hit.d;
   const d = (await qIEM(() => getJ(`${IEM}/iemre/multiday/${from}/${addDays(today(), -1)}/${sp.lat.toFixed(3)}/${sp.lon.toFixed(3)}/json`))).data || [];
   const rows = d.map(r => ({ date: r.date, p: r.daily_precip_in, n: r.climate_daily_precip_in, hi: r.daily_high_f, lo: r.daily_low_f, shi: r.soil4t_high_f, slo: r.soil4t_low_f }));
+  const tr = await todaySoFar(sp).catch(() => null); if (tr && (!rows.length || rows.at(-1).date < tr.date)) { const prev = rows.at(-1); if (prev && prev.n != null) tr.n = prev.n * tr.hours / 24; rows.push(tr); } // normal for the part of today that's over
   daily.set(key, { t: Date.now(), d: rows }); return rows;
+}
+// The daily analysis ends yesterday; add today so far from IEM's hourly analysis (past hours only; its file also holds hours ahead).
+async function todaySoFar(sp) {
+  const t = today(), cutoff = Date.now() - HOUR;
+  const h = ((await qIEM(() => getJ(`${IEM}/iemre/hourly/${t}/${sp.lat.toFixed(3)}/${sp.lon.toFixed(3)}/json`, 2))).data || [])
+    .filter(r => new Date(r.valid_utc) <= cutoff && (!r.valid_local || r.valid_local.slice(0, 10) === t));
+  if (!h.length) return null;
+  const vals = k => h.map(r => r[k]).filter(v => v != null), air = vals('air_temp_f'), soil = vals('soil4t_f');
+  return { date: t, partial: true, hours: h.length, p: h.reduce((a, r) => a + (r.hourly_precip_in || 0), 0), n: null,
+    hi: air.length ? Math.max(...air) : null, lo: air.length ? Math.min(...air) : null, shi: soil.length ? Math.max(...soil) : null, slo: soil.length ? Math.min(...soil) : null };
 }
 function storms(rows) { // runs of consecutive days with 0.02 in or more
   const out = []; let cur = null;
@@ -160,9 +176,18 @@ function summarise(sp, rows) {
 async function loadForecast(list) {
   const need = list.filter(s => !fc.has(s.id) || Date.now() - fc.get(s.id).t > 30 * 6e4); if (!need.length) return;
   for (let i = 0; i < need.length; i += 40) { const part = need.slice(i, i + 40);
-    const u = `${METEO}?latitude=${part.map(s => s.lat.toFixed(4)).join(',')}&longitude=${part.map(s => s.lon.toFixed(4)).join(',')}&daily=precipitation_sum,precipitation_probability_max,temperature_2m_min,temperature_2m_max,wind_speed_10m_max&forecast_days=10&timezone=auto&precipitation_unit=inch&temperature_unit=fahrenheit&wind_speed_unit=mph`;
+    const u = `${METEO}?latitude=${part.map(s => s.lat.toFixed(4)).join(',')}&longitude=${part.map(s => s.lon.toFixed(4)).join(',')}&daily=precipitation_sum,precipitation_probability_max,temperature_2m_min,temperature_2m_max,wind_speed_10m_max&hourly=precipitation,precipitation_probability&forecast_hours=24&forecast_days=10&timezone=auto&precipitation_unit=inch&temperature_unit=fahrenheit&wind_speed_unit=mph`;
     let d = await getJ(u); if (!Array.isArray(d)) d = [d];
-    part.forEach((s, k) => { const x = d[k] && d[k].daily; if (x) fc.set(s.id, { t: Date.now(), elev: d[k].elevation, days: x.time.map((date, j) => ({ date, p: x.precipitation_sum[j], pr: x.precipitation_probability_max[j], lo: x.temperature_2m_min[j], hi: x.temperature_2m_max[j], w: x.wind_speed_10m_max ? x.wind_speed_10m_max[j] : null })) }); }); }
+    part.forEach((s, k) => { const x = d[k] && d[k].daily; if (x) fc.set(s.id, { t: Date.now(), elev: d[k].elevation, days: x.time.map((date, j) => ({ date, p: x.precipitation_sum[j], pr: x.precipitation_probability_max[j], lo: x.temperature_2m_min[j], hi: x.temperature_2m_max[j], w: x.wind_speed_10m_max ? x.wind_speed_10m_max[j] : null })) }); if (x) restOfToday(fc.get(s.id).days[0], d[k].hourly); }); }
+}
+// Today's daily forecast total includes hours that are already over (rain that fell this morning would read as "rain today").
+// Keep only the hours still ahead: the hourly series starts at the current hour.
+function restOfToday(d0, h) {
+  if (!d0 || !h || !h.time) return;
+  const idx = h.time.map((t, i) => t.slice(0, 10) === d0.date ? i : -1).filter(i => i >= 0); if (!idx.length) return;
+  d0.pDay = d0.p; d0.rest = true;
+  d0.p = idx.reduce((a, i) => a + (h.precipitation[i] || 0), 0);
+  d0.pr = Math.max(...idx.map(i => h.precipitation_probability[i] ?? 0));
 }
 /* 1 km radar at every spot: past 24 h (live file) and 7 days (live 3-day + archive), one decode pass per file for all spots */
 async function loadRadar(list, onProg) {
@@ -250,7 +275,7 @@ async function renderBoard() {
   ]);
   if (run !== boardRun) return;
   const th = sums.size ? [...sums.values()][0].through : null;
-  msg(`Radar to ${radar && radar._end ? RP.niceDate(radar._end, true) : '—'} · daily history to ${th ? dShort(th) : '—'}`);
+  msg(`Radar to ${radar && radar._end ? RP.niceDate(radar._end, true) : '—'} · daily history to ${th ? (th === today() ? 'today so far' : dShort(th)) : '—'}`);
 }
 function wireAdd() {
   const input = $('#addQ'), list = $('#addList'); if (!input) return;
@@ -453,7 +478,7 @@ function weatherTab(rows, f, om) {
     $('#wNow').innerHTML = `<div class="hv">${ff(h.temperature_2m[i])}</div><p class="hs">Humidity ${h.relative_humidity_2m[i] != null ? Math.round(h.relative_humidity_2m[i]) + '%' : '—'} · dew point ${ff(h.dew_point_2m[i])}<br>Wind ${wnd(h.wind_speed_10m[i])}${h.wind_gusts_10m[i] != null ? `, gusts ${wnd(h.wind_gusts_10m[i])}` : ''}</p>`;
   } else $('#wNow').innerHTML = '<p class="hs">Not reachable right now.</p>';
   if (f) { const d0 = f.days[0];
-    $('#wToday').innerHTML = `<div class="hv">${ff(d0.hi)} / ${ff(d0.lo)}</div><p class="hs">high / low<br>${d0.pr ?? '–'}% chance of rain, ${fIn(d0.p)}</p>`;
+    $('#wToday').innerHTML = `<div class="hv">${ff(d0.hi)} / ${ff(d0.lo)}</div><p class="hs">high / low<br>${d0.rest ? 'Rest of today: ' : ''}${d0.pr ?? '–'}% chance of rain, ${fIn(d0.p)}</p>`;
     $('#wFc').innerHTML = `<div class="tablewrap"><table><thead><tr><th>Day</th><th class="num">High</th><th class="num">Low</th><th class="num">Rain chance</th><th class="num">Amount</th><th class="num">Wind</th></tr></thead><tbody>${f.days.map(d => `<tr><td>${d.date === today() ? 'Today' : dWeek(d.date) + ' ' + dShort(d.date)}</td><td class="num">${ff(d.hi)}</td><td class="num">${ff(d.lo)}${d.lo != null && d.lo <= 32 ? ' <span class="tag">frost</span>' : ''}</td><td class="num"><span class="prc" style="--p:${d.pr || 0}">${d.pr ?? '–'}%</span></td><td class="num">${fIn(d.p)}</td><td class="num">${wnd(d.w)}</td></tr>`).join('')}</tbody></table></div><p class="note">Open-Meteo, blending the main weather models. Less reliable after 3 days.</p>`;
   } else { $('#wToday').innerHTML = '<p class="hs">Not reachable right now.</p>'; $('#wFc').innerHTML = '<p class="note">Forecast isn’t reachable right now.</p>'; }
   const last = rows.slice(-30).filter(r => r.hi != null);
@@ -480,7 +505,7 @@ function insightsTab(sp, rows, sm, q) {
   const t30 = rows.slice(-30), p30 = t30.reduce((a, r) => a + (r.p || 0), 0), n30 = t30.reduce((a, r) => a + (r.n || 0), 0); if (n30 > 0.2) facts.push(['Last 30 days', `${fIn(p30)}, ${Math.round(100 * p30 / n30)}% of normal`]);
   if (sm && sm.soil != null) facts.push(['Soil 4 in down', `${fT(sm.soil)}, ${sm.soilWas != null ? (sm.soil - sm.soilWas > 1.5 ? 'warming' : sm.soil - sm.soilWas < -1.5 ? 'cooling' : 'steady') : ''}${sm.soil < set.soil ? `, below your ${fT(set.soil)} line` : `, above your ${fT(set.soil)} line`}`]);
   const g = Object.keys(sp.gauge || {}).length; if (g) facts.push(['Your gauge readings', `${g} day${g > 1 ? 's' : ''} entered; they replace the estimates on those days`]);
-  $('#iFacts').innerHTML = `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><p class="note">From IEM’s daily analysis (~14 km grid)${g ? ' and your gauge readings' : ''}, through yesterday.</p>`;
+  $('#iFacts').innerHTML = `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><p class="note">From IEM’s daily analysis (~14 km grid)${g ? ' and your gauge readings' : ''}, through ${rows.at(-1) && rows.at(-1).partial ? 'today so far' : 'yesterday'}.</p>`;
   $('#iRadar').innerHTML = q ? `<p class="finding" style="margin-bottom:6px">${qBadge(q)} The nearest weather radar is ${esc(q.site.name)}, ${esc(q.site.st || '')}, ${Math.round(q.d)} km away. Its lowest beam passes about <b>${q.h.toFixed(1)} km</b> above the ground here.</p>
     <p class="note">${q.grade === 'Excellent' ? 'Low enough to see most rain, including light rain from low clouds.' : q.grade === 'Good' ? 'It sees most rain, but can miss or underestimate light rain and drizzle from low clouds.' : q.grade === 'Fair' ? 'It can miss light rain and drizzle and underestimate winter precipitation. Treat totals here as rough; compare places rather than trust exact amounts.' : 'Radar sees little of the low-level rain here. Totals can be well off, especially in winter.'} Grades: under 1 km Excellent, 1–2 km Good, 2–3 km Fair, above that Poor. Hills and mountains that block the beam aren’t included, so in rugged country coverage can be worse than the grade.</p>` : '<p class="note">Radar site list isn’t reachable right now.</p>';
 }
@@ -491,7 +516,7 @@ function drawTotals(rows) {
   const ng = rows.slice(-400).filter(r => r.g).length;
   $('#totals').innerHTML = `<div class="tablewrap"><table><thead><tr><th>Period, to yesterday</th><th class="num">Rain</th><th class="num">Snow/sleet</th><th class="num">Normal</th><th class="num">% of normal</th></tr></thead><tbody>${per.map(([l, n]) => { const a = rows.slice(-n), p = a.reduce((x, r) => x + (r.p || 0), 0), sn = a.filter(r => dayType(r) === 'snow').reduce((x, r) => x + (r.p || 0), 0), nn = a.reduce((x, r) => x + (r.n || 0), 0);
     return `<tr><td>${l}</td><td class="num">${fIn(p - sn)}</td><td class="num">${sn >= 0.005 ? fIn(sn) : '—'}</td><td class="num">${fIn(nn)}</td><td class="num">${nn > 0.1 && n >= 7 ? Math.round(100 * p / nn) + '%' : ''}</td></tr>`; }).join('')}</tbody></table></div>
-    <p class="note">By calendar day from IEM’s daily analysis (~14 km grid), through ${dShort(rows.at(-1).date)}. Snow and sleet are melted water, on days when the high stayed at or below ${fT(34)}.${ng ? ` Includes ${ng} of your gauge reading${ng > 1 ? 's' : ''}.` : ''}</p>`;
+    <p class="note">By calendar day from IEM’s daily analysis (~14 km grid), through ${rows.at(-1).partial ? 'today so far' : dShort(rows.at(-1).date)}. Snow and sleet are melted water, on days when the high stayed at or below ${fT(34)}.${ng ? ` Includes ${ng} of your gauge reading${ng > 1 ? 's' : ''}.` : ''}</p>`;
 }
 function drawCal(rows, f, finds) {
   const [y, m] = calMonth.split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1)), nd = new Date(Date.UTC(y, m, 0)).getUTCDate(), t = today();

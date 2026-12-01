@@ -583,7 +583,9 @@ function findPockets() {
       <div class="acts"><a href="#" class="zoomto" data-lat="${p.lat}" data-lon="${p.lon}">Zoom in</a><a href="#" class="savespot" data-lat="${p.lat.toFixed(5)}" data-lon="${p.lon.toFixed(5)}" data-name="Rain pocket ${esc(near ? near : ll)}">Save spot</a><a href="/investigate/plan-a-visit/?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&label=${encodeURIComponent('Rain pocket ' + (k + 1))}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${p.lat.toFixed(5)}&lng=${p.lon.toFixed(5)}&radius=2&taxon_id=47170" target="_blank" rel="noopener">iNat fungi</a></div></div>`; }).join('');
   const w = []; const cnt = pm ? pm.n - pm.miss : vals.length, tot = pm ? pm.n : (i1 - i0 + 1) * (j1 - j0 + 1); if (tot && cnt / tot < 0.97 && cnt / tot > 0.05) w.push(`Radar couldn’t see ${Math.round(100 * (1 - cnt / tot))}% of ${pm ? 'this place' : 'this view'}; those areas are blank, not dry.`);
   if (g.missing.length) w.push(`IEM is missing ${g.missing.length} file${g.missing.length > 1 ? 's' : ''} in this period; totals may be low.`);
-  const m = new Date().getMonth(); if (m >= 10 || m <= 2) w.push('Cold season: radar totals are least reliable now; compare places rather than trusting exact amounts.');
+  // judge the season of the period on screen (a past-date replay of September isn't cold season), from the middle of the period
+  const mid = S.plan ? new Date((+S.plan.start + +S.plan.end) / 2) : new Date(), m = mid.getMonth();
+  if (m >= 10 || m <= 2) w.push(`Cold season: radar totals are least reliable ${S.pid === 'custom' ? 'for these dates' : 'now'}; compare places rather than trusting exact amounts.`);
   $('#ppWarn').innerHTML = w.map(t => `<div class="warnline">${esc(t)}</div>`).join('');
 }
 function nearSpot(p) { let best = null; const cos = Math.cos(p.lat * Math.PI / 180);

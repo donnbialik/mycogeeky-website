@@ -8,5 +8,7 @@
 		"backgroundColor": "#0b1220",
 		"limitsNavigationsToAppBoundDomains": false
 	},
-	"packageClassList": []
+	"packageClassList": [
+		"LocalNotificationsPlugin"
+	]
 }

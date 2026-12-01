@@ -6,7 +6,8 @@
  *   - storm start/end and rain-or-snow by hour: IEM hourly reanalysis
  *   - forecast, chance of rain, modelled soil moisture: Open-Meteo
  *   - your finds: iNaturalist, only if you enter your username in Settings
- * Flags are plain statements against thresholds the user sets; there is no fruiting score.
+ * Flags are plain statements against thresholds the user sets. The fruiting outlook is separate: a tested model in outlook.js
+ * (rain timing, NASA soil moisture against normal, dew mornings), shown as a 7-day strip on spot pages and a column on the board.
  */
 (() => {
 'use strict';
@@ -54,6 +55,18 @@ const st = document.createElement('style'); st.textContent = `
 .flags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
 .flag{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);background:var(--surface);white-space:nowrap}
 .flag.good{border-color:var(--good);color:var(--good)} .flag.warn{border-color:var(--warn);color:var(--warn)} .flag.cold{border-color:var(--rain);color:var(--rain)}
+.olk{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--surface)}
+.olh{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)} .olh b{font-weight:600}
+.olhead{font-size:17px;font-weight:600;margin:4px 0 8px;color:var(--ink)}
+.ostrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.od{border-radius:10px;padding:5px 2px;text-align:center;font-size:11.5px;line-height:1.25;background:var(--surface-2);color:var(--muted);border:1px solid transparent}
+.od b{display:block;color:var(--ink);font-weight:600;font-size:11.5px}.od span{display:block;font-size:11px}.od em{display:block;font-style:normal;font-family:var(--f-mono);font-size:12px;color:var(--ink)}
+.od.o4{background:color-mix(in oklab,var(--good) 55%,var(--surface));color:var(--ink)}.od.o3{background:color-mix(in oklab,var(--good) 25%,var(--surface));color:var(--ink)}
+.od.o1{background:color-mix(in oklab,var(--warn) 16%,var(--surface))}.od.o0{background:color-mix(in oklab,var(--warn) 34%,var(--surface));color:var(--ink)}
+.od.hedge{border-style:dashed;border-color:var(--line);opacity:.85}.od.off{opacity:.45}
+.olt{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--surface-2);white-space:nowrap}
+.olt.o4{background:color-mix(in oklab,var(--good) 55%,var(--surface))}.olt.o3{background:color-mix(in oklab,var(--good) 25%,var(--surface))}.olt.o1{background:color-mix(in oklab,var(--warn) 16%,var(--surface))}.olt.o0{background:color-mix(in oklab,var(--warn) 34%,var(--surface))}
+@media (max-width:600px){.od{font-size:10.5px;padding:4px 1px}.od span{font-size:10px}.olhead{font-size:15.5px}}
 .empty-state{padding:26px;text-align:center;color:var(--muted)} .empty-state p{max-width:60ch;margin:6px auto 14px}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
 .shead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:4px 0 10px}.stitle{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
@@ -233,6 +246,52 @@ function flagsFor(sm, f) {
 }
 const flagHtml = fl => fl.length ? `<div class="flags">${fl.map(([c, t]) => `<span class="flag ${c}">${esc(t)}</span>`).join('')}</div>` : '';
 
+/* ---------- fruiting outlook (outlook.js) ---------- */
+const OL = RP.outlook, OCLS = { prime: 'o4', good: 'o3', usual: 'o2', 'below usual': 'o1', poor: 'o0' };
+const helpBtn = (k, l) => `<button type="button" class="mv-i" data-help="${k}" aria-label="${l}" aria-expanded="false" aria-controls="mv-pop">i</button>`;
+const ordinal = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th');
+async function outlookFor(sp, rows) {
+  if (!OL || !rows || !rows.length) return null;
+  const M = await OL.model(), t0 = today();
+  if (!M.months.includes(+t0.slice(5, 7))) return { off: true };
+  const [soil] = await Promise.all([OL.soilAt(sp.lat, sp.lon).catch(() => null), OL.dewFor([sp]).catch(() => {})]);
+  const f = fc.get(sp.id);
+  const o = OL.compute(M, { hist: rows.slice(-40), fc: f ? f.days : [], soil: soil && soil.pct, dep: OL.dew(sp.id), t0 });
+  o.soilValid = soil && soil.valid; o.typical = M.rate_by_fifth; return o;
+}
+function outlookCard(o) {
+  if (!o) return '';
+  const head = `<div class="olh"><b>Fruiting outlook</b>${helpBtn('outlook', 'How the fruiting outlook works')}</div>`;
+  if (o.off) return `<div class="olk">${head}<p class="hs">The outlook runs May through November, the months it was built and tested on. It switches back on in May.</p></div>`;
+  const cells = o.days.map(d => d.off ? `<div class="od off"><b>${esc(dWeek(d.date).slice(0, 3))}</b><span>off season</span><em>–</em></div>`
+    : `<div class="od ${OCLS[d.label]}${d.hedge ? ' hedge' : ''}" title="${esc(dShort(d.date))}: ${Math.round(d.chance * 100)}% chance of a better-than-usual foray${d.hedge ? ' (further out, less certain)' : ''}"><b>${d.lead === 0 ? 'Today' : esc(dWeek(d.date).slice(0, 3))}</b><span>${esc(d.label)}</span><em>${Math.round(d.chance * 100)}%</em></div>`).join('');
+  const t = o.days.find(d => !d.off), typ = t ? Math.round(100 * o.typical[t.season].reduce((a, b) => a + b, 0) / 5) : null;
+  const why = [o.soil != null ? `Soil moisture ${ordinal(o.soil)} percentile of normal for the month` : 'NASA soil moisture not available here', t ? `${t.dew3} dew morning${t.dew3 === 1 ? '' : 's'} in the last 3 days` : ''].filter(Boolean).join(' · ');
+  return `<div class="olk">${head}<p class="olhead">${esc(o.headline || '')}</p><div class="ostrip">${cells}</div>
+    <p class="note" style="margin:8px 0 0">${esc(why)}. Percent = chance of a better-than-usual foray; a typical day ${t && t.season === 'fall' ? 'in fall' : 'at this time of year'} is about ${typ}%. Dashed days are further out and less certain.</p></div>`;
+}
+const outlookCell = o => !o ? '…' : o.off ? '<span class="muted">May–Nov</span>' : `<span class="olt ${OCLS[o.days[0].label]}">${esc(o.days[0].label)}</span><span class="sub2">${esc(o.headline || '')}</span>`;
+// iPhone app only: morning reminders when a saved spot looks prime in the next 1-3 days (local notifications, scheduled on the phone)
+const LN = (() => { try { const C = window.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.registerPlugin ? C.registerPlugin('LocalNotifications') : null; } catch (e) { return null; } })();
+async function scheduleReminders(list, outs) {
+  if (!LN) return;
+  try {
+    const pend = (await LN.getPending()).notifications || [], mine = pend.filter(n => n.id >= 7000 && n.id < 8000);
+    if (mine.length) await LN.cancel({ notifications: mine.map(n => ({ id: n.id })) });
+    if (!set.remind) return;
+    const at = (d, h) => { const [y, m, dd] = d.split('-').map(Number); return new Date(y, m - 1, dd, h, 0, 0); };
+    const notes = []; let id = 7000;
+    for (const s of list) { const o = outs.get(s.id); if (!o || o.off) continue;
+      const p = o.days.find(d => d.lead >= 1 && d.lead <= 3 && d.label === 'prime'); if (!p) continue;
+      const tm = addDays(today(), 1);
+      if (p.lead >= 2) notes.push({ id: id++, title: `${s.name}: prime in ${p.lead - 1} day${p.lead === 2 ? '' : 's'}`, body: `Outlook says prime on ${dWeek(p.date)}. Open Rain Pockets to recheck; it updates each time you open it.`, schedule: { at: at(tm, 7) } });
+      notes.push({ id: id++, title: `${s.name} looks prime today`, body: 'From the Rain Pockets outlook when you last opened the app. Open it to recheck before you go.', schedule: { at: at(p.date, 7) } });
+    }
+    const fut = notes.filter(n => n.schedule.at > new Date());
+    if (fut.length) await LN.schedule({ notifications: fut });
+  } catch (e) {}
+}
+
 // a searched place gets the same plain flags as a saved spot (taken at its center), plus its last two weeks of daily rain
 RP.placeBrief = async pt => {
   const sp = { id: 'place:' + pt.lat.toFixed(3) + ',' + pt.lon.toFixed(3), name: pt.name, lat: pt.lat, lon: pt.lon };
@@ -251,10 +310,10 @@ async function renderBoard() {
       <span class="ac grow" style="max-width:340px"><input type="search" id="addQ" placeholder="Add a spot: search a park, town or trail" aria-label="Add a spot: search a park, town, trail or coordinates" autocomplete="off" enterkeyhint="search" aria-controls="addList" aria-expanded="false"><ul class="aclist hidden" id="addList" role="listbox"></ul></span>
       <a href="#map" class="muted" style="font-size:12.5px">or pick one on the map</a></div>
     ${spots.length ? `<div class="sbar">
-      <label class="inline">Sort <select id="sortSel">${[['name', 'Name'], ['d7', 'Most rain, 7 days'], ['soak', 'Most recent soaking'], ['soil', 'Warmest soil'], ['fc', 'Most rain coming']].map(([k, l]) => `<option value="${k}"${k === sortKey ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="inline">Sort <select id="sortSel">${[['name', 'Name'], ['ol', 'Best outlook today'], ['d7', 'Most rain, 7 days'], ['soak', 'Most recent soaking'], ['soil', 'Warmest soil'], ['fc', 'Most rain coming']].map(([k, l]) => `<option value="${k}"${k === sortKey ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       ${groups.length ? `<label class="inline">Group <select id="grpSel"><option value="">All</option>${groups.map(g => `<option${g === group ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></label>` : ''}
       <span class="grow"></span><span class="hint" id="boardMsg" style="margin:0"></span><button type="button" id="refreshBtn">Refresh</button></div>
-    <div class="tablewrap"><table class="stack board"><thead><tr><th>Spot</th><th class="num">Past 24 h<button type="button" class="mv-i" data-help="radar1" aria-label="About the radar columns" aria-expanded="false" aria-controls="mv-pop">i</button></th><th class="num">Past 7 days</th><th>Last rain</th><th>Last soaking<button type="button" class="mv-i" data-help="soaking" aria-label="What is a soaking?" aria-expanded="false" aria-controls="mv-pop">i</button></th><th class="num">30 days</th><th class="num">Soil<button type="button" class="mv-i" data-help="soil" aria-label="About soil temperature" aria-expanded="false" aria-controls="mv-pop">i</button></th><th>Next 7 days<button type="button" class="mv-i" data-help="fc" aria-label="About the forecast" aria-expanded="false" aria-controls="mv-pop">i</button></th></tr></thead><tbody id="boardBody"></tbody></table></div>
+    <div class="tablewrap"><table class="stack board"><thead><tr><th>Spot</th><th>Outlook<button type="button" class="mv-i" data-help="outlook" aria-label="How the fruiting outlook works" aria-expanded="false" aria-controls="mv-pop">i</button></th><th class="num">Past 24 h<button type="button" class="mv-i" data-help="radar1" aria-label="About the radar columns" aria-expanded="false" aria-controls="mv-pop">i</button></th><th class="num">Past 7 days</th><th>Last rain</th><th>Last soaking<button type="button" class="mv-i" data-help="soaking" aria-label="What is a soaking?" aria-expanded="false" aria-controls="mv-pop">i</button></th><th class="num">30 days</th><th class="num">Soil<button type="button" class="mv-i" data-help="soil" aria-label="About soil temperature" aria-expanded="false" aria-controls="mv-pop">i</button></th><th>Next 7 days<button type="button" class="mv-i" data-help="fc" aria-label="About the forecast" aria-expanded="false" aria-controls="mv-pop">i</button></th></tr></thead><tbody id="boardBody"></tbody></table></div>
     <p class="note">Past 24 h and 7 days: 1 km radar at each spot. Last rain, soaking, 30 days and soil: IEM’s daily analysis on a ~14 km grid, so spots a few km apart can show the same values. Forecast: Open-Meteo.</p>`
     : `<div class="empty-state"><h3>No spots saved yet</h3><p>Save the places you hunt to see, side by side, how much rain each got, when each last had a real soaking, how cold the soil is and what rain is coming. Search above, tap a place on the map and choose “Save as one of my spots”, or save a pocket from the map’s results.</p><button type="button" class="primary" id="exampleSpots">Add two example spots</button></div>`}
     <details class="settings"><summary>Settings, export and import</summary>
@@ -262,6 +321,7 @@ async function renderBoard() {
         <label><span>A soaking is one storm of at least<button type="button" class="mv-i" data-help="soaking" aria-label="What is a soaking?" aria-expanded="false" aria-controls="mv-pop">i</button></span><select id="setSoak">${[0.25, 0.5, 0.75, 1, 1.5].map(x => `<option value="${x}"${x === set.soak ? ' selected' : ''}>${fIn(x)}</option>`).join('')}</select></label>
         <label><span>Flag a dry spell after</span><select id="setDry">${[7, 10, 14, 21, 30].map(x => `<option value="${x}"${x === set.dry ? ' selected' : ''}>${x} days without a soaking</option>`).join('')}</select></label>
         <label><span>Flag soil colder than</span><select id="setSoil">${[35, 40, 45, 50, 55].map(x => `<option value="${x}"${x === set.soil ? ' selected' : ''}>${fT(x)}</option>`).join('')}</select></label>
+        ${LN ? `<label class="inline" style="align-self:end"><input type="checkbox" id="setRemind"${set.remind ? ' checked' : ''}> <span>Morning reminders when a spot looks prime</span></label>` : ''}
         <label><span>Your iNaturalist username<button type="button" class="mv-i" data-help="inat" aria-label="Why the username?" aria-expanded="false" aria-controls="mv-pop">i</button></span><input type="text" id="setInat" value="${esc(set.inat)}" placeholder="optional" autocapitalize="off" spellcheck="false"></label>
       </div>
       <div class="row" style="margin-top:12px"><button type="button" id="expBtn">Export spots (file)</button><label class="inline" style="cursor:pointer"><span class="mini" style="border:1px solid var(--line);border-radius:5px;padding:7px 12px;background:var(--surface-2)">Import spots…</span><input type="file" id="impFile" accept=".json,application/json" style="display:none"></label><span class="hint" id="impMsg" style="margin:0"></span></div>
@@ -273,13 +333,14 @@ async function renderBoard() {
   $('#sortSel').onchange = e => { sortKey = e.target.value; store.set('rain.spotSort', sortKey); drawRows(); };
   if ($('#grpSel')) $('#grpSel').onchange = e => { group = e.target.value; drawRows(); };
   $('#refreshBtn').onclick = () => { daily.clear(); fc.clear(); radar = null; store.set('rain.boardRadar', null); renderBoard(); };
-  const list = spots.slice(), sums = new Map();
+  const list = spots.slice(), sums = new Map(), raws = new Map(), outs = new Map();
   const drawRows = () => {
     const rows = list.filter(s => !group || s.group === group).map(s => ({ s, sm: sums.get(s.id), f: fc.get(s.id), r: radar && radar[s.id] }));
-    const key = { name: x => x.s.name.toLowerCase(), d7: x => -(x.r ? x.r.d7 : -1), soak: x => x.sm && x.sm.soakAgo != null ? x.sm.soakAgo : 1e9, soil: x => -(x.sm && x.sm.soil != null ? x.sm.soil : -99), fc: x => -(x.f ? x.f.days.slice(0, 7).reduce((a, d) => a + (d.p || 0), 0) : -1) }[sortKey];
+    const key = { ol: x => { const o = outs.get(x.s.id); return o && !o.off ? -o.days[0].chance - (o.days[0].rel || 0) / 100 : 1; }, name: x => x.s.name.toLowerCase(), d7: x => -(x.r ? x.r.d7 : -1), soak: x => x.sm && x.sm.soakAgo != null ? x.sm.soakAgo : 1e9, soil: x => -(x.sm && x.sm.soil != null ? x.sm.soil : -99), fc: x => -(x.f ? x.f.days.slice(0, 7).reduce((a, d) => a + (d.p || 0), 0) : -1) }[sortKey];
     rows.sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0; });
     $('#boardBody').innerHTML = rows.map(({ s, sm, f, r }) => `<tr>
       <td data-l="Spot" class="nm"><a href="#spot-${esc(s.id)}">${esc(s.name)}</a>${s.group ? `<span class="sub2 grp">${esc(s.group)}</span>` : ''}${NEX ? ` ${qBadge(radarQuality(s, f ? f.elev : null))}` : ''}${sm ? flagHtml(flagsFor(sm, f)) : ''}</td>
+      <td data-l="Outlook">${outlookCell(outs.get(s.id))}</td>
       <td class="num" data-l="Past 24 h"><span class="big">${r ? fIn(r.d1) : radar === null ? '…' : '—'}</span></td>
       <td class="num" data-l="Past 7 days"><span class="big">${r ? fIn(r.d7) : radar === null ? '…' : '—'}</span></td>
       <td data-l="Last rain">${sm ? sm.lastRain ? `<span class="big">${fIn(sm.lastRain.total)}</span><span class="sub2">${sm.lastRain.days > 1 ? sm.lastRain.days + '-day storm, ' : ''}ended ${ago(sm.rainAgo)}${sm.lastRain.cold > sm.lastRain.total / 2 ? ' · probably snow' : ''}</span>` : '<span class="muted">none in 90 days</span>' : '…'}</td>
@@ -293,12 +354,13 @@ async function renderBoard() {
   msg('Loading rain history…');
   const from = addDays(today(), -91);
   await Promise.all([
-    ...list.map(s => loadDaily(s, from).then(d => { if (run !== boardRun) return; sums.set(s.id, summarise(s, withGauge(s, d))); drawRows(); }).catch(() => {})),
+    ...list.map(s => loadDaily(s, from).then(d => { if (run !== boardRun) return; const r = withGauge(s, d); raws.set(s.id, r); sums.set(s.id, summarise(s, r)); drawRows(); }).catch(() => {})),
     radarSites().then(() => run === boardRun && drawRows()).catch(() => {}),
     loadForecast(list).then(() => run === boardRun && drawRows()).catch(() => { fcFail = true; if (run === boardRun) drawRows(); }),
     (radar ? Promise.resolve(radar) : loadRadar(list, f => msg(`Reading 1 km radar… ${Math.round(f * 100)}%`))).then(v => { radar = v; if (run === boardRun) drawRows(); }).catch(() => { radar = {}; if (run === boardRun) drawRows(); }),
   ]);
   if (run !== boardRun) return;
+  if (OL) { await OL.dewFor(list).catch(() => {}); await Promise.all(list.map(s => outlookFor(s, raws.get(s.id)).then(o => outs.set(s.id, o)).catch(() => {}))); if (run !== boardRun) return; drawRows(); scheduleReminders(list, outs); }
   const th = sums.size ? [...sums.values()][0].through : null;
   msg(`Radar to ${radar && radar._end ? RP.niceDate(radar._end, true) : '—'} · daily history to ${th ? (th === today() ? 'today so far' : dShort(th)) : '—'}`);
 }
@@ -309,9 +371,10 @@ function wireAdd() {
   RP.attachSearch(input, list, it => { input.value = ''; if (it.spot) { location.hash = '#spot-' + it.spot.id; return; } openSave({ lat: it.lat, lon: it.lon, name: it.src === 'coords' ? '' : it.name.split(',')[0] }); }, near);
 }
 function wireSettings() {
-  const upd = () => { set = { soak: +$('#setSoak').value, dry: +$('#setDry').value, soil: +$('#setSoil').value, inat: $('#setInat').value.trim().replace(/^@/, '') }; store.set('rain.spotSettings', set); };
+  const upd = () => { set = { soak: +$('#setSoak').value, dry: +$('#setDry').value, soil: +$('#setSoil').value, inat: $('#setInat').value.trim().replace(/^@/, ''), remind: !!($('#setRemind') && $('#setRemind').checked) }; store.set('rain.spotSettings', set); };
   ['#setSoak', '#setDry', '#setSoil'].forEach(id => $(id).addEventListener('change', () => { upd(); renderBoard(); }));
   $('#setInat').addEventListener('change', upd);
+  if ($('#setRemind')) $('#setRemind').addEventListener('change', async e => { if (e.target.checked && LN) { try { const r = await LN.requestPermissions(); if (r.display !== 'granted') { e.target.checked = false; } } catch (x) { e.target.checked = false; } } upd(); renderBoard(); });
   $('#expBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ kind: 'mycoview-rain-spots', version: 1, exported: new Date().toISOString(), spots, settings: set }, null, 1)], { type: 'application/json' }));
     a.download = `mycoview-spots-${today()}.json`; document.body.appendChild(a); a.click(); a.remove(); };
   $('#impFile').onchange = async e => { const f = e.target.files[0]; if (!f) return;
@@ -379,7 +442,7 @@ async function renderSpot(sp) {
     <div class="shead"><div class="stitle"><h2>${esc(sp.name)}</h2>${sp.group ? `<span class="tag">${esc(sp.group)}</span>` : ''}<span id="qBadge"></span></div>
       <details class="more"><summary aria-label="More options for this spot">⋯</summary><div class="menu"><button type="button" id="spMap">Rain map around here</button><a href="/investigate/plan-a-visit/?lat=${sp.lat}&lng=${sp.lon}&label=${encodeURIComponent(sp.name)}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${sp.lat}&lng=${sp.lon}&radius=1&taxon_id=${FUNGI}" target="_blank" rel="noopener">Fungi found here (iNaturalist)</a><hr><button type="button" class="cp" data-v="${ll}">Copy coordinates</button><button type="button" id="spGauge">Enter my gauge reading</button><button type="button" id="spEdit">Rename or regroup</button><button type="button" id="spDel">Delete spot</button></div></details></div>
     <div class="hero" id="spHero" role="button" tabindex="0" aria-label="Open the rain map around ${esc(sp.name)}"><div class="hmap" id="heroMap"></div><div class="nowchips" id="nowChips"></div><span class="hcoord">${ll}</span></div>
-    <div id="spFlags"></div></section>
+    <div id="spFlags"></div><div id="spOutlook"></div></section>
   <nav class="stabs" role="tablist" aria-label="Spot details">${[['rain', 'Rain', '<path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/>'], ['weather', 'Weather', '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>'], ['soil', 'Soil', '<path d="M3 10h18M3 15h18M3 20h18M8 10V4M16 10V6"/>'], ['insights', 'Insights', '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>']].map(([k, l, ic]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === spotTab}" aria-controls="tab-${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg>${l}</button>`).join('')}</nav>
 
   <div class="tabp" id="tab-rain" role="tabpanel">
@@ -438,6 +501,7 @@ async function renderSpot(sp) {
   const sm = rows.length ? summarise(sp, rows.slice(-91)) : null, q = radarQuality(sp, om ? om.elevation : f ? f.elev : null);
   $('#qBadge').innerHTML = qBadge(q);
   $('#spFlags').innerHTML = sm ? flagHtml(flagsFor(sm, f)) : '';
+  outlookFor(sp, rows.slice(-60)).then(o => { if (run === spotRun) $('#spOutlook').innerHTML = outlookCard(o); }).catch(() => {});
   if (sm) {
     $('#cSoak').innerHTML = sm.lastSoak ? `<div class="hv">${fIn(sm.lastSoak.total)}</div><p class="hs">${sm.lastSoak.days > 1 ? `${dShort(sm.lastSoak.start)}–` : ''}${dShort(sm.lastSoak.end)} · ended ${ago(sm.soakAgo)}</p>` : `<div class="hv">—</div><p class="hs">No storm of ${fIn(set.soak)} or more in 90 days.</p>`;
     stormDetail(sp, sm.lastRain, run);
@@ -653,6 +717,7 @@ MVHelp.init({
   split: '<b>Rain, sleet or snow</b> is worked out from the wet-bulb temperature in each hour it fell (air temperature and dew point from IEM’s hourly analysis): 31.5°F or below counts as snow, up to 33°F as sleet or a mix, warmer as rain. It’s an estimate; no free source reports what actually fell at a spot. Amounts are melted water; snow depth uses a typical 10:1 ratio. In the calendar and charts, days with a high of 34°F or less count as snow or sleet.',
   bars: '<b>Rain over time.</b> Days shows the last 60 days with the daily normal as a dashed line; Months the last 14 months; Years each year since 2019. Purple is snow or sleet (melted), on days with a high of 34°F or less; the grey tick is the normal.',
   quality: '<b>Radar coverage</b> grades how high the nearest NEXRAD radar’s lowest beam passes over this spot, from the radar list IEM publishes. The further from the radar, the higher the beam, and the more low rain and snow it misses. Mountains that block the beam aren’t included.',
+  outlook: '<b>Fruiting outlook.</b> The chance of a better-than-usual foray (a day in your own top quarter) compared with a typical day at this time of year. It combines rain timing (a bump from rain the night before and a bigger one from rain 1–2 weeks earlier), NASA soil moisture against normal for the month (dry ground is the big penalty; moist to fairly wet is best) and dew mornings. Built and tested on 2018–2025 forays by NE Ohio iNaturalist collectors; elsewhere it is experimental. Calls 1–3 days out are reliable; 4–5 days (dashed) are softer; day 7 only says better or worse. In fall only dry, poor days stand out, so there are no prime calls in fall. Runs May to November.',
   finds: '<b>Your finds and the rain before them.</b> For each day you recorded fungi near this spot: the rain in the 14 days before and how many days since the last soaking ended. Over enough trips it shows how soon after rain this spot tends to produce for you.',
 });
 

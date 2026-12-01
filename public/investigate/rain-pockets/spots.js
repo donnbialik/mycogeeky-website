@@ -232,7 +232,14 @@ function flagsFor(sm, f) {
   return out;
 }
 const flagHtml = fl => fl.length ? `<div class="flags">${fl.map(([c, t]) => `<span class="flag ${c}">${esc(t)}</span>`).join('')}</div>` : '';
-const fcCells = f => f ? `<div class="fcrow">${f.days.slice(0, 7).map(d => `<div class="fcd ${d.pr >= 70 ? 'p3' : d.pr >= 40 ? 'p2' : d.pr >= 20 ? 'p1' : ''}" title="${esc(dShort(d.date))}: ${d.pr ?? '?'}% chance, ${fIn(d.p)}; low ${fT(d.lo)}, high ${fT(d.hi)}"><b>${esc(dWeek(d.date).slice(0, 2))}</b>${d.pr ?? '–'}%<br>${fIn(d.p, false)}</div>`).join('')}</div>` : '<span class="muted">—</span>';
+
+// a searched place gets the same plain flags as a saved spot (taken at its center), plus its last two weeks of daily rain
+RP.placeBrief = async pt => {
+  const sp = { id: 'place:' + pt.lat.toFixed(3) + ',' + pt.lon.toFixed(3), name: pt.name, lat: pt.lat, lon: pt.lon };
+  const [rows] = await Promise.all([loadDaily(sp, addDays(today(), -91)), loadForecast([sp]).catch(() => {})]);
+  if (!rows || !rows.length) return null;
+  return { flags: flagHtml(flagsFor(summarise(sp, rows), fc.get(sp.id))), rows: rows.slice(-14) };
+};const fcCells = f => f ? `<div class="fcrow">${f.days.slice(0, 7).map(d => `<div class="fcd ${d.pr >= 70 ? 'p3' : d.pr >= 40 ? 'p2' : d.pr >= 20 ? 'p1' : ''}" title="${esc(dShort(d.date))}: ${d.pr ?? '?'}% chance, ${fIn(d.p)}; low ${fT(d.lo)}, high ${fT(d.hi)}"><b>${esc(dWeek(d.date).slice(0, 2))}</b>${d.pr ?? '–'}%<br>${fIn(d.p, false)}</div>`).join('')}</div>` : '<span class="muted">—</span>';
 
 /* ---------- My spots board ---------- */
 let boardRun = 0;

@@ -1,0 +1,14 @@
+name: SPoRT-LIS range test
+on:
+  push:
+    branches: [claude/sportlis-probe]
+    paths: ['scripts/sportlis/rangetest.py']
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env: { EARTHDATA_TOKEN: '${{ secrets.EARTHDATA_TOKEN }}' }
+        run: python3 scripts/sportlis/rangetest.py

@@ -68,6 +68,8 @@ const st = document.createElement('style'); st.textContent = `
 .olt.o4{background:color-mix(in oklab,var(--good) 55%,var(--surface))}.olt.o3{background:color-mix(in oklab,var(--good) 25%,var(--surface))}.olt.o1{background:color-mix(in oklab,var(--warn) 16%,var(--surface))}.olt.o0{background:color-mix(in oklab,var(--warn) 34%,var(--surface))}
 @media (max-width:600px){.od{font-size:10.5px;padding:4px 1px}.od span{font-size:10px}.olhead{font-size:15.5px}}
 .spback{align-self:flex-start;display:inline-block;font-size:14px;font-weight:600;color:var(--accent);text-decoration:none;padding:8px 10px 8px 0;margin:-8px 0 -4px}.spback:hover{text-decoration:underline}
+/* the whole row opens the spot, like an iPhone list */
+.board tbody tr{cursor:pointer}
 .empty-state{padding:26px;text-align:center;color:var(--muted)} .empty-state p{max-width:60ch;margin:6px auto 14px}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
 .shead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:4px 0 10px}.stitle{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
@@ -151,9 +153,19 @@ details.more .menu{z-index:1200}
 const tip = document.createElement('div'); tip.className = 'rptip'; tip.hidden = true; document.body.appendChild(tip);
 const showTip = (e, html) => { tip.innerHTML = html; tip.hidden = false; const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 12) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; };
 const hideTip = () => { tip.hidden = true; };
+/* Touch-friendly dismissal. iPhone Safari sends no click for taps on plain content, so close the ⋯ menu and chart values on any
+ * touch outside them; choosing a menu item closes the menu; boxes (dialogs) close when the dimmed area around them is tapped. */
+document.addEventListener('pointerdown', e => {
+  const t = e.target;
+  document.querySelectorAll('details.more[open]').forEach(d => { if (!d.contains(t)) d.open = false; });
+  if (!tip.hidden && !(t.closest && t.closest('.chart, .cal'))) hideTip();
+}, true);
+document.addEventListener('click', e => { const m = e.target.closest && e.target.closest('details.more .menu a, details.more .menu button'); if (m && !m.dataset.armed && !m.id.endsWith('Del')) m.closest('details').open = false; });
+const backdropClose = d => d.addEventListener('click', e => { if (e.target !== d) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
+const buzz = k => { try { if (RP.haptic) RP.haptic(k); } catch (e) {} };      // iPhone app: haptic feedback (no-op on the web)
 
 /* ---------- save / edit dialog ---------- */
-const dlg = document.createElement('dialog'); dlg.className = 'rpd';
+const dlg = document.createElement('dialog'); dlg.className = 'rpd'; backdropClose(dlg);
 dlg.innerHTML = `<form method="dialog" id="spotForm"><h2 id="dlgT">Save spot</h2>
   <label>Name <input type="text" id="spName" required maxlength="60" placeholder="e.g. Furnace Run, north ravine"></label>
   <label>Group (optional) <input type="text" id="spGroup" maxlength="40" placeholder="e.g. Summit Metro Parks" list="grpList"></label><datalist id="grpList"></datalist>
@@ -169,7 +181,7 @@ $('#spCancel').onclick = () => dlg.close();
 $('#spotForm').addEventListener('submit', e => { e.preventDefault(); const name = $('#spName').value.trim(); if (!name) return;
   if (dlgCtx.id) { const s = spots.find(x => x.id === dlgCtx.id); if (s) { s.name = name; s.group = $('#spGroup').value.trim(); } }
   else spots.push({ id: uid(), name, group: $('#spGroup').value.trim(), lat: +dlgCtx.lat.toFixed(5), lon: +dlgCtx.lon.toFixed(5), added: today() });
-  saveSpots(); dlg.close(); radar = null; route(); });
+  saveSpots(); buzz('success'); dlg.close(); radar = null; route(); });
 document.addEventListener('click', e => { const a = e.target.closest('.savespot'); if (!a) return; e.preventDefault(); RP.map.closePopup();
   openSave({ lat: +a.dataset.lat, lon: +a.dataset.lon, name: a.dataset.name || '' }); });
 
@@ -339,6 +351,7 @@ async function renderBoard() {
     const rows = list.filter(s => !group || s.group === group).map(s => ({ s, sm: sums.get(s.id), f: fc.get(s.id), r: radar && radar[s.id] }));
     const key = { ol: x => { const o = outs.get(x.s.id); return o && !o.off ? -o.days[0].chance - (o.days[0].rel || 0) / 100 : 1; }, name: x => x.s.name.toLowerCase(), d7: x => -(x.r ? x.r.d7 : -1), soak: x => x.sm && x.sm.soakAgo != null ? x.sm.soakAgo : 1e9, soil: x => -(x.sm && x.sm.soil != null ? x.sm.soil : -99), fc: x => -(x.f ? x.f.days.slice(0, 7).reduce((a, d) => a + (d.p || 0), 0) : -1) }[sortKey];
     rows.sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0; });
+    $('#boardBody').onclick = e => { if (e.target.closest('a, button, input, select, summary, label, .mv-i')) return; const a = e.target.closest('tr') && e.target.closest('tr').querySelector('.nm a'); if (a) location.hash = a.getAttribute('href'); };
     $('#boardBody').innerHTML = rows.map(({ s, sm, f, r }) => `<tr>
       <td data-l="Spot" class="nm"><a href="#spot-${esc(s.id)}">${esc(s.name)}</a>${s.group ? `<span class="sub2 grp">${esc(s.group)}</span>` : ''}${NEX ? ` ${qBadge(radarQuality(s, f ? f.elev : null))}` : ''}${sm ? flagHtml(flagsFor(sm, f)) : ''}</td>
       <td data-l="Outlook">${outlookCell(outs.get(s.id))}</td>
@@ -389,7 +402,7 @@ function wireSettings() {
 /* ---------- your own rain gauge readings (per spot, kept with the spot in this browser) ---------- */
 // A reading replaces the estimate for that calendar day everywhere on the spot page and the board.
 const withGauge = (sp, rows) => { const g = sp.gauge || {}; if (!Object.keys(g).length) return rows; return rows.map(r => g[r.date] != null ? { ...r, p: g[r.date], g: true, est: r.p } : r); };
-const gdlg = document.createElement('dialog'); gdlg.className = 'rpd';
+const gdlg = document.createElement('dialog'); gdlg.className = 'rpd'; backdropClose(gdlg);
 gdlg.innerHTML = `<form method="dialog" id="gForm"><h2>Got a different amount?</h2>
   <p class="hint" style="margin:0">Enter what your own rain gauge caught on a day at this spot. It replaces the estimate for that day in this spot’s calendar, totals, charts, flags and the My spots table. Kept in this browser and in your spots export.</p>
   <label>Day <input type="date" id="gDate" required></label>
@@ -410,7 +423,7 @@ $('#gDate').addEventListener('change', showGaugeEst);
 $('#gCancel').onclick = () => gdlg.close();
 $('#gDel').onclick = () => { const sp = spots.find(x => x.id === gCtx.sp.id); if (sp && sp.gauge) { delete sp.gauge[$('#gDate').value]; saveSpots(); } gdlg.close(); daily.clear(); route(); };
 $('#gForm').addEventListener('submit', e => { e.preventDefault(); const v = parseFloat($('#gVal').value), d = $('#gDate').value; if (!d || !Number.isFinite(v) || v < 0) return;
-  const sp = spots.find(x => x.id === gCtx.sp.id); if (!sp) return; sp.gauge = sp.gauge || {}; sp.gauge[d] = +(metric() ? v / 25.4 : v).toFixed(3); saveSpots(); gdlg.close(); route(); });
+  const sp = spots.find(x => x.id === gCtx.sp.id); if (!sp) return; sp.gauge = sp.gauge || {}; sp.gauge[d] = +(metric() ? v / 25.4 : v).toFixed(3); buzz('success'); saveSpots(); gdlg.close(); route(); });
 
 /* ---------- radar coverage at a spot (the "quality" badge) ---------- */
 // How high the lowest radar beam (0.5° tilt) passes over the spot: the higher, the more rain it can miss or misjudge.
@@ -485,7 +498,7 @@ async function renderSpot(sp) {
   const goMap = () => RP.showMapAt(sp.lat, sp.lon, sp.name);
   $('#spMap').onclick = goMap; $('#spHero').onclick = goMap; $('#spHero').onkeydown = e => { if (e.key === 'Enter') goMap(); };
   $('#spEdit').onclick = () => openSave(sp);
-  $('#spDel').onclick = () => { if ($('#spDel').dataset.armed) { spots = spots.filter(x => x.id !== sp.id); saveSpots(); location.hash = '#spots'; } else { $('#spDel').dataset.armed = '1'; $('#spDel').textContent = 'Tap again to delete'; } };
+  $('#spDel').onclick = () => { if ($('#spDel').dataset.armed) { spots = spots.filter(x => x.id !== sp.id); saveSpots(); buzz('warning'); location.hash = '#spots'; } else { $('#spDel').dataset.armed = '1'; $('#spDel').textContent = 'Tap again to delete'; } };
   try { if (heroMap) heroMap.remove(); heroMap = L.map('heroMap', { zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false }).setView([sp.lat, sp.lon], 15);
     heroMap.attributionControl.setPrefix(false);
     L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, attribution: 'Imagery © Esri, Maxar' }).addTo(heroMap);

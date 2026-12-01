@@ -9,6 +9,7 @@
 		"limitsNavigationsToAppBoundDomains": false
 	},
 	"packageClassList": [
+		"HapticsPlugin",
 		"LocalNotificationsPlugin"
 	]
 }

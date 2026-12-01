@@ -26,6 +26,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
+        // Swipe in from the left edge to go back (spot page -> My spots), as in Safari and most iPhone apps.
+        if let bridge = window?.rootViewController as? CAPBridgeViewController {
+            bridge.webView?.allowsBackForwardNavigationGestures = true
+        }
         // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
     }
 

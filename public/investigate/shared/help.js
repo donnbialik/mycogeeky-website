@@ -38,6 +38,10 @@ th .mv-i{margin-left:3px}
     document.addEventListener('click', e => { const b = isTip(e);
       if (b) { e.preventDefault(); e.stopPropagation(); if (cur === b && pinned) hide(); else show(b, true); return; }
       if (cur && !pop.contains(e.target)) hide(); }, true);
+    // iPhone Safari sends no click for a tap on plain content (text, cards, blank space), so a touch anywhere else also closes it
+    document.addEventListener('pointerdown', e => { if (cur && e.pointerType !== 'mouse' && !isTip(e) && !pop.contains(e.target)) hide(); }, true);
+    // and, as on iOS, scrolling the page closes an open pop-up instead of leaving it floating out of place
+    window.addEventListener('scroll', () => { if (cur && pinned && matchMedia('(pointer:coarse)').matches) hide(); }, { passive: true, capture: true });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && cur) { const b = cur; hide(); b.focus(); } else if (isTip(e) && (e.key === 'Enter' || e.key === ' ')) e.stopPropagation(); }, true);
     document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = isTip(e); if (b && !pinned) show(b, false); else if (cur && !pinned && pop.contains(e.target)) clearTimeout(hideT); });
     document.addEventListener('pointerout', e => { if (e.pointerType !== 'mouse' || pinned || !cur) return; const to = e.relatedTarget;

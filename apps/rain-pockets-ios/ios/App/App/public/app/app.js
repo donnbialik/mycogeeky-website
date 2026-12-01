@@ -21,6 +21,25 @@
   };
   var svg = function (k) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[k] + '</svg>'; };
 
+  // Haptics, used the way iOS does: a light tick when a choice changes (tabs, segments, switches), a soft tap when a menu opens,
+  // and success / warning buzzes when something is saved or deleted (spots.js calls RP.haptic for those).
+  var H = null;
+  try { var C = window.Capacitor; if (C && C.isNativePlatform && C.isNativePlatform() && C.registerPlugin) H = C.registerPlugin('Haptics'); } catch (e) {}
+  window.RP = window.RP || {};
+  window.RP.haptic = function (k) {
+    if (!H) return;
+    try {
+      if (k === 'select') H.selectionChanged();
+      else if (k === 'light') H.impact({ style: 'LIGHT' });
+      else if (k === 'success' || k === 'warning' || k === 'error') H.notification({ type: k.toUpperCase() });
+    } catch (e) {}
+  };
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('.apptabs button, .stabs button, .seg3 button, .ytabs button, .chips button, .chip, #barSeg button, details > summary, input[type=checkbox], input[type=radio]');
+    if (!t) return;
+    window.RP.haptic(t.tagName === 'SUMMARY' ? 'light' : 'select');
+  }, true);
+
   // Bottom tab bar (Search, Map, My spots, Settings) and a settings sheet, like a native app.
   function build() {
     if (document.querySelector('.apptabs')) return;

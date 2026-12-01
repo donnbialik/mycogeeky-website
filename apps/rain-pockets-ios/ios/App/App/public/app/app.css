@@ -36,3 +36,30 @@ html.in-app[data-theme="light"] .apptabs button[aria-current="page"]{background:
 .sheetrow label{display:inline-flex;align-items:center;gap:8px;font-size:15px}
 .sheetbtn{min-height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink)}
 .sheetnote{font-size:13px;color:var(--muted);margin:12px 0 0}
+
+/* ---- iPhone conventions (touch) ---- */
+/* UI text isn't selectable and long-press doesn't open the link/callout menu; fields and the coordinates still are */
+html.in-app body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html.in-app input,html.in-app textarea,html.in-app [contenteditable],html.in-app .coords,html.in-app #mv-pop{-webkit-user-select:text;user-select:text}
+/* pressed feedback, like native controls */
+html.in-app button,html.in-app a,html.in-app summary,html.in-app .board tbody tr,html.in-app .cal .c[data-d]{transition:opacity .12s ease,background-color .12s ease}
+html.in-app button:active,html.in-app a:active,html.in-app summary:active{opacity:.55}
+html.in-app .board tbody tr:active{background:var(--surface-2)}
+html.in-app .cal .c[data-d]:active{opacity:.6}
+/* hover colours stick after a tap on touch screens: switch them off */
+@media (hover:none){
+  html.in-app button:hover{border-color:var(--line)}
+  html.in-app .chip:hover{border-color:inherit}
+  html.in-app details.more .menu button:hover,html.in-app details.more .menu a:hover,html.in-app .aclist li:hover{background:transparent}
+  html.in-app .cal .c[data-d]:hover{outline:none}
+}
+/* tap targets: about 44 pt, without changing the look */
+html.in-app .mv-i{position:relative}
+html.in-app .mv-i::after{content:"";position:absolute;inset:-12px}
+html.in-app #calPrev,html.in-app #calNext{min-width:44px;min-height:44px}
+html.in-app details.more summary{width:44px;height:44px}
+html.in-app details.more .menu button,html.in-app details.more .menu a{min-height:44px}
+html.in-app .seg3 button,html.in-app .ytabs button,html.in-app .stabs button,html.in-app .chips button,html.in-app .chip{min-height:40px}
+html.in-app .spback{padding:12px 14px 12px 0}
+html.in-app details.settings summary{padding:12px 0}
+html.in-app .board .nm a{display:inline-block;padding:6px 0}

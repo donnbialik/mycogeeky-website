@@ -10,6 +10,10 @@ html.in-app .mapapp{--mb:calc(76px + env(safe-area-inset-bottom))}
 html.in-app #searchBox{top:calc(env(safe-area-inset-top) + 6px)}
 html.in-app #panel{top:calc(env(safe-area-inset-top) + 62px)}
 html.in-app #mapMore{display:none}
+/* on the map the page doesn't scroll: no footer text under the tab bar */
+html.in-app.on-map main{padding-bottom:0}
+html.in-app.on-map #srcNote{display:none}
+html.in-app.on-map,html.in-app.on-map body{overflow:hidden;height:100%}
 html.in-app #map{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 
 /* bottom tab bar */

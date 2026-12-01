@@ -200,6 +200,13 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
 #legend .lg-row{margin:0;font-size:10.5px}
 #pockets{max-height:calc(100% - 345px - var(--mb))}
 .leaflet-bottom{margin-bottom:var(--mb)}
+.pclose{display:none}
+@media (max-width:760px){
+  #panel.open .ph{display:flex;position:sticky;top:-10px;z-index:2;background:var(--m-panel);margin:-10px -12px 8px;padding:10px 12px;border-bottom:1px solid var(--m-line)}
+  .pclose{display:inline-flex;align-items:center;min-height:34px;padding:0 16px;border-radius:999px;border:0;background:var(--m-blue);color:#fff;font-weight:600}
+  .mapapp:has(#panel.open) :is(.fab,#pockets,#legend,#pill){display:none}
+  .mapapp:has(#panel.open) .leaflet-popup{display:none}
+}
 .mv-i{width:20px!important;height:20px!important;min-height:0!important;min-width:0!important;padding:0!important;flex:none;border-radius:50%!important}
 @media (max-width:760px){
   #searchBox{left:10px;right:10px;top:10px}
@@ -251,7 +258,7 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
     </div>
 
     <aside class="mpanel" id="panel" aria-label="Map settings">
-      <div class="ph"><b>Map settings</b></div>
+      <div class="ph"><b>Map settings</b><button type="button" class="pclose" id="panelClose" aria-label="Close map settings">Done</button></div>
       <h4>Rain total<button type="button" class="mv-i" data-help="period" aria-label="About the rain totals" aria-expanded="false" aria-controls="mv-pop">i</button></h4>
       <div class="chips per" id="perChips" role="group" aria-label="Time period"></div>
       <div id="customBox" class="hidden" style="margin-top:10px">
@@ -311,7 +318,7 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
 </div>
 <div id="spotsView" class="hidden"></div>
 <div id="spotView" class="hidden"></div>
-  <p class="note" style="margin-top:22px">Experimental and not independently evaluated. Rainfall: NOAA MRMS, processed and served by the <a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>, Iowa State University. Basemap: Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Live radar: NEXRAD composite from IEM. Daily history and soil: IEM daily and hourly analysis. Forecast and soil moisture: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Runs in your browser: map and spot coordinates go to IEM and Open-Meteo for weather, place searches and your username (if you add one) go to iNaturalist, and saved spots stay in this browser.</p>
+  <p class="note" id="srcNote" style="margin-top:22px">Experimental and not independently evaluated. Rainfall: NOAA MRMS, processed and served by the <a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>, Iowa State University. Basemap: Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Live radar: NEXRAD composite from IEM. Daily history and soil: IEM daily and hourly analysis. Forecast and soil moisture: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Runs in your browser: map and spot coordinates go to IEM and Open-Meteo for weather, place searches and your username (if you add one) go to iNaturalist, and saved spots stay in this browser.</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -582,10 +589,11 @@ map.on('mousemove', e => { if (!O.explore || !rainOn || S.pid === 'radar' || !S.
   if (!c || Number.isNaN(c.v)) { ro.hidden = true; return; } ro.hidden = false; ro.style.left = e.containerPoint.x + 'px'; ro.style.top = e.containerPoint.y + 'px';
   ro.innerHTML = `${fmtR(c.v)}<small>${esc(S.plan ? S.plan.label.toLowerCase() : '')}</small>`; });
 map.on('mouseout', () => { ro.hidden = true; });
-map.on('click', e => popAt(e.latlng));
+map.on('click', e => { if ($('#panel').classList.contains('open') && innerWidth <= 760) { panelOpen(false); return; } popAt(e.latlng); });
 function popAt(ll, title, spot) {
   const c = S.pid !== 'radar' ? cellAt(ll.lat, ll.lng) : null, la = ll.lat.toFixed(5), lo = ll.lng.toFixed(5), a = c ? avg3(c.i, c.j) : NaN;
-  S.lastPop = L.popup({ maxWidth: 260 }).setLatLng(ll).setContent(`<div class="pop">${title ? `<b>${esc(title)}</b><br>` : ''}${c ? (Number.isNaN(c.v) ? 'No radar coverage here' : `<b class="big">${fmtR(c.v)}</b> ${esc(S.plan ? S.plan.label.toLowerCase() : '')}${!Number.isNaN(a) && S.grid.s === 1 ? `<br><span style="color:#9aa4b8">${fmtR(a)} averaged over ~3 km</span>` : ''}`) : ''}
+  const box = $('#mapapp').getBoundingClientRect(), top = Math.max(...['#searchBox', '#panel'].map(q => $(q).getBoundingClientRect().bottom)) - box.top, lows = ['#legend', '#pockets'].map(q => $(q).getBoundingClientRect()).filter(r => r.height && r.top > box.top + box.height / 2), bot = lows.length ? box.bottom - Math.min(...lows.map(r => r.top)) : 40;
+  S.lastPop = L.popup({ maxWidth: 260, autoPanPaddingTopLeft: [12, Math.min(top + 10, box.height / 3)], autoPanPaddingBottomRight: [12, Math.min(bot + 10, box.height / 3)] }).setLatLng(ll).setContent(`<div class="pop">${title ? `<b>${esc(title)}</b><br>` : ''}${c ? (Number.isNaN(c.v) ? 'No radar coverage here' : `<b class="big">${fmtR(c.v)}</b> ${esc(S.plan ? S.plan.label.toLowerCase() : '')}${!Number.isNaN(a) && S.grid.s === 1 ? `<br><span style="color:#9aa4b8">${fmtR(a)} averaged over ~3 km</span>` : ''}`) : ''}
     <br><span style="font-size:11px;color:#9aa4b8">${la}, ${lo}</span><br>
     ${spot ? `<a href="#spot-${esc(spot.id)}">Open spot page</a> · ` : `<a href="#" class="savespot" data-lat="${la}" data-lon="${lo}" data-name="${esc(title || '')}">Save as my spot</a> · `}<a href="/investigate/plan-a-visit/?lat=${la}&lng=${lo}" target="_blank" rel="noopener">Plan a Visit</a></div>`).openOn(map);
 }
@@ -619,7 +627,9 @@ const layerOpen = o => { $('#layerMenu').classList.toggle('hidden', !o); $('#lay
 $('#layerBtn').onclick = e => { e.stopPropagation(); layerOpen($('#layerMenu').classList.contains('hidden')); };
 $('#bmQuick').addEventListener('click', () => setTimeout(() => layerOpen(false), 150));
 document.addEventListener('click', e => { if (!e.target.closest('#layerMenu, #layerBtn')) layerOpen(false); });
-$('#panelBtn').onclick = () => { const p = $('#panel'), o = !p.classList.contains('open'); p.classList.toggle('open', o); $('#panelBtn').setAttribute('aria-expanded', String(o)); };
+const panelOpen = o => { $('#panel').classList.toggle('open', o); $('#panelBtn').setAttribute('aria-expanded', String(o)); };
+$('#panelBtn').onclick = () => panelOpen(!$('#panel').classList.contains('open'));
+$('#panelClose').onclick = () => panelOpen(false);
 const ppT = () => { const c = $('#pockets').classList.toggle('closed'); $('#ppToggle').textContent = c ? 'show' : 'hide'; $('#ppHead').setAttribute('aria-expanded', String(!c)); store.set('rain.ppClosed', c); };
 $('#ppHead').onclick = ppT; $('#ppHead').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ppT(); } };
 if (store.get('rain.ppClosed') ?? innerWidth < 760) { $('#pockets').classList.add('closed'); $('#ppToggle').textContent = 'show'; }

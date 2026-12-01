@@ -46,7 +46,8 @@
     sheet.addEventListener('click', function (e) { if (e.target === sheet || e.target.closest('.sheetx')) close(); });
 
     function mark() {
-      var h = location.hash, cur = !sheet.hidden ? 'settings' : (h.indexOf('#spot') === 0 ? 'spots' : 'map');
+      var h = location.hash, onMap = h.indexOf('#spot') !== 0, cur = !sheet.hidden ? 'settings' : (onMap ? 'map' : 'spots');
+      root.classList.toggle('on-map', onMap);
       nav.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-current', b.dataset.tab === cur ? 'page' : 'false'); });
     }
     nav.addEventListener('click', function (e) {

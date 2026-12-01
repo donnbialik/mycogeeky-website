@@ -12,7 +12,7 @@ const www = join(app, 'www');
 rmSync(www, { recursive: true, force: true });
 const copy = (from, to) => { mkdirSync(dirname(join(www, to)), { recursive: true }); cpSync(join(site, from), join(www, to), { recursive: true }); };
 
-copy('investigate/rain-pockets/spots.js', 'investigate/rain-pockets/spots.js');
+for (const f of ['spots.js', 'outlook.js', 'outlook-model.json']) copy(`investigate/rain-pockets/${f}`, `investigate/rain-pockets/${f}`);
 for (const f of ['lab-tool.css', 'lab-theme.js', 'help.js']) copy(`investigate/shared/${f}`, `investigate/shared/${f}`);
 copy('favicon.svg', 'favicon.svg');
 mkdirSync(join(www, 'fonts'), { recursive: true });

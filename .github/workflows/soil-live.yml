@@ -1,0 +1,32 @@
+name: Soil moisture live (NASA SPoRT-LIS)
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [claude/sportlis-probe]
+    paths: ['.github/workflows/soil-live.yml', 'scripts/sportlis/live.py']
+permissions:
+  contents: write
+concurrency: { group: soil-live, cancel-in-progress: false }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install eccodes numpy
+      - name: Fetch any existing published data (to keep daily snapshots)
+        run: |
+          git fetch origin soil-data --depth=1 && git worktree add pub origin/soil-data || (mkdir -p pub)
+          mkdir -p out && [ -d pub/soil ] && cp -r pub/soil out/ || true
+      - run: python scripts/sportlis/live.py
+      - name: Publish to the soil-data branch (replaced each run; last 14 daily snapshots kept)
+        run: |
+          cd out/soil && ls -d 20* 2>/dev/null | sort | head -n -14 | xargs -r rm -rf && cd ../..
+          rm -rf publish && mkdir publish && cp -r out/soil publish/ && cd publish
+          printf 'Soil moisture percentiles for Rain Pockets, made from NASA SPoRT-LIS (doi:10.5067/SPORT/LIS/DATA101).\nThis branch is overwritten by the "Soil moisture live" workflow.\n' > README.md
+          git init -q -b soil-data && git add -A && git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "soil data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" soil-data

@@ -1,0 +1,26 @@
+name: SPoRT-LIS backtest extract
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        year: [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install eccodes numpy pandas
+      - name: Extract NE Ohio soil layers
+        env: { EARTHDATA_TOKEN: '${{ secrets.EARTHDATA_TOKEN }}' }
+        run: python scripts/sportlis/extract.py ${{ matrix.year }} sportlis_neo_${{ matrix.year }}.npz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sportlis-neo-${{ matrix.year }}
+          path: sportlis_neo_${{ matrix.year }}.npz
+          retention-days: 7

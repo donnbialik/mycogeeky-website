@@ -908,6 +908,7 @@ body:has(.fungal-fields) .closer-step p{margin:8px 0}
 .mv-case-feature img{width:100%;max-height:330px;object-fit:cover;border-radius:8px}
 .mv-case-feature figcaption,.mv-case-credit{font-size:.71rem;color:#60745f;line-height:1.4}
 .mv-case-feature figcaption a,.mv-case-credit a{color:#215d40}
+.mv-case-how-title{margin:1.6rem 0 .4rem;font-size:1.15rem}.mv-case-how{max-width:70ch;line-height:1.6}
 .mv-case-index-grid{display:grid;gap:20px}
 .mv-case-index-card{display:grid;grid-template-columns:minmax(200px,.7fr) 1.3fr;gap:26px;border:1px solid #cadac8;border-radius:9px;background:#fff;overflow:hidden;text-decoration:none;color:#193e2d}
 .mv-case-index-card img{height:100%;width:100%;max-height:365px;min-height:250px;object-fit:cover}

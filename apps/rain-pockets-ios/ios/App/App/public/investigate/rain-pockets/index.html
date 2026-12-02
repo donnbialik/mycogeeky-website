@@ -152,6 +152,9 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
 #readout{position:absolute;z-index:900;pointer-events:none;background:rgba(14,18,28,.95);border:1px solid var(--m-line);color:var(--m-ink);border-radius:999px;padding:4px 10px;font:600 13px var(--f-mono);white-space:nowrap;transform:translate(14px,-50%)}
 #readout small{font:400 11px var(--f-body);color:var(--m-muted);margin-left:6px}
 .bub{display:inline-flex;align-items:center;gap:4px;background:rgba(14,18,28,.95);color:#fff;border:1px solid #3a4560;border-radius:999px;padding:3px 9px;font:600 13px var(--f-mono);white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.4);transform:translate(-50%,-50%);cursor:pointer}
+.youtip{background:rgba(14,18,28,.92);color:#fff;border:1px solid #3a4560;font:600 12px var(--f-body);padding:2px 7px}.youtip:before{display:none}
+.bub .nx{font:500 12px var(--f-body);color:#d5dcee;max-width:110px;overflow:hidden;text-overflow:ellipsis}.bub .od{width:9px;height:9px;border-radius:50%;flex:none;border:1px solid #fff}
+.bub.o4 .od{background:#3ddc84}.bub.o3 .od{background:#9be15d}.bub.o2 .od{background:#cfd6e6}.bub.o1 .od{background:#f2b84b}.bub.o0 .od{background:#f0714f}
 .bub small{font:500 11px var(--f-body);color:#aab3c5}
 .bub.nm{font:500 12px var(--f-body)}
 .pin{width:26px;height:26px;border-radius:50%;background:#fff;color:#0b0e15;border:2px solid #0b0e15;display:flex;align-items:center;justify-content:center;font:700 12.5px/1 var(--f-body);box-shadow:0 1px 6px rgba(0,0,0,.5)}
@@ -471,17 +474,23 @@ map.createPane('place'); map.getPane('place').style.zIndex = 445; map.getPane('p
 map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
 const ESRI = 'https://services.arcgisonline.com/ArcGIS/rest/services/', ATTR = ' · Rain: NOAA MRMS via <a href="https://mesonet.agron.iastate.edu">IEM</a>';
 const tl = (path, o = {}) => L.tileLayer(ESRI + path + '/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, maxNativeZoom: 16, ...o });
+const inUSm = (la, lo) => (la > 24 && la < 50 && lo > -125 && lo < -66) || (la > 51 && la < 72 && lo > -170 && lo < -129) || (la > 18 && la < 23 && lo > -161 && lo < -154);
+const USGS = 'https://basemap.nationalmap.gov/arcgis/rest/services/';
+const UsOrEsri = L.TileLayer.extend({ getTileUrl(c) { const z = this._getZoomForUrl(), n = Math.pow(2, c.z), lon = (c.x + .5) / n * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (c.y + .5) / n))) * 180 / Math.PI;
+  const u = inUSm(lat, lon) ? this.options.us : this.options.world; return u.replace('{z}', z).replace('{y}', c.y).replace('{x}', c.x); } });
+const usTl = (us, world, o = {}) => new UsOrEsri('', { us: USGS + us + '/MapServer/tile/{z}/{y}/{x}', world: ESRI + world + '/MapServer/tile/{z}/{y}/{x}', maxZoom: 17, maxNativeZoom: 16 - (L.Browser.retina ? 1 : 0), detectRetina: true, ...o });
 const roads = o => tl('Reference/World_Transportation', { pane: 'labels', ...o }), places = o => tl('Reference/World_Boundaries_and_Places', { pane: 'labels', ...o });
 const BASES = {
   dark: { base: tl('Canvas/World_Dark_Gray_Base', { maxNativeZoom: 16, attribution: 'Basemap © Esri, HERE, Garmin, © OpenStreetMap contributors' + ATTR }), top: () => [roads({ opacity: 0.45 }), tl('Canvas/World_Dark_Gray_Reference', { pane: 'labels' })] },
-  topo: { base: tl('World_Topo_Map', { attribution: 'Basemap © Esri, HERE, Garmin, USGS, NGA, © OpenStreetMap contributors' + ATTR }), top: () => [roads({ opacity: 0.85 }), places()] },
-  sat: { base: tl('World_Imagery', { attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, USDA, USGS' + ATTR }), top: () => [roads(), places()] } };
+  topo: { base: usTl('USGSTopo', 'World_Topo_Map', { attribution: 'Basemap: USGS (US), © Esri, HERE, Garmin (elsewhere)' + ATTR }), top: () => [roads({ opacity: 0.85 }), places()] },
+  sat: { base: usTl('USGSImageryOnly', 'World_Imagery', { attribution: 'Imagery: USGS (US), © Esri, Maxar (elsewhere)' + ATTR }), top: () => [roads(), places()] } };
 let baseNow = null, topNow = [];
-function setBase(k) { if (!BASES[k]) k = 'dark'; O.base = k; store.set('rain.mapOpts', O);
+function setBase(k) { if (!BASES[k]) k = 'sat'; O.base = k; store.set('rain.mapOpts', O);
   if (baseNow) baseNow.remove(); topNow.forEach(l => l.remove()); baseNow = BASES[k].base.addTo(map); topNow = BASES[k].top(); if (O.labels) topNow.forEach(l => l.addTo(map));
   document.querySelectorAll('#bmChips .chip, #bmQuick button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.b === k))); $('#mapapp').style.background = k === 'dark' ? '#0b0e15' : '#1b2230'; }
 const labels = { addTo() { topNow.forEach(l => l.addTo(map)); }, remove() { topNow.forEach(l => l.remove()); } };
-setBase(O.base || 'dark');
+if (O.baseV !== 2) { O.baseV = 2; O.base = 'sat'; O.opacity = 60; }   // new default: satellite with road names (switch any time under Layers)
+setBase(O.base || 'sat');
 const radarNow = L.tileLayer(`${IEM}/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}`, { t: () => Math.floor(Date.now() / 3e5), opacity: .75, maxNativeZoom: 12, attribution: 'NEXRAD composite: IEM' });
 const spotLayer = L.layerGroup().addTo(map), pinLayer = L.layerGroup().addTo(map);
 let rainLayer = null, rainUrl = null, rainOn = true;
@@ -601,7 +610,8 @@ function drawSpotBubbles() {
   const pts = S.spots.map(s => { const c = S.grid && S.pid !== 'radar' ? cellAt(s.lat, s.lon) : null; return { s, p: map.latLngToContainerPoint([s.lat, s.lon]), v: c ? c.v : null }; }).filter(x => map.getBounds().pad(0.1).contains([x.s.lat, x.s.lon]));
   const groups = []; pts.forEach(x => { const g = groups.find(g => Math.hypot(g.p.x - x.p.x, g.p.y - x.p.y) < 52); if (g) g.m.push(x); else groups.push({ p: x.p, m: [x] }); });
   groups.forEach(g => { const vals = g.m.map(x => x.v).filter(v => v != null && !Number.isNaN(v)), v = vals.length ? Math.max(...vals) : null, one = g.m.length === 1;
-    const html = `<div class="bub${v == null ? ' nm' : ''}">${v != null ? fmtR(v) : esc(g.m[0].s.name.slice(0, 18))}${one ? '' : `<small>×${g.m.length}</small>`}</div>`;
+    const OLS = RP.spotOutlook, ol1 = one && OLS && OLS.get(g.m[0].s.id), olab = ol1 && !ol1.off && ol1.days && ol1.days[0] ? ol1.days[0].label : null, ocl = olab ? { prime: 'o4', good: 'o3', usual: 'o2', 'below usual': 'o1', poor: 'o0' }[olab] : '';
+    const html = `<div class="bub${v == null ? ' nm' : ''} ${ocl}" ${olab ? `title="Fruiting outlook today: ${esc(olab)}"` : ''}>${olab ? '<span class="od"></span>' : ''}${one ? `<span class="nx">${esc(g.m[0].s.name.slice(0, 22))}</span>${v != null ? ' ' + fmtR(v) : ''}` : `${v != null ? fmtR(v) : esc(g.m[0].s.name.slice(0, 18))}<small>×${g.m.length}</small>`}</div>`;
     const ll = one ? [g.m[0].s.lat, g.m[0].s.lon] : map.containerPointToLatLng(g.p);
     L.marker(ll, { icon: L.divIcon({ className: '', html, iconSize: [0, 0] }), keyboard: false, zIndexOffset: 800, title: g.m.map(x => x.s.name).join(', ') })
       .on('click', () => { if (one) { const s = g.m[0].s; popAt(L.latLng(s.lat, s.lon), s.name, s); } else map.fitBounds(L.latLngBounds(g.m.map(x => [x.s.lat, x.s.lon])).pad(0.3), { maxZoom: 13 }); }).addTo(spotLayer); });
@@ -819,8 +829,8 @@ function placeSummary(pm) {
 $('#ppClear').addEventListener('click', e => { e.stopPropagation(); clearPlace(); });
 let hereMark = null;
 $('#themeBtn').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }); // lab-theme.js saves the choice and relabels the button
-$('#hereBtn').onclick = () => { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; map.setView(ll, 11);
-  if (hereMark) hereMark.setLatLng(ll); else hereMark = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#4d7cfe', fillOpacity: 1 }).addTo(map); }, () => pill('Couldn’t get your location.'), { timeout: 15000 }); };
+$('#hereBtn').onclick = () => { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; map.setView(ll, 12);
+  if (hereMark) hereMark.setLatLng(ll); else hereMark = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#4d7cfe', fillOpacity: 1 }).addTo(map).bindTooltip('You', { permanent: true, direction: 'top', offset: [0, -6], className: 'youtip' }); }, () => pill('Couldn’t get your location.'), { timeout: 15000 }); };
 
 /* ---------- help popups ---------- */
 MVHelp.init({
@@ -830,7 +840,7 @@ MVHelp.init({
 /* ---------- shared with spots.js (My spots and spot pages) ---------- */
 window.RP = { IEM, GRID, LUT, HOUR, liveUrl, archUrl, blocksBack, fetchBytes, readWindows, getJSON, fmtR, mmUnits, esc, store, niceDate, ymd, addDays, sleep, setChip, map,
   showMapAt(lat, lon, label) { location.hash = '#map'; setTimeout(() => { map.invalidateSize(); map.setView([lat, lon], 12); }, 40); },
-  drawSpots(list, open) { S.spots = list; S.openSpot = open; drawSpotBubbles(); }, searchPlaces, attachSearch };
+  drawSpots(list, open) { S.spots = list; S.openSpot = open; drawSpotBubbles(); }, redrawSpots() { drawSpotBubbles(); }, searchPlaces, attachSearch };
 
 /* ---------- size the map to the screen space left below the page header ---------- */
 function fitMap() { const el = $('#mapapp'); if (!el.offsetParent) return; const top = el.getBoundingClientRect().top + scrollY; el.style.height = Math.max(420, innerHeight - top) + 'px'; map.invalidateSize(); }

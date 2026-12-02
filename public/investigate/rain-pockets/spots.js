@@ -404,7 +404,7 @@ async function renderBoard() {
   $('#mineSug').innerHTML = sugHtml();
   const offM = MINE.on(() => { if (run !== boardRun) { offM(); return; } drawRows(); $('#mineSug').innerHTML = sugHtml(); });
   if (MINE.state().connected) { if (!MINE.state().have) MINE.load().catch(() => {}); else MINE.refreshIfStale(); }
-  if (OL) { await OL.dewFor(list).catch(() => {}); await Promise.all(list.map(s => outlookFor(s, raws.get(s.id)).then(o => outs.set(s.id, o)).catch(() => {}))); if (run !== boardRun) return; drawRows(); scheduleReminders(list, outs); }
+  if (OL) { await OL.dewFor(list).catch(() => {}); await Promise.all(list.map(s => outlookFor(s, raws.get(s.id)).then(o => outs.set(s.id, o)).catch(() => {}))); if (run !== boardRun) return; RP.spotOutlook = outs; if (RP.redrawSpots) RP.redrawSpots(); drawRows(); scheduleReminders(list, outs); }
   const th = sums.size ? [...sums.values()][0].through : null;
   msg(`Radar to ${radar && radar._end ? RP.niceDate(radar._end, true) : '—'} · daily history to ${th ? (th === today() ? 'today so far' : dShort(th)) : '—'}`);
 }

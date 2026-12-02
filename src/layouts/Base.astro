@@ -22,6 +22,11 @@ const tierLinks = [['field', 'Field: better collections', '/investigate/field/']
 
 const nav = [['Discover','/discover/'],['Learn','/learn/'],['Investigate','/investigate/'],['Connect','/connect/'],['About','/about/']];
 const pageTitle = `${title} · MycoView`;
+// Search engines cut titles past about 60 characters and descriptions past about 160: fail the build instead.
+if (!Astro.url.pathname.startsWith('/admin/') && !Astro.url.pathname.startsWith('/explorer/')) {
+  if (pageTitle.length > 60) throw new Error(`Title is ${pageTitle.length} characters (max 60) on ${Astro.url.pathname}: ${pageTitle}`);
+  if (description.length > 160) throw new Error(`Description is ${description.length} characters (max 160) on ${Astro.url.pathname}`);
+}
 const canonical = new URL(Astro.url.pathname, Astro.site);
 // Preview image used when a page is shared on Facebook, iNaturalist forums, Discord, etc.
 const shareImage = await getImage({ src: shareImageSource, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 80 });

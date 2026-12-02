@@ -89,7 +89,9 @@ export async function validatePhotos(input, fetchObservation = loadObservation) 
 }
 
 export function renderStepPhoto(step, entry) {
-  const url = entry.kind === 'inat' ? photoUrl(entry, 'large') : `/api/field-guide-photo?step=${step}`;
+  // iNat 'large' is about 1 MB; serve 'medium' (500 px) by default and 'large' only to screens that need it.
+  const url = entry.kind === 'inat' ? photoUrl(entry, 'medium') : `/api/field-guide-photo?step=${step}`;
+  const srcset = entry.kind === 'inat' ? ` srcset="${esc(photoUrl(entry, 'medium'))} 500w, ${esc(photoUrl(entry, 'large'))} 1024w" sizes="(max-width: 700px) 90vw, 360px"` : '';
   const link = entry.observation ? `<a href="${observationLink(entry.observation)}">View iNaturalist observation</a>` : '';
-  return `<figure class="mv-step-photo"><div class="mv-photo-frame" style="${photoFrameStyle(entry.frame)}"><img src="${esc(url)}" alt="${esc(entry.alt)}" loading="lazy" decoding="async"></div><figcaption>${[link, esc(entry.credit)].filter(Boolean).join(' · ')}</figcaption></figure>`;
+  return `<figure class="mv-step-photo"><div class="mv-photo-frame" style="${photoFrameStyle(entry.frame)}"><img src="${esc(url)}"${srcset} alt="${esc(entry.alt)}" loading="lazy" decoding="async"></div><figcaption>${[link, esc(entry.credit)].filter(Boolean).join(' · ')}</figcaption></figure>`;
 }

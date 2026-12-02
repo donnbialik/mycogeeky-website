@@ -81,6 +81,8 @@ const st = document.createElement('style'); st.textContent = `
 .fday{border-bottom:1px solid var(--line);padding:8px 0}.fday summary{cursor:pointer;list-style:none;font-size:14px;line-height:1.4}.fday summary::-webkit-details-marker{display:none}
 .fday summary b{font-weight:600}.fday summary .sub2{display:block}.fday .sp{margin:6px 0 2px;font-size:13.5px;line-height:1.6}
 .msug{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 14px;background:var(--surface)}
+.msn{flex:1;min-width:0;text-align:left;border:0;background:none;padding:2px 0;min-height:44px;color:inherit;font:inherit;display:block;cursor:pointer}.msn b::after{content:' ›';color:var(--muted)}.msn .sub2{display:block}
+.sdlg .map{height:220px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}.sdlg .alts{display:flex;gap:6px;flex-wrap:wrap}.sdlg .alts button{min-height:32px;padding:0 10px;border-radius:999px;font-size:13px}
 .msi{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.msi:first-of-type{border-top:0}.msi>span{flex:1;min-width:0}.msi .sub2{display:block}
 .sub2.mine{color:var(--good)}
 .empty-state{padding:26px;text-align:center;color:var(--muted)} .empty-state p{max-width:60ch;margin:6px auto 14px}
@@ -713,6 +715,39 @@ function drawBars(rows) {
     showTip(e, `<b>${esc(full(b.k))}</b>${partial ? ' (so far)' : ''}<br>${fIn(b.rain + b.snow)}${b.snow >= 0.01 ? ` (${fIn(b.snow)} snow or sleet)` : ''}<br>normal ${fIn(b.n)}`); };
   el.onmouseleave = hideTip;
 }
+/* ---------- suggested spot: see it on a map, rename it, then add ---------- */
+const sdlg = document.createElement('dialog'); sdlg.className = 'rpd sdlg'; backdropClose(sdlg);
+sdlg.innerHTML = `<form method="dialog" id="sugForm"><h2 style="margin:0">Suggested spot</h2>
+  <div class="map" id="sugMap" role="img" aria-label="Map showing the suggested spot"></div>
+  <p class="hint" id="sugWhere" style="margin:0"></p>
+  <label>Name <input type="text" id="sugName" required maxlength="60" autocapitalize="words"></label>
+  <div id="sugAlts"></div>
+  <div class="row"><button type="button" id="sugHide">Hide</button><button type="button" id="sugCancel">Cancel</button><button class="primary" type="submit">Add spot</button></div></form>`;
+document.body.appendChild(sdlg);
+let sugCur = null, sugMap = null, sugPin = null;
+function openSug(x) {
+  sugCur = { ...x }; $('#sugName').value = x.name;
+  const alts = (x.alts || []).filter(a => a.name !== x.name);
+  $('#sugAlts').innerHTML = alts.length ? `<p class="hint" style="margin:0 0 4px">Other names on your iNaturalist records here:</p><div class="alts">${alts.map(a => `<button type="button" data-sug-alt="${esc(a.name)}">${esc(a.name)}</button>`).join('')}</div>` : '';
+  const upd = () => { $('#sugWhere').textContent = `${sugCur.lat.toFixed(5)}, ${sugCur.lon.toFixed(5)} · ${x.days} days with fungi, last ${dLong(x.last)}. Drag the pin to adjust, or just rename.`; }; upd();
+  try { sdlg.showModal(); } catch (e) { sdlg.setAttribute('open', ''); }
+  setTimeout(() => { try {
+    if (sugMap) { sugMap.remove(); sugMap = null; }
+    sugMap = L.map('sugMap', { zoomControl: true, attributionControl: true }).setView([x.lat, x.lon], 14);
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, attribution: 'Imagery © Esri, Maxar' }).addTo(sugMap);
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, opacity: .7 }).addTo(sugMap);
+    sugPin = L.marker([x.lat, x.lon], { draggable: true }).addTo(sugMap);
+    sugPin.on('dragend', () => { const p = sugPin.getLatLng(); sugCur.lat = +p.lat.toFixed(5); sugCur.lon = +p.lng.toFixed(5); upd(); });
+    sugMap.invalidateSize();
+  } catch (e) { $('#sugMap').textContent = 'Map unavailable right now.'; } }, 60);
+}
+sdlg.addEventListener('close', () => { if (sugMap) { sugMap.remove(); sugMap = null; } });
+$('#sugCancel').onclick = () => sdlg.close();
+$('#sugHide').onclick = () => { MINE.hide(sugCur.key); sdlg.close(); renderBoard(); };
+$('#sugAlts').addEventListener('click', e => { const b = e.target.closest('[data-sug-alt]'); if (b) { $('#sugName').value = b.dataset.sugAlt; buzz('select'); } });
+$('#sugForm').addEventListener('submit', e => { e.preventDefault(); const name = $('#sugName').value.trim(); if (!name) return;
+  spots.push({ id: uid(), name, group: '', lat: sugCur.lat, lon: sugCur.lon, added: today() }); saveSpots(); buzz('success'); sdlg.close(); radar = null; renderBoard(); });
+
 /* ---------- your iNaturalist finds (myfinds.js) ---------- */
 const MINE = RP.mine;
 let mineR = +(store.get('rain.mineR') || 1), mineRedraw = null, mineSug = [];
@@ -729,7 +764,7 @@ function sugHtml() {
   if (!st.connected) return store.get('rain.mineNo') ? '' : `<div class="msug"><div class="mh" style="display:flex;justify-content:space-between;align-items:center"><b>Find your collecting spots automatically</b><button type="button" class="mx" data-mine-no>Not now</button></div><p class="hs" style="margin:4px 0 0">Connect your iNaturalist account and Rain Pockets will suggest the places you find fungi most, and show your finds on each spot.</p>${connectForm()}</div>`;
   if (!st.have) return st.loading ? `<div class="msug"><p class="hs" style="margin:0">Loading your iNaturalist fungi records… ${st.loading.done ? `${st.loading.done.toLocaleString()} of ${(st.loading.total || 0).toLocaleString()}` : ''}</p></div>` : '';
   mineSug = MINE.suggestions(spots); if (!mineSug.length) return '';
-  return `<div class="msug"><b>Places you collect that aren’t saved yet</b>${mineSug.map(x => `<div class="msi"><span><b>${esc(x.name)}</b><span class="sub2">${x.days} days with fungi · last ${dLong(x.last)}</span></span><button type="button" class="primary" data-sug-add="${esc(x.key)}">Add</button><button type="button" data-sug-hide="${esc(x.key)}">Hide</button></div>`).join('')}
+  return `<div class="msug"><b>Places you collect that aren’t saved yet</b>${mineSug.map(x => `<div class="msi"><button type="button" class="msn" data-sug-open="${esc(x.key)}" aria-label="Show ${esc(x.name)} on a map and rename it"><b>${esc(x.name)}</b><span class="sub2">${x.days} days with fungi · last ${dLong(x.last)} · tap to see where</span></button><button type="button" class="primary" data-sug-add="${esc(x.key)}">Add</button><button type="button" data-sug-hide="${esc(x.key)}">Hide</button></div>`).join('')}
     <p class="hs" style="margin:6px 0 0">From your own iNaturalist records (about 1 km areas, at least 5 days). Places named like a house, home or yard are never suggested.</p></div>`;
 }
 function mineCard(sp) {
@@ -823,11 +858,12 @@ document.addEventListener('submit', async e => {
   } catch (x) { msg.textContent = 'iNaturalist isn’t reachable right now. Try again in a minute.'; }
 });
 document.addEventListener('click', e => {
-  const t = e.target.closest && e.target.closest('[data-mine-r],[data-mine-no],[data-mine-change],[data-mine-see],[data-sug-add],[data-sug-hide]'); if (!t) return;
+  const t = e.target.closest && e.target.closest('[data-mine-r],[data-mine-no],[data-mine-change],[data-mine-see],[data-sug-add],[data-sug-hide],[data-sug-open]'); if (!t) return;
   if (t.dataset.mineR) { mineR = +t.dataset.mineR; store.set('rain.mineR', mineR); if (mineRedraw) mineRedraw(); }
   else if ('mineNo' in t.dataset) { store.set('rain.mineNo', 1); const c = t.closest('.mine, .msug'); if (c) c.remove(); }
   else if ('mineChange' in t.dataset) { MINE.disconnect(); set.inat = ''; store.set('rain.spotSettings', set); if (mineRedraw) mineRedraw(); route(); }
   else if ('mineSee' in t.dataset) { const b = document.querySelector('.stabs button[data-t="insights"]'); if (b) b.click(); setTimeout(() => { const f = $('#finds'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }
+  else if (t.dataset.sugOpen) { const x = mineSug.find(s => s.key === t.dataset.sugOpen); if (x) openSug(x); }
   else if (t.dataset.sugAdd) { const x = mineSug.find(s => s.key === t.dataset.sugAdd); if (!x) return; spots.push({ id: uid(), name: x.name, group: '', lat: x.lat, lon: x.lon, added: today() }); saveSpots(); buzz('success'); radar = null; renderBoard(); }
   else if (t.dataset.sugHide) { MINE.hide(t.dataset.sugHide); const r = t.closest('.msi'); if (r) r.remove(); }
 });

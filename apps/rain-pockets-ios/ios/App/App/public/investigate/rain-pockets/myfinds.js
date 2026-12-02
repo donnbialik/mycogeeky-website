@@ -115,7 +115,7 @@ function suggestions(spots, n = 5) {
     const names = [...c.places.entries()].sort((a, b) => b[1] - a[1]);
     if (names.some(([p]) => HOMEISH.test(p))) continue;                         // never suggest a home
     if (spots.some(s => km(s.lat, s.lon, lat, lon) < 1.5)) continue;           // already saved nearby
-    out.push({ key: c.key, lat: +lat.toFixed(5), lon: +lon.toFixed(5), days: c.days.size, last: c.last, name: names.length ? names[0][0].slice(0, 60) : 'Collecting area' });
+    out.push({ key: c.key, lat: +lat.toFixed(5), lon: +lon.toFixed(5), days: c.days.size, last: c.last, name: names.length ? names[0][0].slice(0, 60) : 'Collecting area', alts: names.slice(0, 5).map(([p, k]) => ({ name: p.slice(0, 60), n: k })) });
   }
   // one suggestion per place: merge areas within 2 km of a stronger one, and skip names you've already saved nearby
   const norm = t => t.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\b(reservation|park|metro|metropark|preserve|nature|area|trail|the|of)\b/g, ' ').replace(/\s+/g, ' ').trim();

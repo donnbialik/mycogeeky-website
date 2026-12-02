@@ -81,11 +81,10 @@ const st = document.createElement('style'); st.textContent = `
 .fday{border-bottom:1px solid var(--line);padding:8px 0}.fday summary{cursor:pointer;list-style:none;font-size:14px;line-height:1.4}.fday summary::-webkit-details-marker{display:none}
 .fday summary b{font-weight:600}.fday summary .sub2{display:block}.fday .sp{margin:6px 0 2px;font-size:13.5px;line-height:1.6}
 .msug{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 14px;background:var(--surface)}
+.msn{flex:1;min-width:0;text-align:left;border:0;background:none;padding:2px 0;min-height:44px;color:inherit;font:inherit;display:block;cursor:pointer}.msn b::after{content:' ›';color:var(--muted)}.msn .sub2{display:block}
+.sdlg .map{height:220px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}.sdlg .alts{display:flex;gap:6px;flex-wrap:wrap}.sdlg .alts button{min-height:32px;padding:0 10px;border-radius:999px;font-size:13px}
 .msi{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.msi:first-of-type{border-top:0}.msi>span{flex:1;min-width:0}.msi .sub2{display:block}
 .sub2.mine{color:var(--good)}
-.mty{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}.mty h4{margin:0 0 4px;font-size:14px}
-.mty .yr{padding:6px 0;border-bottom:1px dashed var(--line);font-size:13.5px;line-height:1.5}.mty .yr:last-child{border-bottom:0}.mty .yr b{font-weight:600}
-.mty .now{font-size:14px;margin:6px 0;color:var(--ink)}
 .empty-state{padding:26px;text-align:center;color:var(--muted)} .empty-state p{max-width:60ch;margin:6px auto 14px}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
 .shead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:4px 0 10px}.stitle{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
@@ -716,6 +715,39 @@ function drawBars(rows) {
     showTip(e, `<b>${esc(full(b.k))}</b>${partial ? ' (so far)' : ''}<br>${fIn(b.rain + b.snow)}${b.snow >= 0.01 ? ` (${fIn(b.snow)} snow or sleet)` : ''}<br>normal ${fIn(b.n)}`); };
   el.onmouseleave = hideTip;
 }
+/* ---------- suggested spot: see it on a map, rename it, then add ---------- */
+const sdlg = document.createElement('dialog'); sdlg.className = 'rpd sdlg'; backdropClose(sdlg);
+sdlg.innerHTML = `<form method="dialog" id="sugForm"><h2 style="margin:0">Suggested spot</h2>
+  <div class="map" id="sugMap" role="img" aria-label="Map showing the suggested spot"></div>
+  <p class="hint" id="sugWhere" style="margin:0"></p>
+  <label>Name <input type="text" id="sugName" required maxlength="60" autocapitalize="words"></label>
+  <div id="sugAlts"></div>
+  <div class="row"><button type="button" id="sugHide">Hide</button><button type="button" id="sugCancel">Cancel</button><button class="primary" type="submit">Add spot</button></div></form>`;
+document.body.appendChild(sdlg);
+let sugCur = null, sugMap = null, sugPin = null;
+function openSug(x) {
+  sugCur = { ...x }; $('#sugName').value = x.name;
+  const alts = (x.alts || []).filter(a => a.name !== x.name);
+  $('#sugAlts').innerHTML = alts.length ? `<p class="hint" style="margin:0 0 4px">Other names on your iNaturalist records here:</p><div class="alts">${alts.map(a => `<button type="button" data-sug-alt="${esc(a.name)}">${esc(a.name)}</button>`).join('')}</div>` : '';
+  const upd = () => { $('#sugWhere').textContent = `${sugCur.lat.toFixed(5)}, ${sugCur.lon.toFixed(5)} · ${x.days} days with fungi, last ${dLong(x.last)}. Drag the pin to adjust, or just rename.`; }; upd();
+  try { sdlg.showModal(); } catch (e) { sdlg.setAttribute('open', ''); }
+  setTimeout(() => { try {
+    if (sugMap) { sugMap.remove(); sugMap = null; }
+    sugMap = L.map('sugMap', { zoomControl: true, attributionControl: true }).setView([x.lat, x.lon], 14);
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, attribution: 'Imagery © Esri, Maxar' }).addTo(sugMap);
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 17, opacity: .7 }).addTo(sugMap);
+    sugPin = L.marker([x.lat, x.lon], { draggable: true }).addTo(sugMap);
+    sugPin.on('dragend', () => { const p = sugPin.getLatLng(); sugCur.lat = +p.lat.toFixed(5); sugCur.lon = +p.lng.toFixed(5); upd(); });
+    sugMap.invalidateSize();
+  } catch (e) { $('#sugMap').textContent = 'Map unavailable right now.'; } }, 60);
+}
+sdlg.addEventListener('close', () => { if (sugMap) { sugMap.remove(); sugMap = null; } });
+$('#sugCancel').onclick = () => sdlg.close();
+$('#sugHide').onclick = () => { MINE.hide(sugCur.key); sdlg.close(); renderBoard(); };
+$('#sugAlts').addEventListener('click', e => { const b = e.target.closest('[data-sug-alt]'); if (b) { $('#sugName').value = b.dataset.sugAlt; buzz('select'); } });
+$('#sugForm').addEventListener('submit', e => { e.preventDefault(); const name = $('#sugName').value.trim(); if (!name) return;
+  spots.push({ id: uid(), name, group: '', lat: sugCur.lat, lon: sugCur.lon, added: today() }); saveSpots(); buzz('success'); sdlg.close(); radar = null; renderBoard(); });
+
 /* ---------- your iNaturalist finds (myfinds.js) ---------- */
 const MINE = RP.mine;
 let mineR = +(store.get('rain.mineR') || 1), mineRedraw = null, mineSug = [];
@@ -732,44 +764,10 @@ function sugHtml() {
   if (!st.connected) return store.get('rain.mineNo') ? '' : `<div class="msug"><div class="mh" style="display:flex;justify-content:space-between;align-items:center"><b>Find your collecting spots automatically</b><button type="button" class="mx" data-mine-no>Not now</button></div><p class="hs" style="margin:4px 0 0">Connect your iNaturalist account and Rain Pockets will suggest the places you find fungi most, and show your finds on each spot.</p>${connectForm()}</div>`;
   if (!st.have) return st.loading ? `<div class="msug"><p class="hs" style="margin:0">Loading your iNaturalist fungi records… ${st.loading.done ? `${st.loading.done.toLocaleString()} of ${(st.loading.total || 0).toLocaleString()}` : ''}</p></div>` : '';
   mineSug = MINE.suggestions(spots); if (!mineSug.length) return '';
-  return `<div class="msug"><b>Places you collect that aren’t saved yet</b>${mineSug.map(x => `<div class="msi"><span><b>${esc(x.name)}</b><span class="sub2">${x.days} days with fungi · last ${dLong(x.last)}</span></span><button type="button" class="primary" data-sug-add="${esc(x.key)}">Add</button><button type="button" data-sug-hide="${esc(x.key)}">Hide</button></div>`).join('')}
+  return `<div class="msug"><b>Places you collect that aren’t saved yet</b>${mineSug.map(x => `<div class="msi"><button type="button" class="msn" data-sug-open="${esc(x.key)}" aria-label="Show ${esc(x.name)} on a map and rename it"><b>${esc(x.name)}</b><span class="sub2">${x.days} days with fungi · last ${dLong(x.last)} · tap to see where</span></button><button type="button" class="primary" data-sug-add="${esc(x.key)}">Add</button><button type="button" data-sug-hide="${esc(x.key)}">Hide</button></div>`).join('')}
     <p class="hs" style="margin:6px 0 0">From your own iNaturalist records (about 1 km areas, at least 5 days). Places named like a house, home or yard are never suggested.</p></div>`;
 }
-function wxAt(rows, idx, date) {
-  const i = idx.get(date); if (i == null) return null;
-  const before = rows.slice(Math.max(0, i - 30), i + 1), r30 = before.reduce((a, r) => a + (r.p || 0), 0);
-  const S = storms(rows.slice(Math.max(0, i - 120), i + 1)), ls = [...S].reverse().find(x => x.total >= set.soak);
-  return { r30, soakAgo: ls ? dayDiff(ls.end, date) : null };
-}
-const cmp = (now, then) => { if (now == null || then == null) return ''; const lo = then * 0.75, hi = then * 1.25 + 0.15; return now < lo ? 'drier' : now > hi ? 'wetter' : 'similar'; };
-// your finds here within 2 weeks either side of today's date in earlier years, and how the weather then compares with now
-function thisTimeOfYear(sp, rows, allDays) {
-  if (!rows || !rows.length) return '';
-  const idx = new Map(rows.map((r, i) => [r.date, i])), t0 = today(), Y = +yr(t0), md = t0.slice(5);
-  const now = wxAt(rows, idx, t0) || wxAt(rows, idx, addDays(t0, -1));
-  const win = y => { const c = `${y}-${md === '02-29' ? '02-28' : md}`; return [addDays(c, -14), addDays(c, 14), c]; };
-  const lab = `${dShort(win(Y)[0])} – ${dShort(win(Y)[1])}`;
-  const years = [];
-  for (let y = Y - 1; y >= 2019; y--) {
-    const [a, b, c] = win(y), ds = allDays.filter(d => d.date >= a && d.date <= b);
-    const then = wxAt(rows, idx, c);
-    if (ds.length || then) years.push({ y, ds, then });
-  }
-  const withF = years.filter(x => x.ds.length);
-  const rowsHtml = withF.map(({ y, ds, then }) => {
-    const names = new Map(); ds.forEach(d => d.obs.forEach(o => names.set(o.taxon.name, (names.get(o.taxon.name) || 0) + 1)));
-    const top = [...names.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n]) => `<i>${esc(n || 'Unknown')}</i>`).join(', ');
-    const w = then && now ? cmp(now.r30, then.r30) : '';
-    return `<div class="yr"><b>${y}</b> · ${ds.length} day${ds.length === 1 ? '' : 's'} with fungi: ${top}${names.size > 6 ? ` and ${names.size - 6} more` : ''}
-      ${then ? `<span class="sub2">Then: ${fIn(then.r30)} of rain in the 30 days before ${dShort(win(y)[2])}${then.soakAgo != null ? `, last soaking ${then.soakAgo} days before` : ', no soaking in the 4 months before'}${w ? ` · <b>now is ${w}</b>` : ''}</span>` : ''}</div>`;
-  }).join('');
-  const nowLine = now ? `<p class="now">Now: <b>${fIn(now.r30)}</b> of rain in the last 30 days${now.soakAgo != null ? `, last soaking <b>${now.soakAgo} day${now.soakAgo === 1 ? '' : 's'} ago</b>` : ', no soaking in the last 4 months'}.</p>` : '';
-  // the same comparison against every past year, finds or not, as one plain sentence
-  const all = years.filter(x => x.then && now).map(x => ({ y: x.y, c: cmp(now.r30, x.then.r30) }));
-  const say = all.length ? (() => { const g = k => all.filter(x => x.c === k).map(x => x.y); const parts = [['wetter', g('wetter')], ['drier', g('drier')], ['similar to', g('similar')]].filter(([, v]) => v.length).map(([k, v]) => `${k} ${k === 'similar to' ? '' : 'than '}${v.join(', ')}`); return `<p class="hs" style="margin:0 0 6px">Compared with the same date in past years, the last 30 days here are ${parts.join('; ')}.</p>`; })() : '';
-  return `<div class="mty"><h4>This time of year (${lab} in past years)</h4>${nowLine}${say}${rowsHtml || `<p class="hs" style="margin:0">No finds of yours within ${mineR} km in this two-week window in earlier years.</p>`}</div>`;
-}
-function mineCard(sp, rows) {
+function mineCard(sp) {
   const st = MINE.state();
   if (!st.connected) return store.get('rain.mineNo') ? '' : `<div class="mine"><div class="mh"><b>Your finds here</b><button type="button" class="mx" data-mine-no>Not now</button></div><p class="hs" style="margin:4px 0 0">Connect your iNaturalist account to see the days you found fungi at this spot and the conditions before them.</p>${connectForm()}</div>`;
   const who = `<span class="who">${esc(st.login)} · ${(st.have || 0).toLocaleString()} fungi records<button type="button" data-mine-change>Change</button></span>`;
@@ -781,8 +779,48 @@ function mineCard(sp, rows) {
   return `<div class="mine"><div class="mh"><b>Your finds here</b>${who}</div>${chips}
     <p class="ml"><b>${days.length}</b> day${days.length === 1 ? '' : 's'} with fungi (${n} records) · last <b>${dLong(days[0].date)}</b>${days.length >= 4 ? ` · most in ${MON[best]}` : ''}</p>
     <div class="mmo" aria-hidden="true">${byM.map(c => `<i style="height:${mx ? Math.max(2, Math.round(44 * c / mx)) : 2}px${c ? '' : ';opacity:.25'}"></i>`).join('')}</div><div class="mmol" aria-hidden="true">${MON.map(m => `<span>${m[0]}</span>`).join('')}</div>
-    ${thisTimeOfYear(sp, rows, days)}
     <button type="button" data-mine-see style="margin-top:10px">See each day and the rain before it</button></div>`;
+}
+/* same time of year, past years: your finds near today's date, and how the weather before them compares with now */
+const WIN = 14, med = a => { const b = a.filter(v => v != null).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
+function nowCond(rows) {
+  const hist = rows.filter(r => r.date < today()); if (!hist.length) return null;
+  const r14 = hist.slice(-14).reduce((a, r) => a + (r.p || 0), 0), ls = [...storms(hist.slice(-90))].reverse().find(x => x.total >= set.soak), sr = hist.filter(r => r.shi != null && r.slo != null).at(-1);
+  return { r14, soakAgo: ls ? dayDiff(ls.end, today()) : null, soil: sr ? (sr.shi + sr.slo) / 2 : null };
+}
+function inSeason(date) { const t = new Date(today() + 'T00:00:00Z'), [y, m, d] = date.split('-').map(Number);
+  return [-1, 0, 1].some(k => Math.abs((Date.UTC(t.getUTCFullYear() + k, m - 1, d) - t.getTime()) / 864e5) <= WIN) && +yr(date) < t.getUTCFullYear(); }
+function likeNow(c, n) { // compares one find day's run-up with now
+  const bits = []; let ok = 0, tot = 0;
+  if (c.r14 != null && n.r14 != null) { tot++; const dr = c.r14 - n.r14, same = Math.abs(dr) <= Math.max(0.4, 0.35 * n.r14); if (same) ok++; bits.push(same ? 'similar rain' : dr > 0 ? 'wetter then' : 'drier then'); }
+  if (c.soakAgo != null && n.soakAgo != null) { tot++; const same = Math.abs(c.soakAgo - n.soakAgo) <= 3; if (same) ok++; bits.push(same ? 'soaking about as recent' : c.soakAgo > n.soakAgo ? 'soaking was longer ago' : 'soaking was more recent'); }
+  if (c.soil != null && n.soil != null) { tot++; const same = Math.abs(c.soil - n.soil) <= 4; if (same) ok++; bits.push(same ? 'similar soil temp' : c.soil > n.soil ? 'warmer soil then' : 'cooler soil then'); }
+  return { tag: !tot ? '' : ok === tot ? 'close match' : ok >= tot / 2 ? 'partly like now' : 'different from now', ok, tot, bits };
+}
+const gap = (c, n) => { const z = []; // how far a find day's run-up was from now, in "close enough" units (1 = edge of similar)
+  if (c.r14 != null && n.r14 != null) z.push(Math.abs(c.r14 - n.r14) / Math.max(0.4, 0.35 * n.r14));
+  if (c.soakAgo != null && n.soakAgo != null) z.push(Math.abs(c.soakAgo - n.soakAgo) / 3);
+  if (c.soil != null && n.soil != null) z.push(Math.abs(c.soil - n.soil) / 4);
+  return z.length >= 2 ? z.reduce((a, b) => a + b, 0) / z.length : null; };
+function analogHtml(finds, n) {
+  if (!n) return '';
+  const near = finds.filter(f => inSeason(f.date)), wd = (a, b) => a === b ? dShort(a) : `${dShort(a)}–${dShort(b)}`;
+  const t = new Date(today() + 'T00:00:00Z'), span = wd(ymd(new Date(t.getTime() - WIN * 864e5)), ymd(new Date(t.getTime() + WIN * 864e5)));
+  if (!near.length) return `<div class="mine"><div class="mh"><b>Around this date in past years</b></div><p class="hs" style="margin:6px 0 0">No fungi records of yours within ${mineR} km between ${span} in earlier years.</p></div>`;
+  const cond = f => ({ r14: f.r14, soakAgo: f.soakAgo, soil: f.soil }), rated = near.filter(f => f.r14 != null).map(f => likeNow(cond(f), n));
+  const close = rated.filter(l => l.tag === 'close match').length, mR = med(near.map(f => f.r14)), mS = med(near.map(f => f.soakAgo)), mT = med(near.map(f => f.soil));
+  const byY = new Map(); near.forEach(f => { const y = yr(f.date); if (!byY.has(y)) byY.set(y, []); byY.get(y).push(f); });
+  const nowTxt = `${fIn(n.r14)} of rain in the last 14 days${n.soakAgo != null ? `, last soaking ${n.soakAgo === 0 ? 'today' : `${n.soakAgo} day${n.soakAgo === 1 ? '' : 's'} ago`}` : ', no soaking in 90 days'}${n.soil != null ? `, soil ${fT(n.soil)}` : ''}`;
+  const sum = rated.length >= 2 ? `Typical run-up on your find days in this window: ${fIn(mR)} of rain in the 2 weeks before${mS != null ? `, soaking ${mS} days before` : ''}${mT != null ? `, soil ${fT(mT)}` : ''}. ${close ? `${close} of ${rated.length} find days had a run-up close to now.` : 'None of those find days had a run-up close to now.'}` : '';
+  const sp = x => [...new Set(x.obs.map(o => o.taxon.name).filter(Boolean))];
+  const best = near.map(f => ({ f, g: gap(cond(f), n) })).filter(x => x.g != null).sort((a, b) => a.g - b.g)[0];
+  const bestTxt = best ? `<p class="ml">Closest to now: <b>${dShort(best.f.date)} ${yr(best.f.date)}</b> (${best.f.obs.length} record${best.f.obs.length === 1 ? '' : 's'}: ${sp(best.f).slice(0, 3).map(nm => `<i>${esc(nm)}</i>`).join(', ')}) with ${fIn(best.f.r14)} of rain before${best.f.soakAgo != null ? `, soaking ${best.f.soakAgo} d before` : ''}${best.f.soil != null ? `, soil ${fT(best.f.soil)}` : ''}${best.g > 1 ? ' — still not very close' : ''}.</p>` : '';
+  const yrs = [...byY.entries()].sort((a, b) => b[0] - a[0]).map(([y, fs]) => `<details class="fday"${byY.size <= 2 ? ' open' : ''}><summary><b>${y}</b> · ${fs.length} day${fs.length === 1 ? '' : 's'} with fungi <span class="sub2">${wd(fs.at(-1).date, fs[0].date)} · ${(k => `${k} kind${k === 1 ? '' : 's'}`)(new Set(fs.flatMap(sp)).size)}${(c => c ? ` · ${c} close to now` : '')(fs.filter(f => f.r14 != null && likeNow(cond(f), n).tag === 'close match').length)}</span></summary>
+    ${fs.map(f => { const l = f.r14 != null ? likeNow(cond(f), n) : { tag: '', bits: [] }, names = sp(f);
+      return `<div class="sp"><b>${dShort(f.date)}</b> · ${f.obs.length} record${f.obs.length === 1 ? '' : 's'}${l.tag ? ` · <b>${l.tag}</b>` : ''}<span class="sub2">${f.r14 != null ? `${fIn(f.r14)} rain before${f.soakAgo != null ? `, soaking ${f.soakAgo} d before` : ''}${f.soil != null ? `, soil ${fT(f.soil)}` : ''}${l.bits.length ? ` (${l.bits.join(', ')})` : ''}` : 'no weather for that day'}</span>
+      ${names.slice(0, 5).map(nm => `<i>${esc(nm)}</i>`).join(', ')}${names.length > 5 ? ` +${names.length - 5} more` : ''}</div>`; }).join('')}</details>`).join('');
+  return `<div class="mine"><div class="mh"><b>Around this date in past years</b></div><p class="hs" style="margin:2px 0 6px">${span}, within ${mineR} km. <b>Now:</b> ${nowTxt}.</p>${sum ? `<p class="ml">${sum}</p>` : ''}${bestTxt}${yrs}
+    <p class="hs" style="margin:6px 0 0">“Close match” means rain, soaking timing and soil temperature were all near today’s. It compares conditions on days you went, not what makes fungi fruit.</p></div>`;
 }
 function findsList(st, finds) {
   if (!st.connected) return `<p class="note">Connect your iNaturalist account (on the spot’s main view, or under My spots → Settings) to list your finds here.</p>`;
@@ -803,7 +841,7 @@ async function loadFinds(sp, rows, f, run) {
     S_finds = days.map(({ date, obs }) => { const i = idx.get(date); if (i == null) return { date, obs };
       const before = rows.slice(Math.max(0, i - 14), i), r14 = before.reduce((a, r) => a + (r.p || 0), 0), S = storms(rows.slice(Math.max(0, i - 90), i)), ls = [...S].reverse().find(s => s.total >= set.soak), r0 = byD.get(date);
       return { date, obs, r14, soakAgo: ls ? dayDiff(ls.end, date) : null, soil: r0 && r0.shi != null ? (r0.shi + r0.slo) / 2 : null }; });
-    const m = $('#spMine'); if (m) m.innerHTML = mineCard(sp, rows);
+    const m = $('#spMine'); if (m) m.innerHTML = mineCard(sp) + (st.connected && st.have ? analogHtml(S_finds, nowCond(rows)) : '');
     drawCal(rows, f, S_finds); const box = $('#finds'); if (box) box.innerHTML = findsList(st, S_finds);
   };
   mineRedraw = draw; draw();
@@ -820,11 +858,12 @@ document.addEventListener('submit', async e => {
   } catch (x) { msg.textContent = 'iNaturalist isn’t reachable right now. Try again in a minute.'; }
 });
 document.addEventListener('click', e => {
-  const t = e.target.closest && e.target.closest('[data-mine-r],[data-mine-no],[data-mine-change],[data-mine-see],[data-sug-add],[data-sug-hide]'); if (!t) return;
+  const t = e.target.closest && e.target.closest('[data-mine-r],[data-mine-no],[data-mine-change],[data-mine-see],[data-sug-add],[data-sug-hide],[data-sug-open]'); if (!t) return;
   if (t.dataset.mineR) { mineR = +t.dataset.mineR; store.set('rain.mineR', mineR); if (mineRedraw) mineRedraw(); }
   else if ('mineNo' in t.dataset) { store.set('rain.mineNo', 1); const c = t.closest('.mine, .msug'); if (c) c.remove(); }
   else if ('mineChange' in t.dataset) { MINE.disconnect(); set.inat = ''; store.set('rain.spotSettings', set); if (mineRedraw) mineRedraw(); route(); }
   else if ('mineSee' in t.dataset) { const b = document.querySelector('.stabs button[data-t="insights"]'); if (b) b.click(); setTimeout(() => { const f = $('#finds'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }
+  else if (t.dataset.sugOpen) { const x = mineSug.find(s => s.key === t.dataset.sugOpen); if (x) openSug(x); }
   else if (t.dataset.sugAdd) { const x = mineSug.find(s => s.key === t.dataset.sugAdd); if (!x) return; spots.push({ id: uid(), name: x.name, group: '', lat: x.lat, lon: x.lon, added: today() }); saveSpots(); buzz('success'); radar = null; renderBoard(); }
   else if (t.dataset.sugHide) { MINE.hide(t.dataset.sugHide); const r = t.closest('.msi'); if (r) r.remove(); }
 });

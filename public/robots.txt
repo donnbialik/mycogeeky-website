@@ -1,8 +1,53 @@
 # MycoView — https://mycoview.com
+#
+# Policy: search and AI search may read the site; AI model training may not.
+# Search engines and AI search/assistant crawlers (Googlebot, Bingbot, Applebot, OAI-SearchBot,
+# ChatGPT-User, Claude-SearchBot, Claude-User, PerplexityBot, Amazonbot, Claude-Web...) follow the
+# "*" group below. Crawlers that only collect training data are disallowed further down.
+# This file replaces Cloudflare's managed robots.txt (turned off in Cloudflare, Dec 2026), so the
+# policy lives here, in version control. Content signals: https://contentsignals.org/
+
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /
 # The Barcode Reliability Explorer is a restricted reviewer preview.
 Disallow: /explorer/
 Disallow: /admin/
 Disallow: /api/
+
+# AI training crawlers and bulk scrapers (the list Cloudflare managed, plus DeepseekBot and xAI-Bot).
+User-agent: Applebot-Extended
+User-agent: Google-Extended
+User-agent: Google-CloudVertexBot
+User-agent: GoogleOther
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: meta-externalagent
+User-agent: cohere-ai
+User-agent: MistralAI-Training
+User-agent: DeepseekBot
+User-agent: xAI-Bot
+User-agent: Diffbot
+User-agent: omgili
+User-agent: Baiduspider
+User-agent: PetalBot
+User-agent: AwarioSmartBot
+User-agent: AwarioRssBot
+User-agent: QualifiedBot
+User-agent: Cotoyogi
+User-agent: ICC-Crawler
+User-agent: atlassian-bot
+User-agent: FishBot
+User-agent: BorderxBot
+User-agent: NavuBot
+User-agent: SemrushBot-SWA
+User-agent: WARDBot
+User-agent: magpie-crawler
+User-agent: KimiBot
+User-agent: CitibotSiteCrawler
+Disallow: /
 
 Sitemap: https://mycoview.com/sitemap-index.xml

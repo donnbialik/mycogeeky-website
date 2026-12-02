@@ -483,7 +483,7 @@ const roads = o => tl('Reference/World_Transportation', { pane: 'labels', ...o }
 const BASES = {
   dark: { base: tl('Canvas/World_Dark_Gray_Base', { maxNativeZoom: 16, attribution: 'Basemap © Esri, HERE, Garmin, © OpenStreetMap contributors' + ATTR }), top: () => [roads({ opacity: 0.45 }), tl('Canvas/World_Dark_Gray_Reference', { pane: 'labels' })] },
   topo: { base: usTl('USGSTopo', 'World_Topo_Map', { attribution: 'Basemap: USGS (US), © Esri, HERE, Garmin (elsewhere)' + ATTR }), top: () => [roads({ opacity: 0.85 }), places()] },
-  sat: { base: usTl('USGSImageryOnly', 'World_Imagery', { attribution: 'Imagery: USGS (US), © Esri, Maxar (elsewhere)' + ATTR }), top: () => [roads(), places()] } };
+  sat: { base: usTl('USGSImageryOnly', 'World_Imagery', { attribution: 'Imagery: USGS (US), © Esri, Maxar (elsewhere)' + ATTR }), top: () => [roads({ opacity: 0.5 }), places({ opacity: 0.8 })] } };
 let baseNow = null, topNow = [];
 function setBase(k) { if (!BASES[k]) k = 'sat'; O.base = k; store.set('rain.mapOpts', O);
   if (baseNow) baseNow.remove(); topNow.forEach(l => l.remove()); baseNow = BASES[k].base.addTo(map); topNow = BASES[k].top(); if (O.labels) topNow.forEach(l => l.addTo(map));
@@ -606,6 +606,7 @@ function nearSpot(p) { let best = null; const cos = Math.cos(p.lat * Math.PI / 1
   S.spots.forEach(s => { const dy = (p.lat - s.lat) * KM_LAT, dx = (p.lon - s.lon) * KM_LAT * cos, d = Math.hypot(dx, dy); if (d < 15 && (!best || d < best.d)) best = { d, s, dir: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((Math.atan2(dx, dy) * 180 / Math.PI) + 360) % 360 / 45) % 8] }; });
   return best ? (best.d < 1 ? `at ${best.s.name}` : `${best.d.toFixed(1)} km ${best.dir} of ${best.s.name}`) : null; }
 function drawSpotBubbles() {
+  try { updateHere(); } catch (e) {}
   spotLayer.clearLayers(); if (!O.spots || !S.spots.length) return;
   const pts = S.spots.map(s => { const c = S.grid && S.pid !== 'radar' ? cellAt(s.lat, s.lon) : null; return { s, p: map.latLngToContainerPoint([s.lat, s.lon]), v: c ? c.v : null }; }).filter(x => map.getBounds().pad(0.1).contains([x.s.lat, x.s.lon]));
   const groups = []; pts.forEach(x => { const g = groups.find(g => Math.hypot(g.p.x - x.p.x, g.p.y - x.p.y) < 52); if (g) g.m.push(x); else groups.push({ p: x.p, m: [x] }); });
@@ -828,9 +829,12 @@ function placeSummary(pm) {
 }
 $('#ppClear').addEventListener('click', e => { e.stopPropagation(); clearPlace(); });
 let hereMark = null;
+function updateHere() { if (!hereMark) return; const ll = hereMark.getLatLng(), c = S.pid !== 'radar' && S.grid ? cellAt(ll.lat, ll.lng) : null, v = c && !Number.isNaN(c.v) ? c.v : null;
+  hereMark.setTooltipContent(v == null ? 'You' : `You · ${fmtR(v)}`); }
 $('#themeBtn').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }); // lab-theme.js saves the choice and relabels the button
-$('#hereBtn').onclick = () => { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; map.once('moveend', () => setTimeout(() => { try { popAt(L.latLng(ll[0], ll[1]), 'Your location'); } catch (e) { console.error('hereBtn popup', e); } }, 1400)); map.setView(ll, 15);
-  if (hereMark) hereMark.setLatLng(ll); else hereMark = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#4d7cfe', fillOpacity: 1 }).addTo(map).bindTooltip('You', { permanent: true, direction: 'top', offset: [0, -6], className: 'youtip' }); }, () => pill('Couldn’t get your location.'), { timeout: 15000 }); };
+$('#hereBtn').onclick = () => { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; map.setView(ll, 15); setTimeout(updateHere, 1500); setTimeout(updateHere, 4000);
+  if (hereMark) hereMark.setLatLng(ll); else hereMark = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#4d7cfe', fillOpacity: 1 }).addTo(map).bindTooltip('You', { permanent: true, direction: 'top', offset: [0, -6], className: 'youtip' }).on('click', () => { try { popAt(hereMark.getLatLng(), 'Your location'); } catch (e) {} });
+  updateHere(); }, () => pill('Couldn’t get your location.'), { timeout: 15000 }); };
 
 /* ---------- help popups ---------- */
 MVHelp.init({

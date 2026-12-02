@@ -62,6 +62,8 @@ import { contactEmail, donateUrl, inaturalistProfile, mycogeekyYouTube, mycoview
   <link rel="preload" href="/fonts/work-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body>
+  {/* Cloudflare would rewrite mailto links to /cdn-cgi/l/email-protection, a 404 for crawlers and link checkers. The contact address is public, so keep links as written. */}
+  <Fragment set:html={'<!--email_off-->'} />
   <a class="skip" href="#main">Skip to content</a>
   <header class="ds-header">
     <div class="ds-header-inner">
@@ -125,7 +127,7 @@ import { contactEmail, donateUrl, inaturalistProfile, mycogeekyYouTube, mycoview
         <h2>Support</h2>
         {shopUrl && <a href={shopUrl}>Shop <span class="ds-where">Etsy</span></a>}
         {donateUrl && <a href={donateUrl}>Donate <span class="ds-where">PayPal</span></a>}
-        {contactEmail ? <><Fragment set:html={'<!--email_off-->'} /><a href={`mailto:${contactEmail}`}>{contactEmail}</a><Fragment set:html={'<!--/email_off-->'} /></> : <a href={inaturalistProfile}>Message us on iNaturalist</a>}
+        {contactEmail ? <a href={`mailto:${contactEmail}`}>{contactEmail}</a> : <a href={inaturalistProfile}>Message us on iNaturalist</a>}
       </nav>
     </div>
     <div class="ds-footer-base">
@@ -164,5 +166,6 @@ import { contactEmail, donateUrl, inaturalistProfile, mycogeekyYouTube, mycoview
     show();
   })();
   </script>}
+<Fragment set:html={'<!--/email_off-->'} />
 </body>
 </html>

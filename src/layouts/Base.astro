@@ -6,14 +6,17 @@ import '../styles/sheet.css';
 import '../styles/field.css';
 import '../styles/lab.css';
 import { getImage } from 'astro:assets';
+import { pageJsonLd, type PageKind } from '../lib/seo';
 import shareImageSource from '../assets/featured-orange-mushrooms.png';
 
 /** tier: which design tier the page belongs to. 'field' and 'lab' pages show the Field / Lab switch. */
-interface Props { title?: string; description?: string; tier?: 'field' | 'lab'; }
+/** kind: what the page is, for structured data (home, about, article or a plain page). */
+interface Props { title?: string; description?: string; tier?: 'field' | 'lab'; kind?: PageKind; }
 const {
   title = 'MycoView',
   description = 'Explore the fungal world through field discoveries, practical science, open research tools, and people worth meeting.',
   tier,
+  kind,
 } = Astro.props;
 const tierLinks = [['field', 'Field: better collections', '/investigate/field/'], ['lab', 'Lab: taxonomy and research', '/investigate/#workbench']];
 
@@ -23,6 +26,8 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 // Preview image used when a page is shared on Facebook, iNaturalist forums, Discord, etc.
 const shareImage = await getImage({ src: shareImageSource, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 80 });
 const shareImageUrl = new URL(shareImage.src, Astro.site);
+const isPrivate = Astro.url.pathname.startsWith('/admin/') || Astro.url.pathname.startsWith('/explorer/') || Astro.url.pathname.startsWith('/404');
+const jsonLd = isPrivate ? '' : pageJsonLd({ path: Astro.url.pathname, title, description, kind: kind ?? (Astro.url.pathname === '/' ? 'home' : 'page'), image: shareImageUrl.href });
 import NewsletterForm from '../components/NewsletterForm.astro';
 import { contactEmail, donateUrl, inaturalistProfile, mycogeekyYouTube, mycoviewYouTube, podcastUrl, shopUrl } from '../data/site';
 ---
@@ -46,6 +51,7 @@ import { contactEmail, donateUrl, inaturalistProfile, mycogeekyYouTube, mycoview
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
+  {jsonLd && <script type="application/ld+json" is:inline set:html={jsonLd} />}
   <link rel="stylesheet" href="/fonts/mycoview.css" />
   <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/work-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />

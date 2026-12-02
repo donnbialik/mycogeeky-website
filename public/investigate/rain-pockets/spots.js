@@ -91,7 +91,7 @@ const st = document.createElement('style'); st.textContent = `
 details.more{position:relative}details.more summary{list-style:none;cursor:pointer;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;border:1px solid var(--line);background:var(--surface-2)}details.more summary::-webkit-details-marker{display:none}
 details.more .menu{position:absolute;right:0;top:46px;z-index:50;display:grid;gap:4px;min-width:200px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.3)}details.more .menu button{text-align:left;background:transparent;border:0}
 details.more .menu button:hover{background:var(--surface-2)}
-.hero{position:relative;height:220px;border-radius:14px;overflow:hidden;border:1px solid var(--line);cursor:pointer;background:#1b2230}.hmap{position:absolute;inset:0}.hmap .leaflet-control-attribution{font-size:9.5px;background:rgba(0,0,0,.45)!important;color:#ddd!important}
+.hero{position:relative;height:220px;border-radius:14px;overflow:hidden;border:1px solid var(--line);cursor:pointer;background:#1b2230}.hmap{position:absolute;inset:0}.hmap .leaflet-top.leaflet-right{top:50%;transform:translateY(-50%);margin-top:6px}.hmap .leaflet-bar{border:0;box-shadow:0 1px 4px rgba(0,0,0,.5);margin-bottom:8px!important}.hmap .leaflet-control-zoom{display:block!important}.hmap .leaflet-bar a{width:36px;height:36px;line-height:36px;background:rgba(20,26,38,.82)!important;color:#fff!important;border:0!important;font-size:20px}.hmap .hbase a{font-size:12px;font-weight:600}.hmap .leaflet-control-attribution{font-size:9.5px;background:rgba(0,0,0,.45)!important;color:#ddd!important}
 .nowchips{position:absolute;z-index:500;top:10px;left:0;right:0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;pointer-events:none}.nowchips span{background:rgba(10,14,22,.78);color:#fff;border-radius:999px;padding:4px 11px;font-size:13px;font-weight:600;white-space:nowrap}
 .hcoord{position:absolute;z-index:500;left:8px;bottom:6px;font:11px var(--f-mono);color:#fff;background:rgba(10,14,22,.6);border-radius:6px;padding:1px 6px}
 .slinks{margin-top:10px}.slinks a,.slinks button{border-radius:999px!important}
@@ -179,6 +179,9 @@ document.addEventListener('click', e => { const m = e.target.closest && e.target
 const backdropClose = d => d.addEventListener('click', e => { if (e.target !== d) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
 /* Aerial imagery: USGS (public domain, sharpest in the US) with Esri as the fallback elsewhere; road names on top. */
 const inUS = (lat, lon) => (lat > 24 && lat < 50 && lon > -125 && lon < -66) || (lat > 51 && lat < 72 && lon > -170 && lon < -129) || (lat > 18 && lat < 23 && lon > -161 && lon < -154);
+function topoLayer(lat, lon) { const us = inUS(lat, lon), r = L.Browser.retina ? 1 : 0;
+  return L.tileLayer(us ? 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}' : 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+    { maxZoom: 18, maxNativeZoom: (us ? 16 : 17) - r, detectRetina: true, attribution: us ? 'Map: USGS' : 'Map © Esri' }); }
 function satLayers(map, lat, lon) {
   const us = inUS(lat, lon);
   L.tileLayer(us ? 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}' : 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -523,11 +526,21 @@ async function renderSpot(sp) {
   v.querySelector('.stabs').onclick = e => { const b = e.target.closest('button[data-t]'); if (b) showTab(b.dataset.t); };
   showTab(spotTab);
   const goMap = () => RP.showMapAt(sp.lat, sp.lon, sp.name);
-  $('#spMap').onclick = goMap; $('#spHero').onclick = goMap; $('#spHero').onkeydown = e => { if (e.key === 'Enter') goMap(); };
+  $('#spMap').onclick = goMap; $('#spHero').onclick = e => { if (e.target.closest && e.target.closest('.leaflet-control')) return; goMap(); }; $('#spHero').onkeydown = e => { if (e.key === 'Enter') goMap(); };
   $('#spEdit').onclick = () => openSave(sp);
   $('#spDel').onclick = () => { if ($('#spDel').dataset.armed) { spots = spots.filter(x => x.id !== sp.id); saveSpots(); buzz('warning'); location.hash = '#spots'; } else { $('#spDel').dataset.armed = '1'; $('#spDel').textContent = 'Tap again to delete'; } };
-  try { if (heroMap) heroMap.remove(); heroMap = L.map('heroMap', { zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false }).setView([sp.lat, sp.lon], 16);
-    heroMap.attributionControl.setPrefix(false); satLayers(heroMap, sp.lat, sp.lon);
+  try { if (heroMap) heroMap.remove(); heroMap = L.map('heroMap', { zoomControl: true, attributionControl: true, dragging: !L.Browser.mobile, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: true, minZoom: 10 }).setView([sp.lat, sp.lon], store.get('rain.heroBase') === 'aerial' ? 15 : 14);
+    heroMap.attributionControl.setPrefix(false); heroMap.zoomControl.setPosition('topright');
+    let hb = null, hm = store.get('rain.heroBase') === 'aerial' ? 'aerial' : 'topo'; const hmap = heroMap;
+    const setBase = () => { if (hb) hmap.removeLayer(hb); hb = hm === 'topo' ? topoLayer(sp.lat, sp.lon) : L.layerGroup(); if (hm === 'aerial') { const us = inUS(sp.lat, sp.lon), r = L.Browser.retina ? 1 : 0;
+        hb = L.layerGroup([L.tileLayer(us ? 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}' : 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: (us ? 16 : 17) - r, detectRetina: true, attribution: us ? 'Imagery: USGS' : 'Imagery © Esri, Maxar' }),
+          L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, maxNativeZoom: 17 - r, detectRetina: true, opacity: .9 })]); }
+      hb.addTo(hmap); if (hb.bringToBack) hb.bringToBack(); };
+    setBase();
+    const Tg = L.Control.extend({ options: { position: 'topright' }, onAdd() { const d = L.DomUtil.create('div', 'leaflet-bar hbase'); const a = L.DomUtil.create('a', '', d); a.href = '#'; a.role = 'button';
+      const lab = () => { a.textContent = hm === 'topo' ? 'Photo' : 'Map'; a.title = hm === 'topo' ? 'Show aerial photo' : 'Show topographic map (trails, roads, water)'; a.setAttribute('aria-label', a.title); }; lab();
+      L.DomEvent.disableClickPropagation(d); L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); hm = hm === 'topo' ? 'aerial' : 'topo'; store.set('rain.heroBase', hm); setBase(); lab(); buzz('select'); }); return d; } });
+    new Tg().addTo(hmap);
     L.circleMarker([sp.lat, sp.lon], { radius: 9, color: '#fff', weight: 3, fillColor: '#ff7a1a', fillOpacity: 1, interactive: false }).addTo(heroMap);
     setTimeout(() => heroMap && heroMap.invalidateSize(), 60); } catch (e) {}
   // data: IEM daily history (with your gauge readings), Open-Meteo forecast and hourly, NEXRAD sites

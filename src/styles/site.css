@@ -1380,6 +1380,7 @@ html:not([data-active-path]) .mv-tool-step:not([data-path=provisional-taxonomist
 /* ---------- Field Research Toolkit guide pages (FieldGuide.astro) ---------- */
 .mv-guide button.station-button{border:0;cursor:pointer;font:700 1rem var(--v5-sans)}
 .mv-guide-hint{color:#cfdcc6;font-size:.9rem;margin-top:14px}
+.mv-guide-updated{font-size:.85rem;margin:.2rem 0 .9rem;opacity:.8}
 .mv-guide-nav{width:min(1180px,calc(100% - 44px));margin:18px auto 0;display:flex;flex-wrap:wrap;gap:6px 8px}
 .mv-guide-nav a{font:500 .78rem var(--v5-mono);letter-spacing:.03em;text-decoration:none;color:#17372e;border:1px solid #cbd6c7;border-radius:30px;padding:6px 12px;background:#fffefa}
 .mv-guide-nav a:hover{border-color:#3f7a55}

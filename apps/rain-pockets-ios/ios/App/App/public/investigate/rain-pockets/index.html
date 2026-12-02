@@ -829,7 +829,7 @@ function placeSummary(pm) {
 $('#ppClear').addEventListener('click', e => { e.stopPropagation(); clearPlace(); });
 let hereMark = null;
 $('#themeBtn').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; }); // lab-theme.js saves the choice and relabels the button
-$('#hereBtn').onclick = () => { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; map.setView(ll, 12);
+$('#hereBtn').onclick = () => { if (!navigator.geolocation) return; navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; map.once('moveend', () => setTimeout(() => { try { popAt(L.latLng(ll[0], ll[1]), 'Your location'); } catch (e) { console.error('hereBtn popup', e); } }, 1400)); map.setView(ll, 15);
   if (hereMark) hereMark.setLatLng(ll); else hereMark = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#4d7cfe', fillOpacity: 1 }).addTo(map).bindTooltip('You', { permanent: true, direction: 'top', offset: [0, -6], className: 'youtip' }); }, () => pill('Couldn’t get your location.'), { timeout: 15000 }); };
 
 /* ---------- help popups ---------- */

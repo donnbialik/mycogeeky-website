@@ -34,8 +34,11 @@ const widths = [...new Set([Math.min(400, display), display, ...(display >= 600 
   .filter((w, i, all) => all.indexOf(w) === i)
   .sort((a, b) => a - b);
 // Thumbnails and logos stay the same size on every screen; larger photos fill a phone's width.
+// The plain src (used by crawlers and browsers without srcset) is the display-width copy, not the full original.
+const srcWidth = Math.min(display, image.width || display);
+const srcHeight = image.width ? Math.round(srcWidth * (entry!.default.height / image.width)) : undefined;
 const sizes = display < 300 ? `${display}px` : `(max-width: 700px) 100vw, ${display}px`;
 ---
 {external
   ? <img src={src} alt={alt} referrerpolicy="no-referrer" {...attrs} />
-  : <Image src={entry!.default} alt={alt} widths={widths} sizes={sizes} format="webp" quality={quality} {...attrs} />}
+  : <Image src={entry!.default} alt={alt} widths={widths} sizes={sizes} format="webp" quality={quality} width={srcWidth} height={srcHeight} {...attrs} />}

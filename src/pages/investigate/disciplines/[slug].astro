@@ -9,13 +9,22 @@ const seoTitles: Record<string, string> = {
   ecology: 'Fungal ecology for amateur mycologists',
   collections: 'Fungarium and collection curation',
 };
+// Search snippets: longer than the on-page summary (Ahrefs flags under ~100 characters), max 160.
+const seoDescriptions: Record<string, string> = {
+  taxonomy: 'What fungal taxonomy involves: comparing and describing species from morphology, type material and DNA, and why a DNA difference alone is not a new species.',
+  systematics: 'Fungal systematics for amateurs: how mycologists test whether a genus is a natural group, using morphology and phylogenetic evidence to revise classifications.',
+  phylogenetics: 'Fungal phylogenetics for amateurs: aligning ITS and other sequences, building trees, judging branch support, and why a BLAST hit is not a phylogenetic analysis.',
+  nomenclature: 'Which scientific name applies to a fungus? Types, priority and valid publication under the International Code of Nomenclature, explained for amateurs.',
+  ecology: 'Fungal ecology for amateurs: hosts, substrates, mycorrhizae and wood decay, recording habitat in the field, and why co-occurrence does not prove a relationship.',
+  collections: 'Why fungal vouchers matter: drying, labelling and keeping specimens linked to photos and sequences, and how fungaria keep them as evidence for later study.',
+};
 import DisciplineArt from '../../../components/DisciplineArt.astro';
 import {disciplines,glossary} from '../../../data/disciplines';
 export function getStaticPaths(){return disciplines.map(d=>({params:{slug:d.slug},props:{discipline:d}}))}
 const {discipline:d}=Astro.props;
 const other=disciplines.filter(item=>item.slug!==d.slug);
 ---
-<Base tier="lab" kind="article" title={seoTitles[d.slug] ?? d.title} description={d.summary}>
+<Base tier="lab" kind="article" title={seoTitles[d.slug] ?? d.title} description={seoDescriptions[d.slug] ?? d.summary}>
 <section class="station-hero station-hero-split discipline-page-head"><div class="station-hero-copy"><h1>{d.title}</h1><p class="lead">{d.question}</p><p class="station-hero-note">{d.summary}</p></div><div class="station-hero-aside"><DisciplineArt kind={d.icon} accent={d.accent}/></div></section>
 <section class="section"><div class="container discipline-lesson">
 <div class="discipline-main">

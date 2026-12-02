@@ -53,7 +53,7 @@ const tour = [
   <ol class="mv-guide-steps">
     <li class="illustrated-step"><div><span class="mv-guide-when">Before touching it</span><h3>Photograph it where it grew</h3><p>The habitat, the host or substrate, and the mushroom in place. See <a href="/investigate/field/photography/">Phone photos</a>.</p></div>
       <figure>
-        <Image src={photographInPlace} widths={[360, 540, 960]} sizes="(max-width: 700px) 90vw, 380px" alt="A field photographer frames the mushroom and the log it is growing on." loading="lazy" />
+        <Image src={photographInPlace} widths={[360, 540, 960]} width={540} height={Math.round(540*photographInPlace.height/photographInPlace.width)} sizes="(max-width: 700px) 90vw, 380px" alt="A field photographer frames the mushroom and the log it is growing on." loading="lazy" />
         <figcaption><strong>Illustration.</strong> Keep the mushroom and what it’s growing on in the frame.</figcaption>
       </figure>
     </li>
@@ -69,7 +69,7 @@ const tour = [
     </li>
     <li class="illustrated-step"><div><span class="mv-guide-when">Before the next one</span><h3>Its own container, with its slip</h3><p>A separate compartment, waxed-paper wrap or bag for each collection, with the slip inside. I use tackle boxes: one collection per compartment, and I almost never have a mix-up at this stage. Note anything you won’t see later: smell, latex colour, a bruise that’s fading, the tree it was under.</p></div>
       <figure>
-        <Image src={separateCompartment} widths={[360, 540, 960]} sizes="(max-width: 700px) 90vw, 380px" alt="The specimen and its numbered slip share one compartment in a divided box." loading="lazy" />
+        <Image src={separateCompartment} widths={[360, 540, 960]} width={540} height={Math.round(540*separateCompartment.height/separateCompartment.width)} sizes="(max-width: 700px) 90vw, 380px" alt="The specimen and its numbered slip share one compartment in a divided box." loading="lazy" />
         <figcaption><strong>Illustration.</strong> Keep the slip in the same compartment as the specimen.</figcaption>
       </figure>
     </li>

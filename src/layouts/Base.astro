@@ -125,7 +125,7 @@ import { contactEmail, donateUrl, inaturalistProfile, mycogeekyYouTube, mycoview
         <h2>Support</h2>
         {shopUrl && <a href={shopUrl}>Shop <span class="ds-where">Etsy</span></a>}
         {donateUrl && <a href={donateUrl}>Donate <span class="ds-where">PayPal</span></a>}
-        {contactEmail ? <a href={`mailto:${contactEmail}`}>{contactEmail}</a> : <a href={inaturalistProfile}>Message us on iNaturalist</a>}
+        {contactEmail ? <><Fragment set:html={'<!--email_off-->'} /><a href={`mailto:${contactEmail}`}>{contactEmail}</a><Fragment set:html={'<!--/email_off-->'} /></> : <a href={inaturalistProfile}>Message us on iNaturalist</a>}
       </nav>
     </div>
     <div class="ds-footer-base">

@@ -59,7 +59,7 @@ const { data: sheet } = await loadFeaturedSheet();
       <p><a class="hp-link" href="/learn/">Try a different way of looking</a></p>
     </div>
     <figure class="hp-print">
-      <Image src={curious} alt="Detailed purple gills of a wild mushroom seen from below" widths={[460, 800]} sizes="(max-width: 760px) 92vw, 42vw" loading="lazy" />
+      <Image src={curious} alt="Detailed purple gills of a wild mushroom seen from below" widths={[460, 800]} width={800} height={Math.round(800*curious.height/curious.width)} quality={72} sizes="(max-width: 760px) 92vw, 42vw" loading="lazy" />
       <figcaption>Look closer: the details change the story.</figcaption>
     </figure>
   </section>

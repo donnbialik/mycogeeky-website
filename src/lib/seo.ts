@@ -16,7 +16,7 @@ const SEGMENT_NAMES: Record<string, string> = {
   'one-place': 'One Place', about: 'About', privacy: 'Privacy', 'research-navigator': 'Research Navigator',
 };
 
-const sameAs = [mycoviewYouTube, mycogeekyYouTube, podcastUrl, inaturalistProfile, shopUrl, 'https://www.mycogeeky.com/'].filter(Boolean);
+const sameAs = [mycoviewYouTube, mycogeekyYouTube, podcastUrl, inaturalistProfile, shopUrl].filter(Boolean);
 
 const organization = {
   '@type': 'Organization', '@id': ORG_ID, name: 'MycoView', url: `${SITE}/`,

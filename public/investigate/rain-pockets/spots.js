@@ -70,6 +70,19 @@ const st = document.createElement('style'); st.textContent = `
 .spback{align-self:flex-start;display:inline-block;font-size:14px;font-weight:600;color:var(--accent);text-decoration:none;padding:8px 10px 8px 0;margin:-8px 0 -4px}.spback:hover{text-decoration:underline}
 /* the whole row opens the spot, like an iPhone list */
 .board tbody tr{cursor:pointer}
+.mine{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--surface)}
+.mine .mh{display:flex;align-items:center;gap:8px;justify-content:space-between}.mine .mh b{font-size:15px}
+.mine .ml{font-size:15px;margin:6px 0 8px;color:var(--ink)} .mine .who{font-size:12.5px;color:var(--muted)} .mine .who button{font-size:12.5px;padding:0 4px;border:0;background:none;color:var(--accent);min-height:0}
+.mx{border:0;background:none;color:var(--muted);font-size:13px;padding:4px 0;min-height:0}
+.mrad{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}.mrad button{min-height:30px;padding:0 12px;border-radius:999px;font-size:13px}.mrad button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.mmo{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;align-items:end;height:46px;margin:6px 0 2px}.mmo i{display:block;background:var(--good);border-radius:3px 3px 0 0;min-height:2px;opacity:.85}
+.mmol{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;font-size:10.5px;color:var(--muted);text-align:center}
+.mconn{display:flex;gap:8px;margin-top:8px}.mconn input{flex:1;min-width:0}.mconn button{white-space:nowrap}
+.fday{border-bottom:1px solid var(--line);padding:8px 0}.fday summary{cursor:pointer;list-style:none;font-size:14px;line-height:1.4}.fday summary::-webkit-details-marker{display:none}
+.fday summary b{font-weight:600}.fday summary .sub2{display:block}.fday .sp{margin:6px 0 2px;font-size:13.5px;line-height:1.6}
+.msug{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 14px;background:var(--surface)}
+.msi{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.msi:first-of-type{border-top:0}.msi>span{flex:1;min-width:0}.msi .sub2{display:block}
+.sub2.mine{color:var(--good)}
 .empty-state{padding:26px;text-align:center;color:var(--muted)} .empty-state p{max-width:60ch;margin:6px auto 14px}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
 .shead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:4px 0 10px}.stitle{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
@@ -326,6 +339,7 @@ async function renderBoard() {
       <label class="inline">Sort <select id="sortSel">${[['name', 'Name'], ['ol', 'Best outlook today'], ['d7', 'Most rain, 7 days'], ['soak', 'Most recent soaking'], ['soil', 'Warmest soil'], ['fc', 'Most rain coming']].map(([k, l]) => `<option value="${k}"${k === sortKey ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       ${groups.length ? `<label class="inline">Group <select id="grpSel"><option value="">All</option>${groups.map(g => `<option${g === group ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></label>` : ''}
       <span class="grow"></span><span class="hint" id="boardMsg" style="margin:0"></span><button type="button" id="refreshBtn">Refresh</button></div>
+    <div id="mineSug"></div>
     <div class="tablewrap"><table class="stack board"><thead><tr><th>Spot</th><th>Outlook<button type="button" class="mv-i" data-help="outlook" aria-label="How the fruiting outlook works" aria-expanded="false" aria-controls="mv-pop">i</button></th><th class="num">Past 24 h<button type="button" class="mv-i" data-help="radar1" aria-label="About the radar columns" aria-expanded="false" aria-controls="mv-pop">i</button></th><th class="num">Past 7 days</th><th>Last rain</th><th>Last soaking<button type="button" class="mv-i" data-help="soaking" aria-label="What is a soaking?" aria-expanded="false" aria-controls="mv-pop">i</button></th><th class="num">30 days</th><th class="num">Soil<button type="button" class="mv-i" data-help="soil" aria-label="About soil temperature" aria-expanded="false" aria-controls="mv-pop">i</button></th><th>Next 7 days<button type="button" class="mv-i" data-help="fc" aria-label="About the forecast" aria-expanded="false" aria-controls="mv-pop">i</button></th></tr></thead><tbody id="boardBody"></tbody></table></div>
     <p class="note">Past 24 h and 7 days: 1 km radar at each spot. Last rain, soaking, 30 days and soil: IEM’s daily analysis on a ~14 km grid, so spots a few km apart can show the same values. Forecast: Open-Meteo.</p>`
     : `<div class="empty-state"><h3>No spots saved yet</h3><p>Save the places you hunt to see, side by side, how much rain each got, when each last had a real soaking, how cold the soil is and what rain is coming. Search above, tap a place on the map and choose “Save as one of my spots”, or save a pocket from the map’s results.</p><button type="button" class="primary" id="exampleSpots">Add two example spots</button></div>`}
@@ -335,7 +349,7 @@ async function renderBoard() {
         <label><span>Flag a dry spell after</span><select id="setDry">${[7, 10, 14, 21, 30].map(x => `<option value="${x}"${x === set.dry ? ' selected' : ''}>${x} days without a soaking</option>`).join('')}</select></label>
         <label><span>Flag soil colder than</span><select id="setSoil">${[35, 40, 45, 50, 55].map(x => `<option value="${x}"${x === set.soil ? ' selected' : ''}>${fT(x)}</option>`).join('')}</select></label>
         ${LN ? `<label class="inline" style="align-self:end"><input type="checkbox" id="setRemind"${set.remind ? ' checked' : ''}> <span>Morning reminders when a spot looks prime</span></label>` : ''}
-        <label><span>Your iNaturalist username<button type="button" class="mv-i" data-help="inat" aria-label="Why the username?" aria-expanded="false" aria-controls="mv-pop">i</button></span><input type="text" id="setInat" value="${esc(set.inat)}" placeholder="optional" autocapitalize="off" spellcheck="false"></label>
+        <label><span>Your iNaturalist username<button type="button" class="mv-i" data-help="inat" aria-label="Why the username?" aria-expanded="false" aria-controls="mv-pop">i</button></span><input type="text" id="setInat" value="${esc(set.inat)}" placeholder="optional" autocapitalize="off" autocorrect="off" spellcheck="false"><span class="hs" id="inatMsg" aria-live="polite"></span></label>
       </div>
       <div class="row" style="margin-top:12px"><button type="button" id="expBtn">Export spots (file)</button><label class="inline" style="cursor:pointer"><span class="mini" style="border:1px solid var(--line);border-radius:5px;padding:7px 12px;background:var(--surface-2)">Import spots…</span><input type="file" id="impFile" accept=".json,application/json" style="display:none"></label><span class="hint" id="impMsg" style="margin:0"></span></div>
       <p class="hint">Spots are kept only in this browser. Export makes a file you can open on another phone or computer with Import; nothing is sent to MycoView.</p>
@@ -353,7 +367,7 @@ async function renderBoard() {
     rows.sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0; });
     $('#boardBody').onclick = e => { if (e.target.closest('a, button, input, select, summary, label, .mv-i')) return; const a = e.target.closest('tr') && e.target.closest('tr').querySelector('.nm a'); if (a) location.hash = a.getAttribute('href'); };
     $('#boardBody').innerHTML = rows.map(({ s, sm, f, r }) => `<tr>
-      <td data-l="Spot" class="nm"><a href="#spot-${esc(s.id)}">${esc(s.name)}</a>${s.group ? `<span class="sub2 grp">${esc(s.group)}</span>` : ''}${NEX ? ` ${qBadge(radarQuality(s, f ? f.elev : null))}` : ''}${sm ? flagHtml(flagsFor(sm, f)) : ''}</td>
+      <td data-l="Spot" class="nm"><a href="#spot-${esc(s.id)}">${esc(s.name)}</a>${s.group ? `<span class="sub2 grp">${esc(s.group)}</span>` : ''}${mineLine(s)}${NEX ? ` ${qBadge(radarQuality(s, f ? f.elev : null))}` : ''}${sm ? flagHtml(flagsFor(sm, f)) : ''}</td>
       <td data-l="Outlook">${outlookCell(outs.get(s.id))}</td>
       <td class="num" data-l="Past 24 h"><span class="big">${r ? fIn(r.d1) : radar === null ? '…' : '—'}</span></td>
       <td class="num" data-l="Past 7 days"><span class="big">${r ? fIn(r.d7) : radar === null ? '…' : '—'}</span></td>
@@ -374,6 +388,9 @@ async function renderBoard() {
     (radar ? Promise.resolve(radar) : loadRadar(list, f => msg(`Reading 1 km radar… ${Math.round(f * 100)}%`))).then(v => { radar = v; if (run === boardRun) drawRows(); }).catch(() => { radar = {}; if (run === boardRun) drawRows(); }),
   ]);
   if (run !== boardRun) return;
+  $('#mineSug').innerHTML = sugHtml();
+  const offM = MINE.on(() => { if (run !== boardRun) { offM(); return; } drawRows(); $('#mineSug').innerHTML = sugHtml(); });
+  if (MINE.state().connected) { if (!MINE.state().have) MINE.load().catch(() => {}); else MINE.refreshIfStale(); }
   if (OL) { await OL.dewFor(list).catch(() => {}); await Promise.all(list.map(s => outlookFor(s, raws.get(s.id)).then(o => outs.set(s.id, o)).catch(() => {}))); if (run !== boardRun) return; drawRows(); scheduleReminders(list, outs); }
   const th = sums.size ? [...sums.values()][0].through : null;
   msg(`Radar to ${radar && radar._end ? RP.niceDate(radar._end, true) : '—'} · daily history to ${th ? (th === today() ? 'today so far' : dShort(th)) : '—'}`);
@@ -387,7 +404,7 @@ function wireAdd() {
 function wireSettings() {
   const upd = () => { set = { soak: +$('#setSoak').value, dry: +$('#setDry').value, soil: +$('#setSoil').value, inat: $('#setInat').value.trim().replace(/^@/, ''), remind: !!($('#setRemind') && $('#setRemind').checked) }; store.set('rain.spotSettings', set); };
   ['#setSoak', '#setDry', '#setSoil'].forEach(id => $(id).addEventListener('change', () => { upd(); renderBoard(); }));
-  $('#setInat').addEventListener('change', upd);
+  $('#setInat').addEventListener('change', async () => { upd(); const q = $('#setInat').value.trim(); if (!q) { MINE.disconnect(); return; } const u = await MINE.connect(q).catch(() => undefined); const m = $('#inatMsg'); if (m) m.textContent = u ? `Connected as ${u.login}` : u === null ? `No iNaturalist user called “${q}”` : 'iNaturalist isn’t reachable right now'; if (u) { $('#setInat').value = u.login; upd(); } });
   if ($('#setRemind')) $('#setRemind').addEventListener('change', async e => { if (e.target.checked && LN) { try { const r = await LN.requestPermissions(); if (r.display !== 'granted') { e.target.checked = false; } } catch (x) { e.target.checked = false; } } upd(); renderBoard(); });
   $('#expBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ kind: 'mycoview-rain-spots', version: 1, exported: new Date().toISOString(), spots, settings: set }, null, 1)], { type: 'application/json' }));
     a.download = `mycoview-spots-${today()}.json`; document.body.appendChild(a); a.click(); a.remove(); };
@@ -456,7 +473,7 @@ async function renderSpot(sp) {
     <div class="shead"><div class="stitle"><h2>${esc(sp.name)}</h2>${sp.group ? `<span class="tag">${esc(sp.group)}</span>` : ''}<span id="qBadge"></span></div>
       <details class="more"><summary aria-label="More options for this spot">⋯</summary><div class="menu"><button type="button" id="spMap">Rain map around here</button><a href="/investigate/plan-a-visit/?lat=${sp.lat}&lng=${sp.lon}&label=${encodeURIComponent(sp.name)}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${sp.lat}&lng=${sp.lon}&radius=1&taxon_id=${FUNGI}" target="_blank" rel="noopener">Fungi found here (iNaturalist)</a><hr><button type="button" class="cp" data-v="${ll}">Copy coordinates</button><button type="button" id="spGauge">Enter my gauge reading</button><button type="button" id="spEdit">Rename or regroup</button><button type="button" id="spDel">Delete spot</button></div></details></div>
     <div class="hero" id="spHero" role="button" tabindex="0" aria-label="Open the rain map around ${esc(sp.name)}"><div class="hmap" id="heroMap"></div><div class="nowchips" id="nowChips"></div><span class="hcoord">${ll}</span></div>
-    <div id="spFlags"></div><div id="spOutlook"></div></section>
+    <div id="spFlags"></div><div id="spOutlook"></div><div id="spMine"></div></section>
   <nav class="stabs" role="tablist" aria-label="Spot details">${[['rain', 'Rain', '<path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/>'], ['weather', 'Weather', '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>'], ['soil', 'Soil', '<path d="M3 10h18M3 15h18M3 20h18M8 10V4M16 10V6"/>'], ['insights', 'Insights', '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>']].map(([k, l, ic]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === spotTab}" aria-controls="tab-${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg>${l}</button>`).join('')}</nav>
 
   <div class="tabp" id="tab-rain" role="tabpanel">
@@ -696,28 +713,126 @@ function drawBars(rows) {
     showTip(e, `<b>${esc(full(b.k))}</b>${partial ? ' (so far)' : ''}<br>${fIn(b.rain + b.snow)}${b.snow >= 0.01 ? ` (${fIn(b.snow)} snow or sleet)` : ''}<br>normal ${fIn(b.n)}`); };
   el.onmouseleave = hideTip;
 }
-async function loadFinds(sp, rows, f, run) {
-  const box = $('#finds'); S_finds = [];
-  if (!set.inat) { box.innerHTML = `<p class="note">Add your iNaturalist username under <a href="#spots">My spots → Settings</a> to mark your fungi finds within 1 km of this spot on the calendar, with how much rain fell in the two weeks before each.</p>`; return; }
-  box.innerHTML = '<p class="note">Loading your finds…</p>';
-  try { const d = await getJ(`${INAT}/v1/observations?user_login=${encodeURIComponent(set.inat)}&taxon_id=${FUNGI}&lat=${sp.lat}&lng=${sp.lon}&radius=1&d1=2019-01-15&per_page=200&order_by=observed_on&order=desc`, 2);
-    if (run !== spotRun) return;
-    const obs = (d.results || []).filter(o => o.observed_on), byDay = new Map(); obs.forEach(o => { const a = byDay.get(o.observed_on) || []; a.push(o); byDay.set(o.observed_on, a); });
-    const byD = new Map(rows.map(r => [r.date, r])), idx = new Map(rows.map((r, i) => [r.date, i]));
-    S_finds = [...byDay.keys()].map(date => { const i = idx.get(date); if (i == null) return { date, obs: byDay.get(date) };
-      const before = rows.slice(Math.max(0, i - 14), i), r14 = before.reduce((a, r) => a + (r.p || 0), 0), S = storms(rows.slice(Math.max(0, i - 90), i)), ls = [...S].reverse().find(s => s.total >= set.soak), r0 = byD.get(date);
-      return { date, obs: byDay.get(date), r14, soakAgo: ls ? dayDiff(ls.end, date) : null, soil: r0 && r0.shi != null ? (r0.shi + r0.slo) / 2 : null }; });
-    drawCal(rows, f, S_finds);
-    if (!S_finds.length) { box.innerHTML = `<p class="note">No fungi records by ${esc(set.inat)} within 1 km of this spot since 2019.</p>`; return; }
-    const withS = S_finds.filter(x => x.soakAgo != null).map(x => x.soakAgo).sort((a, b) => a - b), med = withS.length ? withS[Math.floor(withS.length / 2)] : null;
-    box.innerHTML = `${S_finds.length >= 4 && med != null ? `<p class="finding">On the ${S_finds.length} days you recorded fungi here, the last soaking (${fIn(set.soak)} or more) had typically ended <b>${med} days</b> earlier.</p>` : ''}
-      <div class="tablewrap" style="max-height:360px"><table class="stack"><thead><tr><th>Date</th><th>What you found</th><th class="num">Rain in 14 days before</th><th class="num">Days since a soaking</th><th class="num">Soil that day</th></tr></thead><tbody>${S_finds.slice(0, 60).map(x => `<tr>
-        <td data-l="Date" style="white-space:nowrap">${dShort(x.date)} ${x.date.slice(0, 4)}</td>
-        <td data-l="Found">${x.obs.slice(0, 4).map(o => `<a href="https://www.inaturalist.org/observations/${o.id}" target="_blank" rel="noopener"><i>${esc(o.taxon ? o.taxon.name : 'Unknown')}</i></a>`).join(', ')}${x.obs.length > 4 ? ` +${x.obs.length - 4} more` : ''}</td>
-        <td class="num" data-l="Rain 14 days before">${x.r14 != null ? fIn(x.r14) : '—'}</td><td class="num" data-l="Days since soaking">${x.soakAgo != null ? x.soakAgo : '90+'}</td><td class="num" data-l="Soil">${fT(x.soil)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="note">Records by ${esc(set.inat)} within 1 km, one row per day, newest first. Rain and soil are from IEM’s daily analysis (~14 km grid). These describe your trips; they don’t show what makes fungi fruit.</p>`;
-  } catch (e) { if (run === spotRun) box.innerHTML = '<p class="note">iNaturalist isn’t reachable right now.</p>'; }
+/* ---------- your iNaturalist finds (myfinds.js) ---------- */
+const MINE = RP.mine;
+let mineR = +(store.get('rain.mineR') || 1), mineRedraw = null, mineSug = [];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const yr = d => d.slice(0, 4), dLong = d => `${dShort(d)} ${yr(d)}`;
+const connectForm = () => `<form class="mconn" data-mconn><input type="text" name="u" placeholder="iNaturalist username" value="${esc(set.inat || '')}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="iNaturalist username"><button type="submit" class="primary">Connect</button></form><p class="hs mmsg" aria-live="polite"></p>`;
+function mineLine(s) {
+  const st = MINE.state(); if (!st.connected || !st.have) return '';
+  const d = MINE.near(s.lat, s.lon, mineR); if (!d.length) return '';
+  return `<span class="sub2 mine">You: ${d.length} day${d.length === 1 ? '' : 's'} with fungi · last ${dLong(d[0].date)}</span>`;
 }
+function sugHtml() {
+  const st = MINE.state();
+  if (!st.connected) return store.get('rain.mineNo') ? '' : `<div class="msug"><div class="mh" style="display:flex;justify-content:space-between;align-items:center"><b>Find your collecting spots automatically</b><button type="button" class="mx" data-mine-no>Not now</button></div><p class="hs" style="margin:4px 0 0">Connect your iNaturalist account and Rain Pockets will suggest the places you find fungi most, and show your finds on each spot.</p>${connectForm()}</div>`;
+  if (!st.have) return st.loading ? `<div class="msug"><p class="hs" style="margin:0">Loading your iNaturalist fungi records… ${st.loading.done ? `${st.loading.done.toLocaleString()} of ${(st.loading.total || 0).toLocaleString()}` : ''}</p></div>` : '';
+  mineSug = MINE.suggestions(spots); if (!mineSug.length) return '';
+  return `<div class="msug"><b>Places you collect that aren’t saved yet</b>${mineSug.map(x => `<div class="msi"><span><b>${esc(x.name)}</b><span class="sub2">${x.days} days with fungi · last ${dLong(x.last)}</span></span><button type="button" class="primary" data-sug-add="${esc(x.key)}">Add</button><button type="button" data-sug-hide="${esc(x.key)}">Hide</button></div>`).join('')}
+    <p class="hs" style="margin:6px 0 0">From your own iNaturalist records (about 1 km areas, at least 5 days). Places named like a house, home or yard are never suggested.</p></div>`;
+}
+function mineCard(sp) {
+  const st = MINE.state();
+  if (!st.connected) return store.get('rain.mineNo') ? '' : `<div class="mine"><div class="mh"><b>Your finds here</b><button type="button" class="mx" data-mine-no>Not now</button></div><p class="hs" style="margin:4px 0 0">Connect your iNaturalist account to see the days you found fungi at this spot and the conditions before them.</p>${connectForm()}</div>`;
+  const who = `<span class="who">${esc(st.login)} · ${(st.have || 0).toLocaleString()} fungi records<button type="button" data-mine-change>Change</button></span>`;
+  if (!st.have) return `<div class="mine"><div class="mh"><b>Your finds here</b>${who}</div><p class="hs">Loading your iNaturalist fungi records… ${st.loading && st.loading.done ? `${st.loading.done.toLocaleString()} of ${(st.loading.total || 0).toLocaleString()}` : ''}</p></div>`;
+  const days = MINE.near(sp.lat, sp.lon, mineR), n = days.reduce((a, d) => a + d.obs.length, 0);
+  const chips = `<div class="mrad" role="group" aria-label="How far from the pin">${[0.5, 1, 2, 5].map(r => `<button type="button" data-mine-r="${r}" aria-pressed="${r === mineR}">${r} km</button>`).join('')}</div>`;
+  if (!days.length) return `<div class="mine"><div class="mh"><b>Your finds here</b>${who}</div>${chips}<p class="ml">None of your fungi records are within ${mineR} km of this pin${mineR < 5 ? '. Try a wider circle.' : '.'}</p></div>`;
+  const byM = Array(12).fill(0); days.forEach(d => byM[+d.date.slice(5, 7) - 1]++); const mx = Math.max(...byM), best = byM.indexOf(mx);
+  return `<div class="mine"><div class="mh"><b>Your finds here</b>${who}</div>${chips}
+    <p class="ml"><b>${days.length}</b> day${days.length === 1 ? '' : 's'} with fungi (${n} records) · last <b>${dLong(days[0].date)}</b>${days.length >= 4 ? ` · most in ${MON[best]}` : ''}</p>
+    <div class="mmo" aria-hidden="true">${byM.map(c => `<i style="height:${mx ? Math.max(2, Math.round(44 * c / mx)) : 2}px${c ? '' : ';opacity:.25'}"></i>`).join('')}</div><div class="mmol" aria-hidden="true">${MON.map(m => `<span>${m[0]}</span>`).join('')}</div>
+    <button type="button" data-mine-see style="margin-top:10px">See each day and the rain before it</button></div>`;
+}
+/* same time of year, past years: your finds near today's date, and how the weather before them compares with now */
+const WIN = 14, med = a => { const b = a.filter(v => v != null).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
+function nowCond(rows) {
+  const hist = rows.filter(r => r.date < today()); if (!hist.length) return null;
+  const r14 = hist.slice(-14).reduce((a, r) => a + (r.p || 0), 0), ls = [...storms(hist.slice(-90))].reverse().find(x => x.total >= set.soak), sr = hist.filter(r => r.shi != null && r.slo != null).at(-1);
+  return { r14, soakAgo: ls ? dayDiff(ls.end, today()) : null, soil: sr ? (sr.shi + sr.slo) / 2 : null };
+}
+function inSeason(date) { const t = new Date(today() + 'T00:00:00Z'), [y, m, d] = date.split('-').map(Number);
+  return [-1, 0, 1].some(k => Math.abs((Date.UTC(t.getUTCFullYear() + k, m - 1, d) - t.getTime()) / 864e5) <= WIN) && +yr(date) < t.getUTCFullYear(); }
+function likeNow(c, n) { // compares one find day's run-up with now
+  const bits = []; let ok = 0, tot = 0;
+  if (c.r14 != null && n.r14 != null) { tot++; const dr = c.r14 - n.r14, same = Math.abs(dr) <= Math.max(0.4, 0.35 * n.r14); if (same) ok++; bits.push(same ? 'similar rain' : dr > 0 ? 'wetter then' : 'drier then'); }
+  if (c.soakAgo != null && n.soakAgo != null) { tot++; const same = Math.abs(c.soakAgo - n.soakAgo) <= 3; if (same) ok++; bits.push(same ? 'soaking about as recent' : c.soakAgo > n.soakAgo ? 'soaking was longer ago' : 'soaking was more recent'); }
+  if (c.soil != null && n.soil != null) { tot++; const same = Math.abs(c.soil - n.soil) <= 4; if (same) ok++; bits.push(same ? 'similar soil temp' : c.soil > n.soil ? 'warmer soil then' : 'cooler soil then'); }
+  return { tag: !tot ? '' : ok === tot ? 'close match' : ok >= tot / 2 ? 'partly like now' : 'different from now', ok, tot, bits };
+}
+const gap = (c, n) => { const z = []; // how far a find day's run-up was from now, in "close enough" units (1 = edge of similar)
+  if (c.r14 != null && n.r14 != null) z.push(Math.abs(c.r14 - n.r14) / Math.max(0.4, 0.35 * n.r14));
+  if (c.soakAgo != null && n.soakAgo != null) z.push(Math.abs(c.soakAgo - n.soakAgo) / 3);
+  if (c.soil != null && n.soil != null) z.push(Math.abs(c.soil - n.soil) / 4);
+  return z.length >= 2 ? z.reduce((a, b) => a + b, 0) / z.length : null; };
+function analogHtml(finds, n) {
+  if (!n) return '';
+  const near = finds.filter(f => inSeason(f.date)), wd = (a, b) => a === b ? dShort(a) : `${dShort(a)}–${dShort(b)}`;
+  const t = new Date(today() + 'T00:00:00Z'), span = wd(ymd(new Date(t.getTime() - WIN * 864e5)), ymd(new Date(t.getTime() + WIN * 864e5)));
+  if (!near.length) return `<div class="mine"><div class="mh"><b>Around this date in past years</b></div><p class="hs" style="margin:6px 0 0">No fungi records of yours within ${mineR} km between ${span} in earlier years.</p></div>`;
+  const cond = f => ({ r14: f.r14, soakAgo: f.soakAgo, soil: f.soil }), rated = near.filter(f => f.r14 != null).map(f => likeNow(cond(f), n));
+  const close = rated.filter(l => l.tag === 'close match').length, mR = med(near.map(f => f.r14)), mS = med(near.map(f => f.soakAgo)), mT = med(near.map(f => f.soil));
+  const byY = new Map(); near.forEach(f => { const y = yr(f.date); if (!byY.has(y)) byY.set(y, []); byY.get(y).push(f); });
+  const nowTxt = `${fIn(n.r14)} of rain in the last 14 days${n.soakAgo != null ? `, last soaking ${n.soakAgo === 0 ? 'today' : `${n.soakAgo} day${n.soakAgo === 1 ? '' : 's'} ago`}` : ', no soaking in 90 days'}${n.soil != null ? `, soil ${fT(n.soil)}` : ''}`;
+  const sum = rated.length >= 2 ? `Typical run-up on your find days in this window: ${fIn(mR)} of rain in the 2 weeks before${mS != null ? `, soaking ${mS} days before` : ''}${mT != null ? `, soil ${fT(mT)}` : ''}. ${close ? `${close} of ${rated.length} find days had a run-up close to now.` : 'None of those find days had a run-up close to now.'}` : '';
+  const sp = x => [...new Set(x.obs.map(o => o.taxon.name).filter(Boolean))];
+  const best = near.map(f => ({ f, g: gap(cond(f), n) })).filter(x => x.g != null).sort((a, b) => a.g - b.g)[0];
+  const bestTxt = best ? `<p class="ml">Closest to now: <b>${dShort(best.f.date)} ${yr(best.f.date)}</b> (${best.f.obs.length} record${best.f.obs.length === 1 ? '' : 's'}: ${sp(best.f).slice(0, 3).map(nm => `<i>${esc(nm)}</i>`).join(', ')}) with ${fIn(best.f.r14)} of rain before${best.f.soakAgo != null ? `, soaking ${best.f.soakAgo} d before` : ''}${best.f.soil != null ? `, soil ${fT(best.f.soil)}` : ''}${best.g > 1 ? ' — still not very close' : ''}.</p>` : '';
+  const yrs = [...byY.entries()].sort((a, b) => b[0] - a[0]).map(([y, fs]) => `<details class="fday"${byY.size <= 2 ? ' open' : ''}><summary><b>${y}</b> · ${fs.length} day${fs.length === 1 ? '' : 's'} with fungi <span class="sub2">${wd(fs.at(-1).date, fs[0].date)} · ${(k => `${k} kind${k === 1 ? '' : 's'}`)(new Set(fs.flatMap(sp)).size)}${(c => c ? ` · ${c} close to now` : '')(fs.filter(f => f.r14 != null && likeNow(cond(f), n).tag === 'close match').length)}</span></summary>
+    ${fs.map(f => { const l = f.r14 != null ? likeNow(cond(f), n) : { tag: '', bits: [] }, names = sp(f);
+      return `<div class="sp"><b>${dShort(f.date)}</b> · ${f.obs.length} record${f.obs.length === 1 ? '' : 's'}${l.tag ? ` · <b>${l.tag}</b>` : ''}<span class="sub2">${f.r14 != null ? `${fIn(f.r14)} rain before${f.soakAgo != null ? `, soaking ${f.soakAgo} d before` : ''}${f.soil != null ? `, soil ${fT(f.soil)}` : ''}${l.bits.length ? ` (${l.bits.join(', ')})` : ''}` : 'no weather for that day'}</span>
+      ${names.slice(0, 5).map(nm => `<i>${esc(nm)}</i>`).join(', ')}${names.length > 5 ? ` +${names.length - 5} more` : ''}</div>`; }).join('')}</details>`).join('');
+  return `<div class="mine"><div class="mh"><b>Around this date in past years</b></div><p class="hs" style="margin:2px 0 6px">${span}, within ${mineR} km. <b>Now:</b> ${nowTxt}.</p>${sum ? `<p class="ml">${sum}</p>` : ''}${bestTxt}${yrs}
+    <p class="hs" style="margin:6px 0 0">“Close match” means rain, soaking timing and soil temperature were all near today’s. It compares conditions on days you went, not what makes fungi fruit.</p></div>`;
+}
+function findsList(st, finds) {
+  if (!st.connected) return `<p class="note">Connect your iNaturalist account (on the spot’s main view, or under My spots → Settings) to list your finds here.</p>`;
+  if (!st.have) return '<p class="note">Loading your finds…</p>';
+  if (!finds.length) return `<p class="note">None of your fungi records are within ${mineR} km of this pin.</p>`;
+  const withS = finds.filter(x => x.soakAgo != null).map(x => x.soakAgo).sort((a, b) => a - b), med = withS.length ? withS[Math.floor(withS.length / 2)] : null;
+  const day = x => `<details class="fday"><summary><b>${dLong(x.date)}</b> · ${x.obs.length} record${x.obs.length === 1 ? '' : 's'}<span class="sub2">${x.r14 != null ? `${fIn(x.r14)} of rain in the 2 weeks before` : 'rain before: not available'}${x.soakAgo != null ? ` · last soaking ${x.soakAgo === 0 ? 'that day' : `${x.soakAgo} day${x.soakAgo === 1 ? '' : 's'} before`}` : ' · no soaking in the 90 days before'}${x.soil != null ? ` · soil ${fT(x.soil)}` : ''}</span></summary>
+      <div class="sp">${x.obs.map(o => `<a href="https://www.inaturalist.org/observations/${o.id}" target="_blank" rel="noopener"><i>${esc(o.taxon.name || 'Unknown')}</i></a>`).join(', ')}</div></details>`;
+  return `${finds.length >= 4 && med != null ? `<p class="finding">On the ${finds.length} days you recorded fungi within ${mineR} km, the last soaking (${fIn(set.soak)} or more) had typically ended <b>${med} days</b> earlier.</p>` : ''}
+    ${finds.slice(0, 30).map(day).join('')}${finds.length > 30 ? `<details class="fday"><summary><b>Show ${finds.length - 30} more days</b></summary>${finds.slice(30).map(day).join('')}</details>` : ''}
+    <p class="note">Your records within ${mineR} km, newest first; tap a day for what you found. Rain and soil temperature are from IEM’s daily analysis (~14 km grid). These describe your trips; they don’t show what makes fungi fruit.</p>`;
+}
+async function loadFinds(sp, rows, f, run) {
+  const byD = new Map(rows.map(r => [r.date, r])), idx = new Map(rows.map((r, i) => [r.date, i]));
+  const draw = () => {
+    if (run !== spotRun) return;
+    const st = MINE.state(), days = st.connected && st.have ? MINE.near(sp.lat, sp.lon, mineR) : [];
+    S_finds = days.map(({ date, obs }) => { const i = idx.get(date); if (i == null) return { date, obs };
+      const before = rows.slice(Math.max(0, i - 14), i), r14 = before.reduce((a, r) => a + (r.p || 0), 0), S = storms(rows.slice(Math.max(0, i - 90), i)), ls = [...S].reverse().find(s => s.total >= set.soak), r0 = byD.get(date);
+      return { date, obs, r14, soakAgo: ls ? dayDiff(ls.end, date) : null, soil: r0 && r0.shi != null ? (r0.shi + r0.slo) / 2 : null }; });
+    const m = $('#spMine'); if (m) m.innerHTML = mineCard(sp) + (st.connected && st.have ? analogHtml(S_finds, nowCond(rows)) : '');
+    drawCal(rows, f, S_finds); const box = $('#finds'); if (box) box.innerHTML = findsList(st, S_finds);
+  };
+  mineRedraw = draw; draw();
+  const off = MINE.on(() => { if (run !== spotRun) { off(); return; } draw(); });
+  if (MINE.state().connected) { if (!MINE.state().have) MINE.load().catch(() => {}); else MINE.refreshIfStale(); }
+}
+// one set of handlers for the connect forms, radius chips, suggestions and dismissals
+document.addEventListener('submit', async e => {
+  const fm = e.target.closest && e.target.closest('form[data-mconn]'); if (!fm) return; e.preventDefault();
+  const q = fm.u.value.trim(), msg = fm.nextElementSibling; if (!q) return;
+  msg.textContent = 'Checking…';
+  try { const u = await MINE.connect(q); if (!u) { msg.textContent = `No iNaturalist user called “${q}”. Check the spelling (it's the name after inaturalist.org/people/).`; return; }
+    set.inat = u.login; store.set('rain.spotSettings', set); buzz('success'); msg.textContent = `Connected as ${u.login}. Loading your fungi records…`;
+  } catch (x) { msg.textContent = 'iNaturalist isn’t reachable right now. Try again in a minute.'; }
+});
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-mine-r],[data-mine-no],[data-mine-change],[data-mine-see],[data-sug-add],[data-sug-hide]'); if (!t) return;
+  if (t.dataset.mineR) { mineR = +t.dataset.mineR; store.set('rain.mineR', mineR); if (mineRedraw) mineRedraw(); }
+  else if ('mineNo' in t.dataset) { store.set('rain.mineNo', 1); const c = t.closest('.mine, .msug'); if (c) c.remove(); }
+  else if ('mineChange' in t.dataset) { MINE.disconnect(); set.inat = ''; store.set('rain.spotSettings', set); if (mineRedraw) mineRedraw(); route(); }
+  else if ('mineSee' in t.dataset) { const b = document.querySelector('.stabs button[data-t="insights"]'); if (b) b.click(); setTimeout(() => { const f = $('#finds'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }
+  else if (t.dataset.sugAdd) { const x = mineSug.find(s => s.key === t.dataset.sugAdd); if (!x) return; spots.push({ id: uid(), name: x.name, group: '', lat: x.lat, lon: x.lon, added: today() }); saveSpots(); buzz('success'); radar = null; renderBoard(); }
+  else if (t.dataset.sugHide) { MINE.hide(t.dataset.sugHide); const r = t.closest('.msi'); if (r) r.remove(); }
+});
+// connected before this version (username only): fetch the records once
+if (set.inat && MINE && !MINE.state().connected) MINE.connect(set.inat).catch(() => {});
 
 /* ---------- help text ---------- */
 MVHelp.init({
@@ -727,7 +842,7 @@ MVHelp.init({
   fc: '<b>Forecast</b> from Open-Meteo, blending the main weather models. The percentage is the highest chance of rain in any hour of that day; the amount is the expected total. Forecasts get less reliable after 3 days.',
   ground: '<b>Top 2–3 inches.</b> Modelled soil temperature near the surface right now, and modelled soil moisture 3–9 cm down compared with its own driest and wettest of the last 3 months, from Open-Meteo. A guide to whether the ground is drying out, not a measurement.',
   totals: '<b>Recent totals</b> to the end of yesterday, compared with IEM’s climate normal for the same calendar days. Short periods aren’t given a percentage because one shower swings it.',
-  inat: '<b>iNaturalist username.</b> Optional. Used only on spot pages, to fetch your own fungi records within 1 km of the spot from iNaturalist and line them up with the rain before each. Kept in this browser.',
+  inat: '<b>iNaturalist account.</b> Optional. Rain Pockets downloads your own fungi records from iNaturalist once and keeps them in this browser (or on this phone), then shows your finds on each spot, a “You: 12 days” line on My spots, and suggests the places you collect most. Records whose location you have obscured on iNaturalist are skipped. Nothing about your spots is sent anywhere.',
   split: '<b>Rain, sleet or snow</b> is worked out from the wet-bulb temperature in each hour it fell (air temperature and dew point from IEM’s hourly analysis): 31.5°F or below counts as snow, up to 33°F as sleet or a mix, warmer as rain. It’s an estimate; no free source reports what actually fell at a spot. Amounts are melted water; snow depth uses a typical 10:1 ratio. In the calendar and charts, days with a high of 34°F or less count as snow or sleet.',
   bars: '<b>Rain over time.</b> Days shows the last 60 days with the daily normal as a dashed line; Months the last 14 months; Years each year since 2019. Purple is snow or sleet (melted), on days with a high of 34°F or less; the grey tick is the normal.',
   quality: '<b>Radar coverage</b> grades how high the nearest NEXRAD radar’s lowest beam passes over this spot, from the radar list IEM publishes. The further from the radar, the higher the beam, and the more low rain and snow it misses. Mountains that block the beam aren’t included.',

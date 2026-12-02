@@ -25,8 +25,8 @@
   // and success / warning buzzes when something is saved or deleted (spots.js calls RP.haptic for those).
   var H = null;
   try { var C = window.Capacitor; if (C && C.isNativePlatform && C.isNativePlatform() && C.registerPlugin) H = C.registerPlugin('Haptics'); } catch (e) {}
-  window.RP = window.RP || {};
-  window.RP.haptic = function (k) {
+  // the page replaces window.RP when it loads, so the helper is kept here and attached again once the page is ready
+  function haptic(k) {
     if (!H) return;
     try {
       if (k === 'select') H.selectionChanged();
@@ -37,11 +37,12 @@
   document.addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('.apptabs button, .stabs button, .seg3 button, .ytabs button, .chips button, .chip, #barSeg button, details > summary, input[type=checkbox], input[type=radio]');
     if (!t) return;
-    window.RP.haptic(t.tagName === 'SUMMARY' ? 'light' : 'select');
+    haptic(t.tagName === 'SUMMARY' ? 'light' : 'select');
   }, true);
 
   // Bottom tab bar (Search, Map, My spots, Settings) and a settings sheet, like a native app.
   function build() {
+    (window.RP = window.RP || {}).haptic = haptic;
     if (document.querySelector('.apptabs')) return;
     var nav = document.createElement('nav'); nav.className = 'apptabs'; nav.setAttribute('aria-label', 'Rain Pockets');
     nav.innerHTML = [['search', 'Search'], ['map', 'Map'], ['spots', 'My spots'], ['settings', 'Settings']]
@@ -81,5 +82,6 @@
     });
     window.addEventListener('hashchange', mark); mark();
   }
+  (window.RP = window.RP || {}).haptic = haptic;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
 })();

@@ -1,5 +1,6 @@
 ---
 import Base from '../../../layouts/Base.astro';
+import Photo from '../../../components/Photo.astro';
 ---
 <Base tier="lab" title="Mycology research case studies" description="Follow real mycology research with guided evidence, critical interpretation and links to published methods.">
  <div class="mv-study-page">
@@ -11,7 +12,7 @@ import Base from '../../../layouts/Base.astro';
   <section class="mv-study-workspace">
     <div class="mv-case-index-grid">
      <a class="mv-case-index-card" href="/investigate/case-studies/clathrus-archeri/">
-      <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Clathrus_archeri_100906693.jpg?width=1200" loading="lazy" alt="Clathrus archeri fruiting body with distinctive red arms"/>
+      <Photo src="clathrus-archeri-marcandella.jpg" display={480} loading="lazy" alt="Clathrus archeri fruiting body with distinctive red arms"/>
       <div><span>CASE 001 / DISTRIBUTION & BIODIVERSITY</span><h2>The Case of the Wandering Devil's Fingers</h2><p>How a citizen-science observation in Ukraine extended the documented occurrence record—and why that doesn't necessarily mean the fungus just arrived.</p><strong>Follow the evidence</strong></div>
      </a>
     </div>

@@ -26,3 +26,6 @@ import Photo from '../components/Photo.astro'; // adjust the ../ to the page's f
 - `display` (optional) is the widest the photo appears on desktop, in CSS pixels. The default, 700, suits most photos. Use a smaller number for thumbnails and portraits (e.g. `display={180}`) so phones download less.
 - `quality` (optional) defaults to 72. Logos and line art look better at 90.
 - If the file name is wrong, the build stops with an error naming the missing photo, instead of publishing a broken image.
+
+## Photos by other people
+- `clathrus-archeri-marcandella.jpg`: *Clathrus archeri*, © Matteo Marcandella, CC BY 4.0, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Clathrus_archeri_100906693.jpg) (1280 px copy). Keep the credit line wherever it's shown.

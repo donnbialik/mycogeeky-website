@@ -20,7 +20,7 @@ html[data-tier="field"] body { background: var(--ds-ground); color: var(--ds-ink
 [data-tier="field"] .station-hero .lead { color: var(--ds-ink-muted) !important; font-size: 1.15rem; }
 [data-tier="field"] .station-hero > img { display: block; box-sizing: border-box; width: calc(100% - 2 * clamp(20px, 3vw, 40px)); height: calc(100% - 2 * clamp(20px, 3vw, 40px)); min-height: 300px; margin: clamp(20px, 3vw, 40px); border: 10px solid var(--ds-paper-card); box-shadow: var(--ds-shadow-paper); transform: rotate(.6deg); object-fit: cover; }
 [data-tier="field"] :is(.station-hero-aside) { background: transparent !important; }
-[data-tier="field"] .station-hero :is(.station-text-link, .station-hero-note, .mv-guide-hint) { color: var(--ds-ink) !important; }
+[data-tier="field"] .station-hero :is(.station-text-link, .station-hero-note, .mv-guide-hint, .mv-guide-updated) { color: var(--ds-ink) !important; }
 
 /* ---------- Buttons: black action, outlined secondary, square ---------- */
 [data-tier="field"] :is(.station-button, .mv-primary, .op-button, .station-page .button.primary, .station-page .curiosity-controls .primary, main .mv-news button) {

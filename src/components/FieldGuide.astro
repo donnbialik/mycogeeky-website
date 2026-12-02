@@ -5,6 +5,7 @@
  * Tour steps are passed as data and run by /investigate/guide-tour.js (never opens by itself).
  */
 import Base from '../layouts/Base.astro';
+import { pageDatesFor } from '../lib/seo';
 export type TourStep = { sel?: string; title: string; body: string };
 export type Source = { cite: string; url: string };
 interface Props {
@@ -27,6 +28,8 @@ const toolkitPages = [
   ['footprint', 'Observation Footprint', '/investigate/observation-footprint/'],
 ];
 const pages = nav ?? toolkitPages;
+const { modified } = pageDatesFor(Astro.url.pathname);
+const updated = modified ? new Date(`${modified}T12:00:00Z`).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
 const tourJson = JSON.stringify({ key: tourKey, steps: tour });
 ---
 <Base kind="article" title={title} description={description} tier={Astro.url.pathname.startsWith('/investigate/provisional-taxonomist') ? 'lab' : 'field'}>
@@ -35,6 +38,7 @@ const tourJson = JSON.stringify({ key: tourKey, steps: tour });
 
     <h1 set:html={heading} />
     <p class="lead">{lead}</p>
+    {updated && <p class="mv-guide-updated">Updated <time datetime={modified}>{updated}</time></p>}
     <div class="station-actions"><button type="button" class="station-button" data-tour-start>Take the tour</button><span class="mv-guide-hint" data-tour-hint hidden>New here? The tour takes about a minute.</span></div>
   </div></section>
   <nav class="mv-guide-nav" aria-label={navLabel}>

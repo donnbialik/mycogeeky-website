@@ -6,7 +6,7 @@ import '../styles/sheet.css';
 import '../styles/field.css';
 import '../styles/lab.css';
 import { getImage } from 'astro:assets';
-import { pageJsonLd, type PageKind } from '../lib/seo';
+import { pageJsonLd, pageDatesFor, type PageKind } from '../lib/seo';
 import shareImageSource from '../assets/featured-orange-mushrooms.png';
 
 /** tier: which design tier the page belongs to. 'field' and 'lab' pages show the Field / Lab switch. */
@@ -32,6 +32,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 const shareImage = await getImage({ src: shareImageSource, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 80 });
 const shareImageUrl = new URL(shareImage.src, Astro.site);
 const isPrivate = Astro.url.pathname.startsWith('/admin/') || Astro.url.pathname.startsWith('/explorer/') || Astro.url.pathname.startsWith('/404');
+const pageDates = isPrivate ? {} : pageDatesFor(Astro.url.pathname);
 const jsonLd = isPrivate ? '' : pageJsonLd({ path: Astro.url.pathname, title, description, kind: kind ?? (Astro.url.pathname === '/' ? 'home' : 'page'), image: shareImageUrl.href });
 import NewsletterForm from '../components/NewsletterForm.astro';
 import { contactEmail, donateUrl, inaturalistProfile, mycogeekyYouTube, mycoviewYouTube, podcastUrl, shopUrl } from '../data/site';
@@ -47,7 +48,7 @@ import { contactEmail, donateUrl, inaturalistProfile, mycogeekyYouTube, mycoview
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   {tier === 'lab' && <script is:inline>try{var t=localStorage.getItem('mv.labTheme');if(t==='night'||t==='day')document.documentElement.dataset.theme=t;}catch(e){}</script>}
 
-  <meta property="og:type" content="website" />
+  <meta property="og:type" content={kind === 'article' ? 'article' : 'website'} />
   <meta property="og:site_name" content="MycoView" />
   <meta property="og:title" content={pageTitle} />
   <meta property="og:description" content={description} />
@@ -57,6 +58,8 @@ import { contactEmail, donateUrl, inaturalistProfile, mycogeekyYouTube, mycoview
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   {jsonLd && <script type="application/ld+json" is:inline set:html={jsonLd} />}
+  {kind === 'article' && pageDates.published && <meta property="article:published_time" content={pageDates.published} />}
+  {kind === 'article' && pageDates.modified && <meta property="article:modified_time" content={pageDates.modified} />}
   <link rel="stylesheet" href="/fonts/mycoview.css" />
   <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/work-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />

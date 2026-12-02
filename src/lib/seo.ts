@@ -1,5 +1,6 @@
 // Structured data (JSON-LD) for MycoView pages: tells search engines who is behind the site,
 // what kind of page each one is, and where it sits (breadcrumbs). Used by Base and NeoMyco layouts.
+import pageDates from '../data/pageDates.json';
 import { inaturalistProfile, mycogeekyYouTube, mycoviewYouTube, podcastUrl, shopUrl } from '../data/site';
 
 export type PageKind = 'home' | 'about' | 'article' | 'page';
@@ -49,24 +50,31 @@ function breadcrumbs(path: string, title: string) {
 }
 
 /** The JSON-LD graph for one page, as a string ready for <script type="application/ld+json">. */
+/** First-published and last-changed dates for a page (YYYY-MM-DD), from git history via scripts/page-dates.mjs. */
+export function pageDatesFor(path: string): { published?: string; modified?: string } {
+  return (pageDates as Record<string, { published: string; modified: string }>)[path] ?? {};
+}
+
 export function pageJsonLd(opts: { path: string; title: string; description: string; kind?: PageKind; image?: string }) {
   const { path, title, description, kind = 'page', image } = opts;
+  const { published, modified } = pageDatesFor(path);
+  const dates = { ...(published ? { datePublished: published } : {}), ...(modified ? { dateModified: modified } : {}) };
   const url = `${SITE}${path}`;
   const graph: object[] = [];
   if (kind === 'home') {
     graph.push({ '@type': 'WebSite', '@id': `${SITE}/#website`, name: 'MycoView', url: `${SITE}/`, description, publisher: { '@id': ORG_ID }, inLanguage: 'en' });
     graph.push(organization, person);
   } else if (kind === 'about') {
-    graph.push({ '@type': 'ProfilePage', name: title, url, description, mainEntity: { '@id': PERSON_ID } }, person);
+    graph.push({ '@type': 'ProfilePage', name: title, url, description, mainEntity: { '@id': PERSON_ID }, ...dates }, person);
   } else if (kind === 'article') {
     graph.push({
-      '@type': 'Article', headline: title, description, url, mainEntityOfPage: url, inLanguage: 'en',
+      '@type': 'Article', headline: title, description, url, mainEntityOfPage: url, inLanguage: 'en', ...dates,
       ...(image ? { image } : {}),
       author: { '@type': 'Person', '@id': PERSON_ID, name: 'Donn Bialik', url: `${SITE}/about/` },
       publisher: { '@type': 'Organization', '@id': ORG_ID, name: 'MycoView', url: `${SITE}/` },
     });
   } else {
-    graph.push({ '@type': 'WebPage', name: title, url, description, isPartOf: { '@id': `${SITE}/#website` }, inLanguage: 'en' });
+    graph.push({ '@type': 'WebPage', name: title, url, description, isPartOf: { '@id': `${SITE}/#website` }, inLanguage: 'en', ...dates });
   }
   const crumbs = breadcrumbs(path, title);
   if (crumbs) graph.push(crumbs);

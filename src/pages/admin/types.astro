@@ -1,0 +1,111 @@
+---
+import Base from '../../layouts/Base.astro';
+import { KINDS } from '../../lib/type-list.js';
+---
+<Base title="Type sequences · Admin" tier="lab">
+  <div class="station-page">
+    <section class="station-content types-admin">
+      <h1>Type sequences list</h1>
+      <p>Type sequences that GenBank does not label as type. The ITS Bin Comparator loads this list, marks those sequences as type material wherever they appear, and uses them in the type finder. Visitors can suggest entries with <b>Mark as type</b>; nothing is added until you approve it here.</p>
+      <p><a href="/investigate/its-bin-comparator/">ITS Bin Comparator</a> · <a href="/admin/feature/">Homepage specimen editor</a></p>
+      <p id="ty-status" role="status">Checking your sign-in…</p>
+
+      <div id="ty-body" hidden>
+        <h2>Suggestions to review <span id="ty-pcount" class="muted"></span></h2>
+        <div id="ty-pending"></div>
+
+        <h2>On the list <span id="ty-acount" class="muted"></span></h2>
+        <div id="ty-list"></div>
+
+        <h2 id="ty-form-title">Add an entry</h2>
+        <form id="ty-form" class="ty-form">
+          <input type="hidden" name="sid">
+          <label>GenBank accession or iNaturalist observation <input name="id" required placeholder="AY450349 or iNat 194400295"></label>
+          <label>Kind <select name="kind">{KINDS.map((k) => <option>{k}</option>)}</select></label>
+          <label>Name it is the type of <input name="taxon" required placeholder="Pleurotus pulmonarius"></label>
+          <label>Specimen (optional) <input name="specimen" placeholder="TENN-F-050539, Sweden"></label>
+          <label class="wide">Source: paper or where the designation is documented <input name="ref" required placeholder="Petersen & Hughes (1993) Sydowia 45: 139–152"></label>
+          <label class="wide">Note shown on hover (optional) <textarea name="note" rows="2"></textarea></label>
+          <div class="wide row"><button type="submit" class="station-button" id="ty-save">Save to the list</button><button type="button" id="ty-clear">Clear</button><span id="ty-save-status" role="status"></span></div>
+        </form>
+      </div>
+    </section>
+  </div>
+</Base>
+<style>
+  .types-admin { max-width: 980px; }
+  .ty-card { border: 1px solid var(--line, #ccc); border-radius: 8px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 4px; }
+  .ty-card .row, .ty-form .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ty-card .meta { font-size: .9em; opacity: .8; overflow-wrap: anywhere; }
+  .ty-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; }
+  .ty-form label { display: block; margin: 6px 0; }
+  .ty-form input, .ty-form select, .ty-form textarea { display: block; width: 100%; box-sizing: border-box; }
+  .ty-form .wide { grid-column: 1 / -1; }
+  @media (max-width: 600px) { .ty-form { grid-template-columns: 1fr; } }
+  #ty-save-status[data-error], #ty-status[data-error] { font-weight: 700; }
+</style>
+<script>
+  type Entry = { id: string; kind: string; taxon: string; ref: string; specimen?: string; note?: string; addedAt?: string; suggestedAt?: string; sid?: string };
+  const $ = (id: string) => document.getElementById(id) as HTMLElement;
+  const form = $('ty-form') as HTMLFormElement;
+  const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
+  let types: Record<string, Entry> = {};
+  let pending: Entry[] = [];
+
+  async function api(body?: object) {
+    const r = await fetch('/api/admin/types', { method: body ? 'POST' : 'GET', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+    if (r.redirected || r.status === 401) throw new Error('Your sign-in expired. Sign in again, then retry.');
+    if (!r.headers.get('content-type')?.includes('application/json')) throw new Error(`No response from the server (HTTP ${r.status}). Check your sign-in.`);
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'The request failed.');
+    types = j.types || {}; pending = j.pending || [];
+    render();
+  }
+
+  const links = (e: Entry) => e.id.startsWith('iNat ')
+    ? `<a href="https://www.inaturalist.org/observations/${esc(e.id.slice(5))}" target="_blank" rel="noopener">${esc(e.id)}</a>`
+    : `<a href="https://www.ncbi.nlm.nih.gov/nuccore/${esc(e.id)}" target="_blank" rel="noopener">${esc(e.id)}</a>`;
+  const card = (e: Entry, buttons: string) => `<div class="ty-card"><div><b>${links(e)}</b> · ${esc(e.kind)} of <i>${esc(e.taxon)}</i>${e.specimen ? ` · ${esc(e.specimen)}` : ''}</div>
+    <div class="meta">Source: ${esc(e.ref)}${e.note ? `<br>${esc(e.note)}` : ''}</div>
+    <div class="meta">${e.suggestedAt ? `Suggested ${esc(e.suggestedAt.slice(0, 10))}` : e.addedAt ? `Added ${esc(e.addedAt.slice(0, 10))}` : ''}${types[e.id] && e.sid ? ' · <b>already on the list: approving replaces that entry</b>' : ''}</div>
+    <div class="row">${buttons}</div></div>`;
+
+  function render() {
+    $('ty-pcount').textContent = `(${pending.length})`;
+    $('ty-acount').textContent = `(${Object.keys(types).length})`;
+    $('ty-pending').innerHTML = pending.length ? pending.map((p) => card(p, `<button data-act="approve" data-sid="${esc(p.sid)}" class="station-button">Approve</button><button data-act="edit-p" data-sid="${esc(p.sid)}">Edit, then approve</button><button data-act="reject" data-sid="${esc(p.sid)}">Reject</button>`)).join('') : '<p class="muted">Nothing waiting.</p>';
+    const list = Object.values(types).sort((a, b) => a.taxon.localeCompare(b.taxon));
+    $('ty-list').innerHTML = list.length ? list.map((e) => card(e, `<button data-act="edit" data-id="${esc(e.id)}">Edit</button><button data-act="remove" data-id="${esc(e.id)}">Remove</button>`)).join('') : '<p class="muted">Empty. The comparator still knows its built-in entries (AY450349, the Pleurotus pulmonarius neotype).</p>';
+  }
+
+  function fill(e: Entry, sid = '') {
+    for (const k of ['id', 'kind', 'taxon', 'specimen', 'ref', 'note'] as const) (form.elements.namedItem(k) as HTMLInputElement).value = (e as any)[k] || '';
+    (form.elements.namedItem('sid') as HTMLInputElement).value = sid;
+    $('ty-form-title').textContent = sid ? 'Edit the suggestion, then save to approve it' : 'Edit the entry';
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  const say = (t: string, err = false) => { const s = $('ty-save-status'); s.textContent = t; s.toggleAttribute('data-error', err); };
+
+  document.addEventListener('click', async (ev) => {
+    const b = (ev.target as HTMLElement).closest('button[data-act]') as HTMLButtonElement | null; if (!b) return;
+    const act = b.dataset.act, sid = b.dataset.sid || '', id = b.dataset.id || '';
+    try {
+      if (act === 'approve') { const p = pending.find((x) => x.sid === sid); if (p) await api({ action: 'save', sid, entry: p }); }
+      else if (act === 'edit-p') { const p = pending.find((x) => x.sid === sid); if (p) fill(p, sid); }
+      else if (act === 'reject') { if (confirm('Reject this suggestion?')) await api({ action: 'reject', sid }); }
+      else if (act === 'edit') fill(types[id]);
+      else if (act === 'remove') { if (confirm(`Remove ${id} from the list?`)) await api({ action: 'remove', id }); }
+    } catch (e) { say((e as Error).message, true); }
+  });
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form), entry: Record<string, string> = {};
+    for (const k of ['id', 'kind', 'taxon', 'specimen', 'ref', 'note']) entry[k] = String(f.get(k) || '');
+    try { await api({ action: 'save', sid: String(f.get('sid') || ''), entry }); say('Saved.'); form.reset(); $('ty-form-title').textContent = 'Add an entry'; }
+    catch (e) { say((e as Error).message, true); }
+  });
+  $('ty-clear').addEventListener('click', () => { form.reset(); $('ty-form-title').textContent = 'Add an entry'; say(''); });
+
+  api().then(() => { $('ty-status').textContent = 'Signed in.'; $('ty-body').hidden = false; })
+    .catch((e) => { $('ty-status').textContent = e.message; $('ty-status').toggleAttribute('data-error', true); });
+</script>

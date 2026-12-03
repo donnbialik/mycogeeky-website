@@ -274,6 +274,8 @@ details.trim>summary h3{display:inline;margin:0}
 .trimrules label.inline{flex-wrap:wrap;white-space:normal;min-width:0}
 .pickbar>*{min-width:0}
 .pickmany{display:inline-flex;flex-wrap:wrap;gap:6px}
+.refchip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;border:1px solid var(--line);white-space:nowrap}
+.ref-strong{background:var(--accent);color:var(--accent-ink,#fff);border-color:var(--accent)}.ref-good{color:var(--accent);border-color:var(--accent)}.ref-fair{color:var(--muted)}.ref-weak{color:var(--bad);border-color:var(--bad)}
 .linkbtn{background:none;border:0;padding:0 2px;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
 .typeform{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:240px}.typeform input{width:180px}
 #seqFind{width:100%;box-sizing:border-box}
@@ -406,7 +408,7 @@ details.trim>summary h3{display:inline;margin:0}
       <div class="row" style="flex:1 1 640px;justify-content:flex-end">
         <label>Show group<select id="seqFilter"><option value="">All groups</option></select></label>
         <label>Sequencing technology<select id="techFilter"><option value="">All technologies</option></select></label>
-        <label>Only<select id="seqKind" data-tip="seqKind"><option value="">All sequences</option><option value="type">Type material</option><option value="nontype">Not type material</option><option value="inat">From iNaturalist</option><option value="gb">From GenBank</option><option value="unpicked">Not picked yet</option><option value="A">Picked A</option><option value="B">Picked B</option></select></label>
+        <label>Only<select id="seqKind" data-tip="seqKind"><option value="">All sequences</option><option value="type">Type material</option><option value="strongref">Strong or good references</option><option value="nontype">Not type material</option><option value="inat">From iNaturalist</option><option value="gb">From GenBank</option><option value="unpicked">Not picked yet</option><option value="A">Picked A</option><option value="B">Picked B</option></select></label>
         <label style="flex:1.4 1 170px">Find<input type="text" id="seqFind" enterkeyhint="search" autocomplete="off" placeholder="name, place, accession, voucher…" data-tip="seqFind"></label>
         <button type="button" class="shrink" id="splitTech" data-tip="splitTech">Split groups by technology</button>
         <button type="button" class="shrink ghost" id="clearAll">Remove all</button>
@@ -982,11 +984,29 @@ const CURATED_TYPES={
     note:'Neotype of Pleurotus pulmonarius (Petersen & Hughes 1993), TENN-F-050539 from Sweden. GenBank does not label it as type. The record also spans part of 18S and 28S, so BLAST ranks it low against ITS-only reads.'},
 };
 const accBase=a=>String(a||'').split('.')[0].toUpperCase();
-function curatedFor(text){const m=String(text||'').toUpperCase().match(/\b[A-Z]{1,2}_?\d{5,8}\b/g)||[];for(const a of m){const c=CURATED_TYPES[accBase(a)];if(c)return{acc:accBase(a),...c};}return null;}
-function curatedKnown(names){const set=new Set((names||[]).map(n=>String(n).toLowerCase()));const g=new Set([...set].map(n=>n.split(' ')[0]));
-  return Object.entries(CURATED_TYPES).filter(([,c])=>set.has(c.taxon.toLowerCase())||(names.length===1&&!/\s/.test(names[0])&&g.has(c.taxon.split(' ')[0].toLowerCase()))).map(([acc,c])=>({acc,kind:c.kind,curated:true}));}
+function curatedFor(text){
+  const t=String(text||''),i=t.match(/\binat[:\s#]*(\d{3,12})\b/i);if(i&&CURATED_TYPES['iNat '+i[1]])return{acc:'iNat '+i[1],...CURATED_TYPES['iNat '+i[1]]};
+  const m=t.toUpperCase().match(/\b[A-Z]{1,6}_?\d{5,9}\b/g)||[];for(const a of m){const c=CURATED_TYPES[accBase(a)];if(c)return{acc:accBase(a),...c};}return null;}
+/* An id for a sequence that survives reloads: GenBank accession or iNat observation, else the tool's own key. */
+function seqRefId(s){const k=String(s.key||'');let m=k.match(/^inat:(\d+)/);if(m)return'iNat '+m[1];m=k.match(/^gb:([A-Z]{1,6}_?\d{5,9})/i);if(m)return accBase(m[1]);
+  m=String(s.label||'').match(/^([A-Z]{1,6}_?\d{5,9})(\.\d+)?\b/);if(m)return accBase(m[1]);m=String(s.label||'').match(/^iNat\s*#?(\d{3,12})\b/i);return m?'iNat '+m[1]:null;}
+const MY_TYPES_KEY='itsbin.myTypes';
+function applyMine(s){const id=seqRefId(s),mine=id&&lsGet(MY_TYPES_KEY,{})[id];if(!mine||['ncbi','curated'].includes(s.meta.typeEvidence))return;
+  s.meta.prevType=s.meta.prevType||{gbStatus:s.meta.gbStatus,gbStatusLabel:s.meta.gbStatusLabel};
+  Object.assign(s.meta,{gbStatus:'type',gbStatusLabel:`${mine.kind} (marked by you)`,typeKind:mine.kind,typeEvidence:'self',typeNote:`You marked this as ${mine.kind}${mine.ref?`. Source: ${mine.ref}`:''}.`});}
+/* The shared list kept on mycoview.com (approved at /admin/types/), added to the built-in entries above. */
+async function loadSharedTypes(){
+  try{const r=await fetch('/api/types',{headers:{Accept:'application/json'}});if(!r.ok)return;const j=await r.json();let n=0;
+    for(const [id,e] of Object.entries(j.types||{})){if(!e||!e.kind||!e.taxon)continue;n++;
+      CURATED_TYPES[id]={kind:e.kind,taxon:e.taxon,specimen:e.specimen||'',ref:e.ref||'',note:e.note||`${e.kind[0].toUpperCase()+e.kind.slice(1)} of ${e.taxon}${e.specimen?` (${e.specimen})`:''}. GenBank does not label it as type.`};}
+    if(n){let hit=0;state.seqs.forEach(s=>{const was=s.meta.typeEvidence;applyCurated(s.meta,`${s.key||''} ${s.label||''}`);if(s.meta.typeEvidence==='curated'&&was!=='curated')hit++;});if(hit){renderSeqTable();markStale();}}
+  }catch(e){/* offline or no shared list: the built-in entries still apply */}
+}
+function curatedKnown(names){names=names||[];const set=new Set((names||[]).map(n=>String(n).toLowerCase()));const g=new Set([...set].map(n=>n.split(' ')[0]));
+  return Object.entries(CURATED_TYPES).filter(([,c])=>set.has(c.taxon.toLowerCase())||(names.length===1&&!/\s/.test(names[0])&&g.has(c.taxon.split(' ')[0].toLowerCase()))).filter(([acc])=>!acc.startsWith('iNat ')).map(([acc,c])=>({acc,kind:c.kind,curated:true}));}
 function applyCurated(meta,text){
   const c=curatedFor(text);if(!c||meta.typeEvidence==='ncbi')return;
+  if(meta.typeEvidence==='self'&&meta.prevType){meta.gbStatus=meta.prevType.gbStatus;delete meta.prevType;}
   meta.gbStatus='type';meta.gbStatusLabel=`${c.kind} (curated list)`;meta.typeKind=c.kind;meta.typeEvidence='curated';meta.typeNote=`${c.note} Source: ${c.ref}.`;
 }
 function addSeq(o){
@@ -994,7 +1014,7 @@ function addSeq(o){
   const cl=cleanSeq(o.raw);if(cl.length<50)return false;
   const or=orient(cl);
   const s={id:state.nextId++,key:o.key||null,source:o.source,label:o.label,url:o.url||'',group:o.group||'Ungrouped',meta:o.meta||{},include:true,reason:'',seq:or.seq,rc:or.rc,regions:or.regions};
-  applyCurated(s.meta,`${o.key||''} ${o.label||''}`);
+  applyCurated(s.meta,`${o.key||''} ${o.label||''}`);applyMine(s);
   s.tech=techCat(s.meta.seqTech);if(o.baseGroup)s.baseGroup=o.baseGroup;
   if(o.hapBase)s.hapBase=o.hapBase;if(o.hap){s.hap=o.hap;s.hapN=o.hapN;}
   if(o.pick)s.pick=o.pick;if(o.pickBase)s.pickBase=o.pickBase;if(o.trimTag){s.trimTag=o.trimTag;s.prevReason=o.prevReason||'';}
@@ -1036,10 +1056,44 @@ function renderGroups(){
 }
 /* The rows the table shows: group, technology, "Only" and Find filters together. Bulk picks act on exactly these. */
 function seqHay(s){const m=s.meta||{};return[s.label,m.taxon,m.place,m.date,s.group,s.pickBase,s.source,s.tech,m.seqTech,m.gbStatusLabel,m.gbStatus==='type'?'type':'',...(m.vouchers||[]),...(m.otherLoci||[]),s.reason,s.key].filter(Boolean).join(' ').toLowerCase();}
+/* How much weight a sequence can bear as a reference for its name. A guide built from what the record shows, not a quality score of the lab. */
+function refStrength(s){
+  const m=s.meta||{},r=s.regions||{},q=s.qc||{},pro=[],con=[];
+  // 1. What ties the sequence to its name
+  let anchor='none';const ev=m.typeEvidence;
+  if(m.gbStatus==='type'){if(['ncbi','voucher','curated'].includes(ev)){anchor='type';pro.push(`type material (${m.typeKind||'type'}, ${ev==='ncbi'?'NCBI-tagged':ev==='voucher'?'matches a herbarium type record':'documented in the literature'})`);}
+    else{anchor='claim';pro.push(`said to be type material (${m.typeKind||'type'}, ${ev==='self'?'marked by you':'not independently confirmed'})`);}}
+  else if(m.gbStatus==='env'){anchor='env';con.push('environmental or uncultured sample: no specimen behind it');}
+  else{const v=(m.vouchers||[]).filter(x=>/voucher|herbarium|fungarium|catalog|collection number|accession/i.test(x)&&!/genbank/i.test(x));
+    if(m.gbStatus==='voucher'||v.length){anchor='voucher';pro.push('tied to a kept specimen or culture (voucher)');}
+    else con.push(/inat/i.test(s.source||'')?'no voucher number recorded on the observation':'no voucher listed');}
+  if(/inat/i.test(s.source||''))pro.push('linked to a photographed iNaturalist observation');
+  if(m.pub&&!/unpublished|direct submission/i.test(m.pub))pro.push('published');
+  // 2. How clean the read is
+  let read='clean';const minor=t=>{con.push(t);if(read==='clean')read='flawed';};
+  if(r.s58Start==null||r.its2Start==null){con.push('5.8S not found: may not be ITS, or poor quality');read='bad';}
+  else if(r.its1Start==null||r.its2End==null)minor(`partial read (${r.its1Start==null?'start of ITS1':'end of ITS2'} missing)`);
+  else pro.push('complete ITS1, 5.8S and ITS2');
+  if(q.npct>1)minor(`${q.npct.toFixed(1)}% unread bases (N)`);
+  if(q.amb>=3)minor(`${q.amb} ambiguity codes`);
+  if(q.len<350)minor('short read');
+  const ric=String(`${s.label} ${m.title||''} ${(m.vouchers||[]).join(' ')}`).match(/\b(?:ric|reads? in consensus)\s*[=:]?\s*(\d+)/i);
+  if(ric){const n=+ric[1];if(n>=50)pro.push(`deep consensus (RiC ${n})`);else if(n>0&&n<10)minor(`low read depth (RiC ${n})`);}
+  // Level: only verified type material with a clean read is Strong
+  const level=read==='bad'||anchor==='env'?'weak'
+    :anchor==='type'?(read==='clean'?'strong':'good')
+    :anchor==='claim'||anchor==='voucher'?(read==='clean'?'good':'fair')
+    :read==='clean'?'fair':'weak';
+  return{level,anchor,read,pro,con};
+}
+const REF_LABEL={strong:'Strong',good:'Good',fair:'Fair',weak:'Weak'};
+function refChip(s){const r=refStrength(s);
+  const tip=`${REF_LABEL[r.level]} reference.${r.pro.length?' For: '+r.pro.join('; ')+'.':''}${r.con.length?' Against: '+r.con.join('; ')+'.':''} Sequence length and technology are not counted: they reflect the primers and platform used, not the care taken.`;
+  return`<span class="refchip ref-${r.level}" data-tip="${esc(tip)}">${REF_LABEL[r.level]}</span>`;}
 function seqView(){
   const f=$('#seqFilter').value,tf=$('#techFilter').value,k=($('#seqKind')||{}).value||'',q=(($('#seqFind')||{}).value||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
   const kindOk=s=>{const t=(s.meta||{}).gbStatus==='type',src=(s.source||'').toLowerCase();
-    return !k||(k==='type'&&t)||(k==='nontype'&&!t)||(k==='inat'&&/inat/.test(src))||(k==='gb'&&/genbank|ncbi/.test(src))||(k==='unpicked'&&!s.pick)||(k===s.pick);};
+    return !k||(k==='type'&&t)||(k==='nontype'&&!t)||(k==='inat'&&/inat/.test(src))||(k==='gb'&&/genbank|ncbi/.test(src))||(k==='unpicked'&&!s.pick)||(k==='strongref'&&['strong','good'].includes(refStrength(s).level))||(k===s.pick);};
   return state.seqs.filter(s=>(!f||s.group===f)&&(!tf||s.tech===tf)&&kindOk(s)&&(!q.length||(h=>q.every(w=>h.includes(w)))(seqHay(s))));
 }
 function renderSeqTable(){
@@ -1047,7 +1101,7 @@ function renderSeqTable(){
   const rows=seqView();state.viewIds=rows.map(s=>s.id);
   if(!state.seqs.length){$('#seqTable').innerHTML='<tbody><tr><td class="muted" style="white-space:normal;padding:16px">No sequences yet. Fetch from iNaturalist or GenBank, or paste FASTA.</td></tr></tbody>';renderPickBar();return;}
   if(!rows.length){$('#seqTable').innerHTML=`<tbody><tr><td class="muted" style="white-space:normal;padding:16px">No sequences match the filters. ${state.seqs.length} loaded in all.</td></tr></tbody>`;renderPickBar();renderTrimCount();return;}
-  const head=`<thead><tr>${TH('','include')}${TH('Sequence','seqCol')}${TH('Group','groupCol')}${TH('Source','source')}${TH('Sequencing technology','seqTech')}${TH('Length','len',1)}${TH('Haplotype','hapCol')}${TH('ITS1 / 5.8S / ITS2','regLens',1)}${TH('QC','qc')}${TH('Other loci, voucher','loci')}${TH('Nearest sequence','nearest')}${TH('Exclusion note','reason')}<th></th></tr></thead>`;
+  const head=`<thead><tr>${TH('','include')}${TH('Sequence','seqCol')}${TH('Group','groupCol')}${TH('Source','source')}${TH('Reference','refStrength')}${TH('Sequencing technology','seqTech')}${TH('Length','len',1)}${TH('Haplotype','hapCol')}${TH('ITS1 / 5.8S / ITS2','regLens',1)}${TH('QC','qc')}${TH('Other loci, voucher','loci')}${TH('Nearest sequence','nearest')}${TH('Exclusion note','reason')}<th></th></tr></thead>`;
   const body=rows.map(s=>{
     const r=s.regions,m=s.meta,nn=an&&an.nearest?an.nearest[s.id]:null;
     const l1=rlen(r,'its1Start','s58Start'),l2=rlen(r,'s58Start','its2Start'),l3=rlen(r,'its2Start','its2End');
@@ -1062,6 +1116,7 @@ function renderSeqTable(){
       <td class="wrapcell">${lbl}${sub?`<div class="small muted">${esc(sub)}</div>`:''}</td>
       <td><span class="gdot" style="background:${gColor(s.group)}"></span><input type="text" data-act="grp" value="${esc(s.group)}" list="groupList" style="width:200px"></td>
       <td>${esc(s.source)}</td>
+      <td>${refChip(s)}</td>
       <td><input type="text" data-act="tech" value="${s.tech==='Not recorded'?'':esc(s.meta.seqTech||s.tech)}" placeholder="not recorded" list="techList" style="width:130px">${techRaw}</td>
       <td class="num">${s.qc.len}</td>
       <td>${s.hap?`<span class="hapchip" data-tip="hapCol">${esc(s.hap)}</span> <span class="small muted">${s.hapN>1?`${s.hapN} identical`:'unique'}</span>`:'<span class="muted">–</span>'}</td>
@@ -1099,17 +1154,25 @@ $('#seqTable').addEventListener('click',e=>{
     }else{s.pick=s.pick===p?null:p;if(s.pick&&!s.include){s.include=true;}}
     state.lastPick=s.pick?{id:s.id,p:s.pick}:null;renderSeqTable();return;}
   if(e.target.dataset.act==='marktype'){const td=e.target.closest('td');
+    const tr0=e.target.closest('tr[data-id]'),s0=state.seqs.find(x=>x.id==tr0.dataset.id),rid=s0&&seqRefId(s0);
+    const nm=String((s0&&(s0.meta.taxon||s0.pickBase||s0.group))||'').replace(/\s*\[[^\]]*\]$/,'');
     td.innerHTML=`<div class="typeform"><select data-role="kind" aria-label="Kind of type">${['holotype','isotype','neotype','isoneotype','epitype','isoepitype','lectotype','paratype','ex-type'].map(k=>`<option>${k}</option>`).join('')}</select>
-      <input type="text" data-role="note" placeholder="Source, e.g. Smith 2020, Mycologia" aria-label="Source or note"><button type="button" class="shrink" data-act="typesave">Save</button><button type="button" class="ghost shrink" data-act="typecancel">Cancel</button></div>`;
+      <input type="text" data-role="taxon" value="${esc(nm)}" placeholder="Type of which name" aria-label="Name it is the type of">
+      <input type="text" data-role="note" placeholder="Source, e.g. Smith (2020) Mycologia 112: 1–20" aria-label="Source">
+      ${rid?`<label class="inline small"><input type="checkbox" data-role="share" checked> Suggest for MycoView’s shared list</label>`:'<span class="small muted">No accession or observation number, so it can be kept only in this browser.</span>'}
+      <button type="button" class="shrink" data-act="typesave">Save</button><button type="button" class="ghost shrink" data-act="typecancel">Cancel</button></div>`;
     td.querySelector('select').focus();return;}
   if(e.target.dataset.act==='typecancel'){renderSeqTable();return;}
   if(e.target.dataset.act==='typesave'){const tr=e.target.closest('tr[data-id]'),s=state.seqs.find(x=>x.id==tr.dataset.id);if(!s)return;const td=e.target.closest('td');
-    const kind=td.querySelector('[data-role="kind"]').value,note=td.querySelector('[data-role="note"]').value.trim();
+    const kind=td.querySelector('[data-role="kind"]').value,note=td.querySelector('[data-role="note"]').value.trim(),taxon=(td.querySelector('[data-role="taxon"]')||{}).value||'',share=td.querySelector('[data-role="share"]');
+    const rid=seqRefId(s);if(rid){const my=lsGet(MY_TYPES_KEY,{});my[rid]={kind,ref:note,taxon:taxon.trim()};lsSet(MY_TYPES_KEY,my);}
+    if(share&&share.checked)suggestType(s,rid,kind,taxon.trim(),note);
     s.meta.prevType={gbStatus:s.meta.gbStatus,gbStatusLabel:s.meta.gbStatusLabel};
     Object.assign(s.meta,{gbStatus:'type',gbStatusLabel:`${kind} (marked by you)`,typeKind:kind,typeEvidence:'self',typeNote:`You marked this as ${kind}${note?`. Source: ${note}`:''}.`});
     log(`${s.label} marked as ${kind} type material.`,'good');renderSeqTable();markStale();return;}
   if(e.target.dataset.act==='untype'){const tr=e.target.closest('tr[data-id]'),s=state.seqs.find(x=>x.id==tr.dataset.id);if(!s)return;
     const p=s.meta.prevType||{};s.meta.gbStatus=p.gbStatus;s.meta.gbStatusLabel=p.gbStatusLabel;['typeKind','typeEvidence','typeNote','prevType'].forEach(k=>delete s.meta[k]);
+    const rid=seqRefId(s);if(rid){const my=lsGet(MY_TYPES_KEY,{});delete my[rid];lsSet(MY_TYPES_KEY,my);}
     if(!s.meta.gbStatus)delete s.meta.gbStatus;log(`${s.label} is no longer marked as type.`);renderSeqTable();markStale();return;}
   if(e.target.dataset.act!=='del')return;const tr=e.target.closest('tr[data-id]');
   state.seqs=state.seqs.filter(x=>x.id!=tr.dataset.id);renderAll();markStale();
@@ -2252,6 +2315,15 @@ $('#pickRestA').addEventListener('click',()=>{
   v.forEach(s=>{if(s.include&&!s.pick){s.pick='A';n++;}});
   log(`${n} remaining included sequence${n===1?'':'s'}${filtered?' in the current view':''} picked as A. Rows already picked as B stay B.`,'good');state.lastPick=null;renderSeqTable();
 });
+async function suggestType(s,rid,kind,taxon,ref){
+  if(!ref||ref.length<6){log('Not sent to the shared list: add the source (the paper or where the type is designated) and save again.','warn');return;}
+  const voucher=((s.meta.vouchers||[])[0]||'').replace(/^[^:]*:\s*/,'');
+  try{const r=await fetch('/api/types',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:rid,kind,taxon,ref,specimen:[voucher,s.meta.place].filter(Boolean).join(', ')})});
+    const j=await r.json().catch(()=>({}));
+    if(r.ok)log(j.duplicate?`${rid} was already suggested with that source.`:`Thanks: ${rid} sent to MycoView for review. Once approved it is marked as type for everyone.`,'good');
+    else log(`Not sent to the shared list: ${j.error||'HTTP '+r.status}. Your mark is still kept in this browser.`,'warn');
+  }catch(e){log('Could not reach mycoview.com to send the suggestion. Your mark is still kept in this browser.','warn');}
+}
 function pickShown(p){
   const v=seqView(),filtered=v.length!==state.seqs.length;let n=0,moved=0;
   v.forEach(s=>{if(!s.include||s.pick===p)return;if(s.pick)moved++;s.pick=p;n++;});
@@ -2749,7 +2821,8 @@ $('#tfResults').addEventListener('click',e=>{
 const TIPS={
  pickRest:'Picks every other included sequence in the current view as B. Use it to compare one observation (A) with everything else.',
  pickRestA:'Picks every included sequence that is not yet picked as A. Rows already picked as B stay B. With filters set, only the rows shown count. Use it after picking the B side by hand.',
- markType:'Mark this sequence as type material when you know it is one but GenBank does not say so, for example a neotype or epitype designated in a paper. Choose the kind and note the source. The tool then treats it as a type sequence in the takeaway, the trim and the reports.',
+ refStrength:'How much weight this sequence can bear as a reference for its name. Two things decide it: what ties it to the name (verified type material, then a kept specimen, then nothing), and whether the full ITS was read cleanly. Strong: verified type material, clean read. Good: type material with a flawed read, or a vouchered specimen or unconfirmed type with a clean read. Fair: vouchered with a flawed read, or no voucher but a clean read. Weak: no 5.8S found, an environmental sample, or no voucher and a flawed read. Photos, publication and read depth are listed on hover. Length and sequencing technology are deliberately left out. It is a guide for choosing references, not a verdict on anyone’s work.',
+ markType:'Mark this sequence as type material when you know it is one but GenBank does not say so, for example a neotype or epitype designated in a paper. Choose the kind and note the source. The tool then treats it as a type sequence in the takeaway, the trim and the reports. Your mark is remembered in this browser. Tick “Suggest for MycoView’s shared list” to send it for review: once approved, it is marked as type for everyone who uses the tool.',
  pickShown:'Picks every included (ticked) sequence the table is showing right now. Narrow the table first with Show group, Sequencing technology, Only and Find; unticked rows are left out. A row picked as the other letter is moved.',
  pickShownNone:'Removes the A or B pick from every row the table is showing. Picks on rows hidden by the filters stay.',
  seqKind:'Shows only one kind of sequence: type material (from GenBank’s type-material flag), everything else, one source, or rows by pick. Combine it with the other filters.',
@@ -3597,6 +3670,7 @@ function renderAll(){renderGroups();renderSeqTable();renderResults();}
   await runAnalysis();
   log('Loaded synthetic example data and ran the analysis.');
   checkSources();
+  loadSharedTypes();
 })();
 </script>
 <!-- MycoView website add-on: guided tours (tour.js). Not part of the frozen Comparator, its-bin-comparator.2026-11-23.html (SHA-256 recorded in the engine repository). -->

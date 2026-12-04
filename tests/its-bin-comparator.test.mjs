@@ -287,3 +287,21 @@ test('genus portrait: finds identical differently named taxa, groups without nam
     assert.deepEqual(r.srcCounts, { 'GenBank type': 2, 'GenBank vouchered': 2 });
   });
 });
+
+// ---------- 2026-12-04 methods page stays in step with the code ----------
+test('methods page states the same build, scores, anchors, defaults and portrait settings as the code', () => {
+  const m = readFileSync(new URL('../public/investigate/its-bin-comparator/methods/index.html', import.meta.url), 'utf8');
+  const K = JSON.parse(m.match(/<script type="application\/json" id="methods-constants">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(K.build, html.match(/const COMPARATOR_BUILD='([^']+)'/)[1], 'build string');
+  assert.match(m, new RegExp(`id="methods-build">${K.build}<`));
+  const SC = vm.runInNewContext('(' + html.match(/const SC=(\{[^}]+\})/)[1] + ')');
+  assert.deepEqual({ ...SC }, K.score, 'alignment scores');
+  const AN = vm.runInNewContext('(' + html.match(/const ANCH=(\{[^}]+\})/)[1] + ')');
+  assert.deepEqual({ ...AN }, K.anchors, 'region anchors');
+  assert.equal(+html.match(/id="setThr" value="([\d.]+)"/)[1], K.defaults.thr);
+  assert.equal(+html.match(/id="setMinFixed" value="(\d+)"/)[1], K.defaults.minFixed);
+  const pt = html.match(/const PORTRAIT_K=(\d+),PORTRAIT_T=(\[[^\]]+\])/);
+  assert.equal(+pt[1], K.portraitK); assert.deepEqual(JSON.parse(pt[2]), K.portraitT);
+  assert.equal(+html.match(/const MAX_RUN=(\d+)/)[1], K.maxRun);
+  assert.match(html, /href="\/investigate\/its-bin-comparator\/methods\/"/, 'tool links to the methods page');
+});

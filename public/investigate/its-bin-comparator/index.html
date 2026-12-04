@@ -698,6 +698,15 @@ details.trim>summary h3{display:inline;margin:0}
         <label class="inline shrink"><input type="checkbox" id="indelNoHP"> Hide homopolymer indels</label>
       </div>
       <div class="tablewrap"><table id="indelTable"></table></div>
+      <h3 style="margin:8px 0 0">Place and season</h3>
+      <p class="small">Finds iNaturalist observations in this genus that carry an ITS sequence, places each one into a haplotype above <em>by its sequence</em> (the same identity rule; the name on the observation is not used), then tests whether well-defined haplotypes differ by region, by distance, or by month.</p>
+      <div class="row">
+        <label>Observations to check, at most<input type="number" id="geoMax" value="600" min="50" max="2000" step="50"></label>
+        <label>Test haplotypes<select id="geoScope"><option value="A">within group A</option><option value="B">within group B</option><option value="AB" selected>of groups A and B</option><option value="all">of every group</option></select></label>
+        <button type="button" class="primary shrink" id="geoGo">Find iNaturalist ITS observations and test</button>
+        <span id="geoStatus" class="small muted"></span>
+      </div>
+      <div id="geoResult"></div>
       <p class="hint">An indel here is a run of adjacent alignment columns in which the same sequences have a gap while others have bases. It is read from the centre-star alignment, so its exact placement within a repeat can differ from another aligner. A homopolymer indel is one whose bases are all one base in a run of at least three; these are the commonest sequencing errors and are skipped in distances when “Ignore homopolymer indels” is on.</p>
     </div>
 
@@ -1295,6 +1304,7 @@ function parseObs(o){
   return{its:its?its.value:null,prov:prov?String(prov.value).trim():null,otherLoci,vouchers,seqTech:tech?String(tech.value).trim():'',seqTechField:tech?ofvName(tech):'',
     taxon:o.taxon?o.taxon.name:'',rank:o.taxon?o.taxon.rank:'',observerTaxon:ownId&&ownId.taxon?ownId.taxon.name:'',
     place:o.place_guess||'',lat:loc?loc[0]:null,lng:loc?loc[1]:null,date:o.observed_on||'',observer:o.user?o.user.login:'',
+    obscured:!!(o.obscured||o.geoprivacy==='obscured'||o.taxon_geoprivacy==='obscured'||o.geoprivacy==='private'),acc:Number.isFinite(+o.positional_accuracy)&&o.positional_accuracy!=null?+o.positional_accuracy:null,
     photo:o.photos&&o.photos[0]?o.photos[0].url:'',quality:o.quality_grade||''};
 }
 function inatParams(){
@@ -2595,23 +2605,240 @@ function indelEvents(an){
     return{start:e.start,end:e.end,len:e.end-e.start+1,region:r1===r2?r1:`${r1}–${r2}`,pos,hp,bases:segs[0]||'',gapped,carriers,cls,tA,tB,skipped:hp&&hpRule};
   });
 }
+/* 2026-12-04 (Donn, step 3): place and season.
+   Phase 1, well-defined haplotypes: >= GEO_MIN_CLEAN clean reads (full length, < 3 ambiguity codes); >= 1 solid difference from the
+     nearest haplotype under the standard's rules (substitution between definite bases or a non-homopolymer indel); at least one clean
+     read not from Nanopore, so the difference is not carried by Nanopore error alone.
+   Phase 2: iNaturalist observations in the genus with a DNA Barcode ITS are placed into haplotypes by sequence (same identity rule as
+     the haplotypes: 0 differences over >= 90% of the shorter, identical to every member). Observations already in the run, or already
+     in it as a GenBank record that names the observation, are not counted twice.
+   Phase 3: records are collapsed into sites (same haplotype within GEO_SITE_KM; obscured or approximate points within GEO_FUZZ_KM merge; records with only a region form one site per region)
+     before testing, and each test is a permutation test on haplotype labels across sites (seeded). */
+const GEO_MIN_CLEAN=3,GEO_MIN_SITES=3,GEO_SITE_KM=1,GEO_FUZZ_KM=30,GEO_PERMS=999,GEO_LATBAND=5,GEO_MAX_ACC_M=10000;
+const isNanoporeSeq=s=>/nanopore|\bont\b|minion|flongle|promethion|gridion/i.test((s.meta&&s.meta.seqTech)||'');
+// placed: iNaturalist reads placed into haplotypes (phase 2); their clean reads count toward the minimum, under the same rules
+function defineHaps(an,haps,placed){
+  if(!placed&&an._def&&an._defN===haps.length)return an._def;
+  const out=new Map(),rep=h=>an.items[h.rep];
+  for(const h of haps){
+    const clean=h.members.filter(k=>!partialKind(an.items[k].regions)&&ambCount(an.items[k])<3),nonNanoRun=clean.filter(k=>!isNanoporeSeq(an.items[k]));
+    const pc=(placed||[]).filter(r=>r.h===h.id&&r.fits.length===1&&!r.partial&&r.amb<3),nClean=clean.length+pc.length,nNonNano=nonNanoRun.length+pc.filter(r=>!r.nano).length;
+    let solid=Infinity;const r0=rep(h);r0.km=r0.km||kmerSet(r0.work);
+    const cands=haps.filter(o=>o!==h).map(o=>{const x=rep(o);x.km=x.km||kmerSet(x.work);return[jacc(r0.km,x.km),o];}).sort((a,b)=>b[0]-a[0]).slice(0,3);
+    for(const [,o] of cands){const x=rep(o),al=align(r0.work,x.work),r=compareAln(al.a,al.b,r0,x,STD_OPT);if(r.L)solid=Math.min(solid,r.d);}
+    const why=[];
+    if(nClean<GEO_MIN_CLEAN)why.push(`${nClean} clean full-length read${nClean===1?'':'s'} (needs ${GEO_MIN_CLEAN})`);
+    if(Number.isFinite(solid)&&solid<1)why.push('differs from its nearest haplotype only by homopolymer indels or ambiguity codes');
+    if(nClean&&!nNonNano)why.push('only Nanopore reads');
+    out.set(h.id,{ok:!why.length,why,clean:nClean,fromINat:pc.length,solid:Number.isFinite(solid)?solid:null});
+  }
+  if(!placed){an._def=out;an._defN=haps.length;}return out;
+}
+const US_ST={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming',PR:'Puerto Rico'};
+const CA_PR={AB:'Alberta',BC:'British Columbia',MB:'Manitoba',NB:'New Brunswick',NL:'Newfoundland and Labrador',NS:'Nova Scotia',NT:'Northwest Territories',NU:'Nunavut',ON:'Ontario',PE:'Prince Edward Island',QC:'Quebec',SK:'Saskatchewan',YT:'Yukon'};
+const ST_BY_NAME=Object.fromEntries([...Object.entries(US_ST).map(([k,v])=>[v.toLowerCase(),k+', US']),...Object.entries(CA_PR).map(([k,v])=>[v.toLowerCase(),k+', CA'])]);
+// One label per state or province ("MI, US", "BC, CA"); elsewhere the country; '' when the place names neither.
+function geoRegion(place){
+  let p=String(place||'').trim();if(!p)return'';
+  if(/^puerto rico\b/i.test(p))return'PR, US';
+  let country='',parts;
+  if(p.includes(':')){const [c,rest]=p.split(':');country=c.trim();parts=(rest||'').split(',').map(x=>x.trim()).filter(Boolean);}
+  else parts=p.split(',').map(x=>x.trim()).filter(Boolean);
+  const isUS=/^(US|USA|United States( of America)?)$/i,isCA=/^(CA|Canada)$/i;
+  const PLACEWORD=/\b(County|Co\.|Park|Area|Trail|Reserve|Forest|Road|Rd|Street|St|Lake|River|Creek|Township|Preserve|Garden|Hills?|Trailhead|Woods|Center|Centre)\b/;
+  if(!country&&parts.length===1&&!ST_BY_NAME[parts[0].toLowerCase()]&&/^[A-Z][a-zA-Z .'-]{2,}$/.test(parts[0])&&!PLACEWORD.test(parts[0]))return parts[0].replace(/^(USA|United States( of America)?)$/i,'US');
+  if(!country&&parts.length>1&&ST_BY_NAME[parts[parts.length-1].toLowerCase()])return ST_BY_NAME[parts[parts.length-1].toLowerCase()];
+  if(!country&&parts.length>1&&(isUS.test(parts[parts.length-1])||isCA.test(parts[parts.length-1])||/^[A-Z][a-zA-Z .'-]{2,}$/.test(parts[parts.length-1])&&!/\b(County|Co\.|Park|Area|Trail|Reserve|Forest|Road|Rd|Street|St|Lake|River|Creek|Township|Preserve|Garden|Hills?)\b/.test(parts[parts.length-1])))country=parts.pop();
+  const us=isUS.test(country)||(!country&&false),ca=isCA.test(country);
+  for(const t of parts.slice().reverse()){
+    const m=t.match(/^(?:US-|CA-)?([A-Z]{2})(?:\s+\d{5}(-\d{4})?)?$/);
+    if(m&&(us||!country)&&US_ST[m[1]]&&!(ca&&CA_PR[m[1]]))return m[1]+', US';
+    if(m&&(ca||!country)&&CA_PR[m[1]])return m[1]+', CA';
+    const byName=ST_BY_NAME[t.toLowerCase()];if(byName&&(!country||us||ca))return byName;
+  }
+  if(us)return'US';if(ca)return'CA';
+  if(country&&!/\d/.test(country))return country.replace(/^(USA|United States( of America)?)$/i,'US');
+  return'';
+}
+function parseLatLon(t){const m=String(t||'').match(/(-?[\d.]+)\s*([NS])\s+(-?[\d.]+)\s*([EW])/i);if(!m)return null;return{lat:(+m[1])*(/s/i.test(m[2])?-1:1),lng:(+m[3])*(/w/i.test(m[4])?-1:1)};}
+function kmDist(a,b){const R=6371,t=Math.PI/180,dLa=(b.lat-a.lat)*t,dLo=(b.lng-a.lng)*t,x=Math.sin(dLa/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(x)));}
+function monthOf(d){const m=String(d||'').match(/^(\d{4})-(\d{2})/);if(m)return +m[2];const n=String(d||'').match(/(\d{1,2})-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-\d{4}|^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-\d{4}/i);if(!n)return null;const mon=(n[2]||n[3]).toLowerCase();return['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(mon)+1||null;}
+function geoRecordOf(s){
+  const m=s.meta||{};let lat=null,lng=null,precise=false;
+  if(Number.isFinite(m.lat)&&Number.isFinite(m.lng)){lat=m.lat;lng=m.lng;precise=!m.obscured&&!(m.acc>GEO_MAX_ACC_M);}
+  else{const ll=parseLatLon(m.latlon);if(ll){lat=ll.lat;lng=ll.lng;precise=true;}}
+  return{lat,lng,precise,obscured:!!m.obscured,region:geoRegion(m.place),month:monthOf(m.date),date:m.date||'',observer:m.observer||''};
+}
+function inatIdsInRun(an){
+  const ids=new Map();
+  an.items.forEach(s=>{const k=String(s.key||'');let m=k.match(/^inat:(\d+)/);if(m)ids.set(m[1],s.label);
+    const txt=[...(s.meta&&s.meta.vouchers||[]),s.meta&&s.meta.title||''].join(' ');const re=/(?:inaturalist|inat)\D{0,20}(\d{5,})/gi;let x;while((x=re.exec(txt)))if(!ids.has(x[1]))ids.set(x[1],s.label);});
+  return ids;
+}
+async function inatGenusITS(genus,max,prog){
+  const out=[];
+  for(let page=1;out.length<max;page++){
+    prog(`Searching iNaturalist for ${genus} observations with ITS (page ${page})…`);
+    const p=new URLSearchParams({taxon_name:genus,'field:DNA Barcode ITS':'',per_page:'200',page:String(page),order_by:'id',order:'desc'});
+    const j=await getNet(`${API}/observations?${p}`);
+    for(const ob of j.results||[])out.push(ob);
+    if(!(j.results||[]).length||page*200>=(j.total_results||0))return{obs:out.slice(0,max),total:j.total_results||out.length};
+    if(page>=10)break;
+  }
+  return{obs:out.slice(0,max),total:out.length};
+}
+async function placeObservations(an,haps,obs,prog){
+  const opt=an.opt,seen=inatIdsInRun(an),placed=[],unmatched=[],dup=[],skipped=[];
+  const reps=haps.map(h=>{const r=an.items[h.rep];r.km=r.km||kmerSet(r.work);return r;});
+  for(let i=0;i<obs.length;i++){
+    if(i%10===0){prog(`Placing iNaturalist sequences into haplotypes (${i+1} of ${obs.length})…`);await sleep(0);}
+    const ob=obs[i],pp=parseObs(ob);if(!pp.its){skipped.push({id:ob.id,why:'no ITS text'});continue;}
+    if(seen.has(String(ob.id))){dup.push({id:ob.id,as:seen.get(String(ob.id))});continue;}
+    const or=orient(cleanSeq(pp.its)),s={id:'geo'+ob.id,seq:or.seq,regions:or.regions,meta:pp};prepareWork(s,opt.trim);
+    if(s.work.length<200){skipped.push({id:ob.id,why:'shorter than 200 bases after trimming'});continue;}
+    s.km=kmerSet(s.work);
+    const top=reps.map((r,hi)=>[jacc(s.km,r.km),hi]).sort((a,b)=>b[0]-a[0]).slice(0,3);
+    const fits=[];let nearest=null;
+    for(const [,hi] of top){const h=haps[hi];let all=true;
+      for(const k of h.members){const t=an.items[k],al=align(s.work,t.work),r=compareAln(al.a,al.b,s,t,opt),ok=r.L&&r.d===0&&r.L>=HAP_MIN_COVER*Math.min(s.work.length,t.work.length);
+        if(k===h.rep&&r.L&&(!nearest||r.pct<nearest.pct))nearest={h:h.id,pct:r.pct,d:r.d};if(!ok){all=false;if(k!==h.rep)break;}}
+      if(all)fits.push(h.id);}
+    const rec={id:ob.id,url:ob.uri||`https://www.inaturalist.org/observations/${ob.id}`,taxon:pp.taxon,prov:pp.prov,seqTech:pp.seqTech,nano:isNanoporeSeq({meta:pp}),amb:ambCount(s),...geoRecordOf({meta:pp}),partial:partialKind(s.regions)||''};
+    if(fits.length)placed.push({...rec,h:fits[0],fits});else unmatched.push({...rec,nearest});
+  }
+  return{placed,unmatched,dup,skipped};
+}
+function geoSites(recs){
+  // one site per haplotype per location: precise points within GEO_SITE_KM merge; obscured or approximate points within
+  // GEO_FUZZ_KM merge (iNaturalist obscures to a cell about 20 km across); records with only a region merge by region
+  const sites=[];
+  for(const r of recs){
+    const hasLL=Number.isFinite(r.lat)&&Number.isFinite(r.lng);
+    if(!hasLL&&!r.region)continue;
+    let s=null;
+    if(hasLL&&r.precise)s=sites.find(x=>x.h===r.h&&x.precise&&kmDist(x,r)<=GEO_SITE_KM);
+    else if(hasLL)s=sites.find(x=>x.h===r.h&&!x.precise&&Number.isFinite(x.lat)&&kmDist(x,r)<=GEO_FUZZ_KM);
+    else s=sites.find(x=>x.h===r.h&&!Number.isFinite(x.lat)&&x.region===r.region);
+    if(!s){s={h:r.h,lat:hasLL?r.lat:null,lng:hasLL?r.lng:null,precise:hasLL&&r.precise,region:r.region,months:[],n:0};sites.push(s);}
+    s.n++;if(r.month)s.months.push(r.month);if(!s.region&&r.region)s.region=r.region;
+  }
+  sites.forEach(s=>{const c={};s.months.forEach(m=>c[m]=(c[m]||0)+1);s.month=s.months.length?+Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0][0]:null;});
+  return sites;
+}
+function chiStat(labels,cats){const H=[...new Set(labels)],C=[...new Set(cats)],n=labels.length;let x=0;
+  for(const h of H)for(const c of C){let o=0,nh=0,nc=0;for(let i=0;i<n;i++){if(labels[i]===h)nh++;if(cats[i]===c)nc++;if(labels[i]===h&&cats[i]===c)o++;}const e=nh*nc/n;if(e>0)x+=(o-e)**2/e;}return x;}
+function shuffled(arr,rnd){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function permP(obs,labels,statOf,rnd,strata){
+  let ge=0;
+  for(let p=0;p<GEO_PERMS;p++){let L;
+    if(strata){L=labels.slice();const by=new Map();strata.forEach((s,i)=>{if(!by.has(s))by.set(s,[]);by.get(s).push(i);});for(const idx of by.values()){const sh=shuffled(idx.map(i=>labels[i]),rnd);idx.forEach((i,k)=>L[i]=sh[k]);}}
+    else L=shuffled(labels,rnd);
+    if(statOf(L)>=obs-1e-12)ge++;}
+  return(ge+1)/(GEO_PERMS+1);
+}
+// sites: [{h,lat,lng,precise,region,month}]; hapDist(h1,h2): genetic differences between haplotypes; tested: set of haplotype ids
+function geoTests(sites,hapDist0,tested){
+  const rnd=mulberry32(20261204),res=[],memo=new Map(),hapDist=(a,b)=>{if(a===b)return 0;const k=a<b?a+','+b:b+','+a;if(!memo.has(k))memo.set(k,hapDist0(a,b));return memo.get(k);};
+  const use=(f,need)=>{const ss=sites.filter(s=>tested.has(s.h)&&f(s)),c=new Map();ss.forEach(s=>c.set(s.h,(c.get(s.h)||0)+1));const ok=[...c.entries()].filter(([,n])=>n>=GEO_MIN_SITES).map(([h])=>h);const fin=ss.filter(s=>ok.includes(s.h));return{ss:fin,haps:ok,why:ok.length<2?`needs 2 or more well-defined haplotypes with at least ${GEO_MIN_SITES} independent sites ${need}; ${ok.length} ${ok.length===1?'has':'have'} them`:''};};
+  { const u=use(s=>!!s.region,'with a known region'),regs=new Set(u.ss.map(s=>s.region));
+    if(u.why||regs.size<2)res.push({name:'Haplotype by region',ok:false,why:u.why||'all sites are in one region'});
+    else{const lab=u.ss.map(s=>s.h),cat=u.ss.map(s=>s.region),o=chiStat(lab,cat);res.push({name:'Haplotype by region',ok:true,stat:o,statName:'χ²',p:permP(o,lab,L=>chiStat(L,cat),rnd),nSites:u.ss.length,nHaps:u.haps.length,detail:`${regs.size} regions`});}}
+  { const u=use(s=>s.precise,'with precise coordinates');
+    if(u.why)res.push({name:'Isolation by distance',ok:false,why:u.why});
+    else{const ss=u.ss,n=ss.length,G=[],D=[];for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){G.push(kmDist(ss[i],ss[j]));D.push(null);}
+      const r=L=>{let k=0;const xs=[],ys=[];for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){xs.push(G[k++]);ys.push(hapDist(L[i],L[j]));}const mx=xs.reduce((a,b)=>a+b,0)/xs.length,my=ys.reduce((a,b)=>a+b,0)/ys.length;let sxy=0,sxx=0,syy=0;for(let t=0;t<xs.length;t++){sxy+=(xs[t]-mx)*(ys[t]-my);sxx+=(xs[t]-mx)**2;syy+=(ys[t]-my)**2;}return sxx&&syy?sxy/Math.sqrt(sxx*syy):0;};
+      const lab=ss.map(s=>s.h),o=r(lab);
+      let w=0,wn=0,b=0,bn=0,k=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const g=G[k++];if(lab[i]===lab[j]){w+=g;wn++;}else{b+=g;bn++;}}
+      res.push({name:'Isolation by distance',ok:true,stat:o,statName:'Mantel r',p:permP(o,lab,r,rnd),nSites:n,nHaps:u.haps.length,detail:`mean distance ${wn?Math.round(w/wn):'–'} km between sites of the same haplotype, ${bn?Math.round(b/bn):'–'} km between sites of different haplotypes`});}}
+  { const u=use(s=>!!s.month,'with a month');
+    if(u.why)res.push({name:'Haplotype by month',ok:false,why:u.why});
+    else{const bin=m=>Math.floor((m-1)/2),lab=u.ss.map(s=>s.h),cat=u.ss.map(s=>bin(s.month)),band=u.ss.map(s=>Number.isFinite(s.lat)?Math.floor(s.lat/GEO_LATBAND):'none'),o=chiStat(lab,cat);
+      res.push({name:'Haplotype by month',ok:true,stat:o,statName:'χ²',p:permP(o,lab,L=>chiStat(L,cat),rnd,band),nSites:u.ss.length,nHaps:u.haps.length,detail:`two-month bins; labels shuffled only within ${GEO_LATBAND}° latitude bands, so a north–south difference is not read as a seasonal one`});}}
+  return res;
+}
+function geoMapSVG(sites,colorOf){
+  const pts=sites.filter(s=>Number.isFinite(s.lat));if(!pts.length)return'';
+  let x0=Math.min(...pts.map(s=>s.lng)),x1=Math.max(...pts.map(s=>s.lng)),y0=Math.min(...pts.map(s=>s.lat)),y1=Math.max(...pts.map(s=>s.lat));
+  const pad=Math.max(1,(x1-x0)*0.08,(y1-y0)*0.08);x0-=pad;x1+=pad;y0-=pad;y1+=pad;
+  const W=640,H=Math.round(Math.max(220,Math.min(480,W*(y1-y0)/Math.max(1e-6,(x1-x0)*Math.cos((y0+y1)/2*Math.PI/180))))),X=v=>36+(W-50)*(v-x0)/(x1-x0),Y=v=>H-24-(H-40)*(v-y0)/(y1-y0);
+  const ticks=(a,b)=>{const st=Math.max(1,Math.round((b-a)/5));const t=[];for(let v=Math.ceil(a/st)*st;v<=b;v+=st)t.push(v);return t;};
+  let g=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;background:var(--surface);border:1px solid var(--line);border-radius:6px" role="img" aria-label="Sites by haplotype, longitude and latitude">`;
+  g+=ticks(x0,x1).map(v=>`<line x1="${X(v)}" x2="${X(v)}" y1="12" y2="${H-24}" stroke="var(--line)"/><text x="${X(v)}" y="${H-8}" text-anchor="middle" font-size="10" fill="var(--muted)">${v}°</text>`).join('');
+  g+=ticks(y0,y1).map(v=>`<line x1="36" x2="${W-14}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="30" y="${Y(v)+3}" text-anchor="end" font-size="10" fill="var(--muted)">${v}°</text>`).join('');
+  g+=pts.map(s=>`<circle cx="${X(s.lng).toFixed(1)}" cy="${Y(s.lat).toFixed(1)}" r="${s.precise?4.5:6}" fill="${s.precise?colorOf(s.h):'none'}" stroke="${colorOf(s.h)}" stroke-width="${s.precise?1:1.6}" opacity=".85"><title>H${s.h}${s.region?' · '+esc(s.region):''}${s.precise?'':' · approximate'} · ${s.n} record${s.n===1?'':'s'}</title></circle>`).join('');
+  return g+'</svg>';
+}
+const GEO_COLS=['#1D6B55','#C3362B','#2C66C4','#C98A00','#7A5BA8','#6E8F1F','#B0407A','#2E9AB5','#8A5A2B','#E0702A','#3B3F8C','#5FA37A'];
+function renderGeo(){
+  const el=$('#geoResult'),an=state.analysis,G=state.geo;if(!el)return;
+  if(!an||!G||G.an!==an){el.innerHTML='';return;}
+  const {haps}=haplotypes(an),def=defineHaps(an,haps,G.res.placed),runDef=defineHaps(an,haps),A=state.groupA,B=state.groupB,sc=($('#geoScope')&&$('#geoScope').value)||'AB';
+  const inScope=h=>{const gs=new Set(h.members.map(k=>an.items[k].group));return sc==='all'||(sc==='A'&&gs.has(A))||(sc==='B'&&gs.has(B))||(sc==='AB'&&(gs.has(A)||gs.has(B)));};
+  const tested=new Set(haps.filter(h=>def.get(h.id).ok&&inScope(h)).map(h=>h.id)),scopeTxt={A:`within ${A}`,B:`within ${B}`,AB:`of ${A} and ${B}`,all:'of every group'}[sc];
+  const promoted=[...tested].filter(h=>!runDef.get(h).ok);
+  const col=new Map([...tested].map((h,i)=>[h,GEO_COLS[i%GEO_COLS.length]])),colorOf=h=>col.get(h)||'var(--muted)';
+  const recs=[...G.runRecs,...G.res.placed.map(r=>({...r,src:'iNat (placed)'}))];
+  const sites=geoSites(recs.filter(r=>tested.has(r.h)));
+  const hapRep=new Map(haps.map(h=>[h.id,an.items[h.rep]])),dc=new Map();
+  const hapDist=(a,b)=>{if(a===b)return 0;const k=a<b?a+','+b:b+','+a;if(!dc.has(k)){const x=hapRep.get(a),y=hapRep.get(b),al=align(x.work,y.work),r=compareAln(al.a,al.b,x,y,STD_OPT);dc.set(k,r.d);}return dc.get(k);};
+  const tests=geoTests(sites,hapDist,tested);
+  const byH=h=>sites.filter(s=>s.h===h),M=['J','F','M','A','M','J','J','A','S','O','N','D'];
+  const rows=[...tested].map(h=>{const ss=byH(h),rc=recs.filter(r=>r.h===h),mc=new Array(12).fill(0);rc.forEach(r=>{if(r.month)mc[r.month-1]++;});const regs={};ss.forEach(s=>{if(s.region)regs[s.region]=(regs[s.region]||0)+1;});
+    const mx=Math.max(1,...mc);
+    return`<tr><td><span class="gdot" style="background:${colorOf(h)}"></span><strong>H${h}</strong></td><td class="num">${rc.length}</td><td class="num">${ss.length}</td><td class="num">${ss.filter(s=>s.precise).length}</td><td class="small">${Object.entries(regs).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([r,n])=>`${esc(r)}${n>1?` (${n})`:''}`).join(', ')||'<span class="muted">none</span>'}</td><td><span style="display:inline-flex;gap:1px;align-items:flex-end;height:22px">${mc.map((v,i)=>`<span title="${M[i]}: ${v}" style="display:inline-block;width:9px;height:${v?Math.max(3,Math.round(20*v/mx)):1}px;background:${v?colorOf(h):'var(--line)'}"></span>`).join('')}</span></td></tr>`;}).join('');
+  const fmtP=p=>p<0.001?'< 0.001':p.toFixed(3);
+  const trows=tests.map(t=>t.ok?`<tr><td>${t.name}</td><td class="num">${t.nSites} sites, ${t.nHaps} haplotypes</td><td class="num">${t.statName} = ${fmt(t.stat,t.statName==='Mantel r'?2:1)}</td><td class="num"><strong>${fmtP(t.p)}</strong></td><td class="small">${esc(t.detail||'')}</td></tr>`:`<tr><td>${t.name}</td><td colspan="4" class="small muted">Not tested: ${esc(t.why)}</td></tr>`).join('');
+  const P=G.res,nPlacedT=P.placed.filter(r=>tested.has(r.h)).length;
+  el.innerHTML=`<div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
+    <p class="small">Checked ${G.checked} of ${G.total} iNaturalist ${esc(G.genus)} observations with ITS. <strong>${P.placed.length}</strong> matched a haplotype here (${nPlacedT} a well-defined one); ${P.unmatched.length} matched none; ${P.dup.length} ${P.dup.length===1?'was':'were'} already in the run${P.dup.length?' (counted once)':''}; ${P.skipped.length} could not be used. ${tested.size} haplotype${tested.size===1?' is':'s are'} well defined and in scope (${esc(scopeTxt)})${promoted.length?` (${promoted.map(h=>'H'+h).join(', ')} only once clean iNaturalist reads that fit no other haplotype are counted)`:''}; with the run's own located sequences they have ${sites.length} independent site${sites.length===1?'':'s'}.</p>
+    ${tested.size?`<div class="tablewrap" style="max-height:none"><table><thead><tr><th>Haplotype</th><th class="num">Records</th><th class="num">Independent sites</th><th class="num">Sites with precise coordinates</th><th>Regions</th><th>Records by month</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="small muted">No well-defined haplotype to place.</p>'}
+    ${geoMapSVG(sites,colorOf)}
+    ${tested.size?`<p class="small" style="display:flex;flex-wrap:wrap;gap:4px 12px">${[...tested].map(h=>`<span><span class="gdot" style="background:${colorOf(h)}"></span>H${h}</span>`).join('')}${tested.size>GEO_COLS.length?' <span class="muted">(colours repeat after 12)</span>':''}</p>`:''}
+    <p class="small muted">Filled points: precise coordinates. Open points: obscured or approximate locations, used for region and month only. Points are sites, not records: records of one haplotype within ${GEO_SITE_KM} km are one site.</p>
+    <h4 style="margin:4px 0 0">Tests: well-defined haplotypes ${esc(scopeTxt)}</h4>
+    ${sc==='A'||sc==='B'?'':`<p class="small muted">These haplotypes can belong to different species, and then a difference by place or month mostly shows the species' ranges. To look for structure within one species, test the haplotypes within group A or within group B.</p>`}
+    <div class="tablewrap" style="max-height:none"><table><thead><tr><th>Test</th><th class="num">Data</th><th class="num">Statistic</th><th class="num">p</th><th>Notes</th></tr></thead><tbody>${trows}</tbody></table></div>
+    <p class="small muted">Each p-value is the share of ${GEO_PERMS} random reshufflings of haplotype labels across sites that give a statistic at least as large (seeded, so the same data give the same p). A small p is a pattern worth following up, not proof of population structure: where sequences come from reflects where people sequence, and sites are not a random sample.</p>
+    ${P.unmatched.length?`<details><summary class="small">Observations that matched no haplotype here (${P.unmatched.length})</summary><p class="small">${P.unmatched.slice(0,150).map(r=>`<a href="${esc(r.url)}" target="_blank" rel="noopener">${r.id}</a> ${esc(r.taxon||'')}${r.prov?` (${esc(r.prov)})`:''}${r.nearest?` · nearest H${r.nearest.h} ${fmt(r.nearest.pct)}%`:''}`).join('; ')}${P.unmatched.length>150?' …':''}</p></details>`:''}
+    <div class="row"><button type="button" class="shrink" id="geoCsv">Located records (CSV)</button></div>
+  </div>`;
+  $('#geoCsv').addEventListener('click',()=>download(`its_place_season_${new Date().toISOString().slice(0,10)}.csv`,`# ITS Bin Comparator ${COMPARATOR_BUILD}; iNaturalist observations placed into haplotypes by sequence; sites = same haplotype within ${GEO_SITE_KM} km\n`+csv([['source','id_or_label','haplotype','well_defined','also_fits','name_on_record','lat','lng','precise','region','date','month','url'],...recs.map(r=>[r.src||'',r.id||r.label||'','H'+r.h,tested.has(r.h)?'yes':'no',(r.fits||[]).filter(x=>x!==r.h).map(x=>'H'+x).join(' '),r.taxon||'',r.lat??'',r.lng??'',r.precise?'yes':'no',r.region||'',r.date||'',r.month||'',r.url||''])]),'text/csv'));
+}
+async function geoRun(){
+  const an=state.analysis;if(!an){log('Run the analysis first.','warn');return;}
+  const genus=genusForComparison(state.groupA,state.groupB,an);if(!genus){log('Could not tell the genus of this comparison.','warn');return;}
+  const st=$('#geoStatus'),prog=t=>{st.textContent=t;};
+  $('#geoGo').disabled=true;
+  try{
+    const {haps,of}=haplotypes(an);
+    const max=clamp(parseInt($('#geoMax').value)||600,50,2000);
+    const {obs,total}=await inatGenusITS(genus,max,prog);
+    const res=await placeObservations(an,haps,obs,prog);
+    const runRecs=an.items.map((s,k)=>({...geoRecordOf(s),h:of[k].h,fits:of[k].fits,id:s.label,taxon:s.meta&&s.meta.taxon,url:s.url,src:s.source}));
+    state.geo={an,genus,total,checked:obs.length,res,runRecs};
+    prog(`Done: ${res.placed.length} of ${obs.length} observations placed.`);renderGeo();
+  }catch(e){prog('Failed: '+e.message);log('Place and season: '+e.message,'warn');}
+  finally{$('#geoGo').disabled=false;}
+}
+function renderGeoHook(){const b=$('#geoGo');if(b&&!b.dataset.wired){b.dataset.wired='1';b.addEventListener('click',geoRun);$('#geoScope').addEventListener('change',renderGeo);}}
 const INDEL_CLS={fixed:'Fixed A–B',withinA:'Varies within A',withinB:'Varies within B',withinAB:'Varies within A and B',partial:'Differs, but not every A and B sequence covers it',other:'Other groups only'};
 function renderHaps(){
   const an=state.analysis;
   if(!an){$('#hapTable').innerHTML='';$('#hapGroupTable').innerHTML='';$('#indelTable').innerHTML='';$('#hapSummary').textContent='Run the analysis first.';$('#indelSummary').textContent='';return;}
-  const A=state.groupA,B=state.groupB,{haps,of}=haplotypes(an),lab=k=>esc(an.items[k].label);
+  const A=state.groupA,B=state.groupB,{haps,of}=haplotypes(an),lab=k=>esc(an.items[k].label),def=defineHaps(an,haps);
   const inG=(h,g)=>(h.groups.find(x=>x[0]===g)||[,0])[1];
   const shared=haps.filter(h=>h.groups.length>1),abShared=haps.filter(h=>inG(h,A)&&inG(h,B));
   const unc=an.items.map((s,k)=>k).filter(k=>of[k].fits.length>1),mixed=an.items.map((s,k)=>k).filter(k=>ambCount(an.items[k])>=3);
   $('#hapSummary').classList.remove('muted');
-  $('#hapSummary').innerHTML=`${an.items.length} sequences form <strong>${haps.length} haplotype${haps.length===1?'':'s'}</strong> (${haps.filter(h=>inG(h,A)).length} in ${esc(A)}, ${haps.filter(h=>inG(h,B)).length} in ${esc(B)}). ${abShared.length?`<strong>${abShared.length} haplotype${abShared.length===1?' is':'s are'} shared by ${esc(A)} and ${esc(B)}</strong>: those sequences are identical under these settings.`:`No haplotype is shared by ${esc(A)} and ${esc(B)}.`}${unc.length?` ${unc.length} sequence${unc.length===1?' fits':'s fit'} more than one haplotype.`:''}${mixed.length?` ${mixed.length} sequence${mixed.length===1?' carries':'s carry'} 3 or more ambiguity codes: possible mixed ITS copies within one genome, or a mixed sample.`:''}`;
+  $('#hapSummary').innerHTML=`${an.items.length} sequences form <strong>${haps.length} haplotype${haps.length===1?'':'s'}</strong> (${haps.filter(h=>inG(h,A)).length} in ${esc(A)}, ${haps.filter(h=>inG(h,B)).length} in ${esc(B)}). ${abShared.length?`<strong>${abShared.length} haplotype${abShared.length===1?' is':'s are'} shared by ${esc(A)} and ${esc(B)}</strong>: those sequences are identical under these settings.`:`No haplotype is shared by ${esc(A)} and ${esc(B)}.`}${unc.length?` ${unc.length} sequence${unc.length===1?' fits':'s fit'} more than one haplotype.`:''}${mixed.length?` ${mixed.length} sequence${mixed.length===1?' carries':'s carry'} 3 or more ambiguity codes: possible mixed ITS copies within one genome, or a mixed sample.`:''} ${[...def.values()].filter(d=>d.ok).length} haplotype${[...def.values()].filter(d=>d.ok).length===1?' is':'s are'} well defined and can be tested by place and season.`;
   const hs=$('#hapShow').value,show=haps.filter(h=>!hs||(hs==='AB'&&(inG(h,A)||inG(h,B)))||(hs==='shared'&&h.groups.length>1));
   const list=(arr,max=4)=>arr.slice(0,max).map(([v,n])=>`${esc(v)}${n>1?` (${n})`:''}`).join(', ')+(arr.length>max?` +${arr.length-max}`:'');
-  $('#hapTable').innerHTML=`<thead><tr>${TH('Haplotype','hapId')}${TH('Sequences','hapN',1)}${TH('Groups','hapGroups')}${TH('Names on records','hapTaxa')}${TH('Places','hapPlaces')}${TH('Years','hapYears')}${TH('Nearest other haplotype','hapNearest')}${TH('Notes','hapNotes')}${TH('Members','hapMembers')}</tr></thead><tbody>`+
-    show.map(h=>`<tr><td><strong>H${h.id}</strong></td><td class="num">${h.members.length}</td><td>${h.groups.map(([g,n])=>`<span class="gdot" style="background:${gColor(g)}"></span>${esc(g)} (${n})`).join('<br>')}</td><td>${list(h.taxa)||'<span class="muted">none</span>'}</td><td>${list(h.places)||'<span class="muted">not recorded</span>'}</td><td>${list(h.years,6)||'<span class="muted">not recorded</span>'}</td><td>${h.nearest?`H${h.nearest.id}: ${h.nearest.d} difference${h.nearest.d===1?'':'s'} (${fmt(h.nearest.pct)}%)`:'<span class="muted">none</span>'}</td><td class="small">${[h.partial.length?`${h.partial.length} partial read${h.partial.length===1?'':'s'}`:'',h.uncertain.length?`${h.uncertain.length} also fit${h.uncertain.length===1?'s':''} ${[...new Set(h.uncertain.flatMap(k=>of[k].fits.filter(x=>x!==h.id)))].map(x=>'H'+x).join(', ')}`:'',h.mixed.length?`${h.mixed.length} with 3+ ambiguity codes`:''].filter(Boolean).join('; ')}</td><td class="small">${h.members.slice(0,12).map(lab).join(', ')}${h.members.length>12?` +${h.members.length-12} more`:''}</td></tr>`).join('')+
-    (show.length?'':'<tr><td colspan="9" class="muted">No haplotypes in this view.</td></tr>')+'</tbody>';
+  $('#hapTable').innerHTML=`<thead><tr>${TH('Haplotype','hapId')}${TH('Sequences','hapN',1)}${TH('Groups','hapGroups')}${TH('Names on records','hapTaxa')}${TH('Places','hapPlaces')}${TH('Years','hapYears')}${TH('Nearest other haplotype','hapNearest')}${TH('Well defined','hapDefined')}${TH('Notes','hapNotes')}${TH('Members','hapMembers')}</tr></thead><tbody>`+
+    show.map(h=>`<tr><td><strong>H${h.id}</strong></td><td class="num">${h.members.length}</td><td>${h.groups.map(([g,n])=>`<span class="gdot" style="background:${gColor(g)}"></span>${esc(g)} (${n})`).join('<br>')}</td><td>${list(h.taxa)||'<span class="muted">none</span>'}</td><td>${list(h.places)||'<span class="muted">not recorded</span>'}</td><td>${list(h.years,6)||'<span class="muted">not recorded</span>'}</td><td>${h.nearest?`H${h.nearest.id}: ${h.nearest.d} difference${h.nearest.d===1?'':'s'} (${fmt(h.nearest.pct)}%)`:'<span class="muted">none</span>'}</td><td class="small">${(()=>{const d=def.get(h.id);return d.ok?'<strong>yes</strong>':`no: ${esc(d.why.join('; '))}`;})()}</td><td class="small">${[h.partial.length?`${h.partial.length} partial read${h.partial.length===1?'':'s'}`:'',h.uncertain.length?`${h.uncertain.length} also fit${h.uncertain.length===1?'s':''} ${[...new Set(h.uncertain.flatMap(k=>of[k].fits.filter(x=>x!==h.id)))].map(x=>'H'+x).join(', ')}`:'',h.mixed.length?`${h.mixed.length} with 3+ ambiguity codes`:''].filter(Boolean).join('; ')}</td><td class="small">${h.members.slice(0,12).map(lab).join(', ')}${h.members.length>12?` +${h.members.length-12} more`:''}</td></tr>`).join('')+
+    (show.length?'':'<tr><td colspan="10" class="muted">No haplotypes in this view.</td></tr>')+'</tbody>';
   const gl=[...new Set(an.items.map(s=>s.group))].sort((a,b)=>(a===A?-2:a===B?-1:0)-(b===A?-2:b===B?-1:0)||(a<b?-1:1));
   $('#hapGroupTable').innerHTML=`<thead><tr><th>Haplotype</th>${gl.map(g=>`<th class="num"><span class="gdot" style="background:${gColor(g)}"></span>${esc(g)}</th>`).join('')}</tr></thead><tbody>`+haps.map(h=>`<tr><td>H${h.id}</td>${gl.map(g=>`<td class="num">${inG(h,g)||''}</td>`).join('')}</tr>`).join('')+'</tbody>';
+  renderGeo();
   const ev=indelEvents(an),is=$('#indelShow').value,noHP=$('#indelNoHP').checked;
   const evs=ev.filter(e=>(!is||(is==='fixed'&&e.cls==='fixed')||(is==='within'&&/^within/.test(e.cls))||(is==='other'&&(e.cls==='other'||e.cls==='partial')))&&(!noHP||!e.hp));
   const nHP=ev.filter(e=>e.hp).length;
@@ -2623,6 +2850,7 @@ function renderHaps(){
     (evs.length?'':'<tr><td colspan="10" class="muted">No indels in this view.</td></tr>')+'</tbody>';
 }
 ['hapShow','indelShow','indelNoHP'].forEach(id=>$('#'+id).addEventListener('change',renderHaps));
+renderGeoHook();
 
 let alnCols=[],alnRows=[],selCol=null;
 function renderAln(){
@@ -2702,7 +2930,7 @@ $('#panel-export').addEventListener('click',e=>{
 });
 $('#printBtn').addEventListener('click',()=>{$('#resTabs button[data-tab=report]').click();setTimeout(()=>window.print(),100);});
 // Update this ID when releasing changes to the comparator. Session format version is separate.
-const COMPARATOR_BUILD='2026-12-04.3';
+const COMPARATOR_BUILD='2026-12-04.4';
 try{const bt=document.getElementById('buildTag');if(bt)bt.textContent=COMPARATOR_BUILD;}catch(e){}
 $('#saveSession').addEventListener('click',()=>{
   const data={version:1,comparatorBuild:COMPARATOR_BUILD,saved:new Date().toISOString(),settings:readSettings(),groupA:state.groupA,groupB:state.groupB,notes:state.notes,cal:state.cal,
@@ -3427,6 +3655,7 @@ const TIPS={
  alnCol:'Column number in the multiple alignment, counting gaps.',
  tabHaps:'Sequences collapsed into haplotypes (identical under the counting settings), with names, places and years; and every indel in the alignment, with its length, region and whether it is a homopolymer indel.',
  siteAmb:'How many sequences have an ambiguity code (such as Y or R) at this site. Codes at the same site in several sequences can mean real variation between ITS copies within one genome.',
+ hapDefined:'Well defined: at least 3 clean full-length reads, at least one real difference (a substitution or a non-homopolymer indel) from the nearest haplotype, and at least one clean read not from Nanopore. Only these are tested by place and season.',
  hapId:'Haplotype number, in the order haplotypes were found: clean full-length reads first.',hapN:'Sequences placed in this haplotype.',hapGroups:'Which groups these sequences are in, with counts.',
  hapTaxa:'The names on the source records (iNaturalist taxon or GenBank organism), with counts.',hapPlaces:'Place from the iNaturalist observation, or country from the GenBank record.',hapYears:'Year observed (iNaturalist) or collected (GenBank), where recorded.',
  hapNearest:'The closest other haplotype, comparing the two representative sequences under the counting settings.',hapNotes:'Partial reads, sequences that fit more than one haplotype, and sequences with 3 or more ambiguity codes (possible mixed ITS copies).',hapMembers:'The sequences in this haplotype.',

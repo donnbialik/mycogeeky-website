@@ -487,7 +487,7 @@ details.trim>summary h3{display:inline;margin:0}
         <select id="setMetric"><option value="p">p-distance (uncorrected)</option><option value="k2p">K2P (substitutions only)</option></select>
       </label>
       <label>Sequencing technology to use<select id="setTech"><option value="">All technologies</option></select></label>
-      <label>Species cutoff to use<select id="setThrMode"><option value="genus">Genus standard when built, else fixed value</option><option value="fixed">Always the fixed value</option></select></label>
+      <label hidden>Species cutoff to use<select id="setThrMode"><option value="fixed">Always the fixed value</option></select></label>
       <label>Fixed cutoff (% distance)<input type="number" id="setThr" value="1.5" step="0.1" min="0"></label>
       <label>Fixed differences to call distinct<input type="number" id="setMinFixed" value="3" step="1" min="1"></label>
       <div style="display:flex;flex-direction:column;gap:6px;justify-content:end">
@@ -542,20 +542,26 @@ details.trim>summary h3{display:inline;margin:0}
   </details>
 
   <details class="card fold" id="calCard">
-    <summary><span class="optional">Optional</span><h2>Genus ITS standard</h2><span class="small muted">How much ITS normally varies within and between species of a genus</span></summary>
+    <summary><span class="optional">Optional</span><h2>Genus ITS picture</h2><span class="small muted">How ITS varies in a genus: barcode gaps, identical named taxa, and how sequences group</span></summary>
     <div class="foldbody">
-      <p class="hint" style="max-width:80ch">Collects quality, named, vouchered ITS sequences for as many species of a genus as possible. It measures how much each species varies internally and how far each species is from its closest relative, then finds the cutoff that best separates the two. The Quick takeaway then judges your comparison against this genus standard instead of a single number for all fungi.</p>
+      <p class="hint" style="max-width:80ch">Paints a picture of ITS in one genus: how much each species varies, how far each is from its closest relative, how many species show a barcode gap, which named species share identical ITS, and how the sequences group without their names. Choose a picture from type sequences only, or from all the data sources you tick; every figure says which sources it rests on. The picture describes the genus. It does not change the verdict, which always uses the fixed cutoff.</p>
       <div class="row">
         <label>Genus<input type="text" id="calGenus" placeholder="e.g. Clitocybula"></label>
         <label>Sequences per species (max)<input type="number" id="calPer" value="5" min="1" max="10"></label>
         <label>Species (max)<input type="number" id="calMaxSp" value="80" min="3" max="200"></label>
       </div>
       <div class="row">
-        <label class="inline shrink"><input type="checkbox" id="calVoucher" checked> Vouchered or type sequences only</label>
-        <label class="inline shrink"><input type="checkbox" id="calINat"> Add iNaturalist research-grade sequences</label>
+        <label>Picture<select id="calMode"><option value="all">All data: the sources ticked below</option><option value="types">Type sequences only</option></select></label>
+      </div>
+      <div class="row" id="calSrcRow">
+        <span class="small muted shrink">Sources (sequences from name-bearing types are always included):</span>
+        <label class="inline shrink"><input type="checkbox" id="calVoucher" checked> GenBank, vouchered</label>
+        <label class="inline shrink"><input type="checkbox" id="calUnv"> GenBank, no voucher</label>
+        <label class="inline shrink"><input type="checkbox" id="calINat"> iNaturalist, research grade</label>
+        <label class="inline shrink"><input type="checkbox" id="calProv"> iNaturalist, provisional names</label>
       </div>
       <div class="row">
-        <button type="button" class="primary shrink" id="calGo">Build genus standard</button>
+        <button type="button" class="primary shrink" id="calGo">Build genus picture</button>
         <button type="button" class="shrink" id="calCancel" disabled>Cancel</button>
         <span class="small muted" id="calStatus"></span>
       </div>
@@ -1832,12 +1838,10 @@ function genusForComparison(A,B,an){
 }
 function calFor(g){if(!g)return null;const k=Object.keys(state.cal||{}).find(x=>x.toLowerCase()===g.toLowerCase());return k?state.cal[k]:null;}
 function effThr(A,B,opt){
-  const mode=$('#setThrMode')?$('#setThrMode').value:'genus';
+  // 2026-12-04 (Donn): the genus standard describes the genus; it never sets the verdict's cutoff. A near-zero standard cutoff
+  // (Psilocybe: 0.075%, 74% of comparisons misplaced) otherwise turns close pairs into "separates" on fixed differences alone.
   const cal=calFor(genusForComparison(A,B,state.analysis));
-  if(mode==='genus'&&cal&&Number.isFinite(cal.thr.pct)){
-    if(opt.trim)return{pct:cal.thr.pct,src:`the ${cal.genus} standard (applied to p-distance under the standard's rules)`,std:true,cal};
-    return{pct:opt.thr,src:`your fixed setting (the ${cal.genus} standard needs “Trim to ITS1–5.8S–ITS2” on)`};}
-  return{pct:opt.thr,src:opt.thr===1.5?'the default fixed value':'your fixed setting'};
+  return{pct:opt.thr,src:(opt.thr===1.5?'the default fixed value':'your fixed setting')+(cal?` (the ${cal.genus} standard is shown for context and does not set the cutoff)`:''),cal};
 }
 // 2026-12-03 audit fix 4: A–B p-distances under the genus standard's rules (STD_OPT, trimmed), reusing the run's alignments.
 // Only meaningful when the run was trimmed; returns null otherwise.
@@ -1851,7 +1855,11 @@ function calSet(msg,pct){$('#calStatus').textContent=msg;if(pct!=null)$('#calBar
 async function buildCalibration(){
   const genus=genusOf($('#calGenus').value.trim());
   if(!genus){log('Enter a genus name, capitalized, e.g. Clitocybula.','bad');return;}
-  const per=clamp(parseInt($('#calPer').value)||5,1,10),maxSp=clamp(parseInt($('#calMaxSp').value)||80,3,200),needV=$('#calVoucher').checked,useINat=$('#calINat').checked;
+  const per=clamp(parseInt($('#calPer').value)||5,1,10),maxSp=clamp(parseInt($('#calMaxSp').value)||80,3,200);
+  // 2026-12-04 (Donn): a type-only picture, or an all-data picture from the sources ticked; every record keeps its source label
+  const mode=$('#calMode')?$('#calMode').value:'all',typesOnly=mode==='types';
+  const useV=!typesOnly&&$('#calVoucher').checked,useUnv=!typesOnly&&!!($('#calUnv')&&$('#calUnv').checked),useINat=!typesOnly&&$('#calINat').checked,useProv=!typesOnly&&!!($('#calProv')&&$('#calProv').checked);
+  const needV=!useUnv;
   calCancel=false;$('#calGo').disabled=true;$('#calCancel').disabled=false;
   const diag=[],t0=performance.now();
   try{
@@ -1865,14 +1873,15 @@ async function buildCalibration(){
       for(const d of docs){
         const org=(d.organism||'').trim(),title=d.title||'';
         if(!re.test(org)||/uncultured|environmental|clone/i.test(title)){skipped++;continue;}
-        const q=docQuals(d),isType=!!q.type_material||TYPE_RE.test(`${title} ${d.subname||''}`),v=q.specimen_voucher||q.culture_collection||q.strain||'';
+        const q=docQuals(d),tTxt=q.type_material||(TYPE_RE.test(`${title} ${d.subname||''}`)?`${title} ${d.subname||''}`:''),kind=tTxt?kindOf(tTxt):'',isType=!!tTxt&&NAME_BEARING.has(kind),v=q.specimen_voucher||q.culture_collection||q.strain||'';
         const len=+d.slen||0;
-        if((needV&&!v&&!isType)||len<400||len>3000){skipped++;continue;}
+        const lab=isType?'GenBank type':v?'GenBank vouchered':'GenBank, no voucher';
+        if(len<400||len>3000||(typesOnly&&!isType)||(!isType&&v&&!useV)||(!isType&&!v&&!useUnv)){skipped++;continue;}
         if(!cands.has(org))cands.set(org,[]);
-        cands.get(org).push({src:'GenBank',acc:d.accessionversion||d.caption,sp:org,isType,voucher:v,score:(isType?100:0)+(v?10:0)-Math.abs(len-700)/100});
+        cands.get(org).push({src:'GenBank',lab,kind,acc:d.accessionversion||d.caption,sp:org,isType,voucher:v,score:(isType?100:0)+(v?10:0)-Math.abs(len-700)/100});
       }
     }
-    diag.push({label:`GenBank records skipped (not a named species, unvouchered${needV?'':' allowed'}, environmental, or wrong length)`,n:skipped});
+    diag.push({label:typesOnly?'GenBank records skipped (not a named species, not from a name-bearing type, environmental, or wrong length)':`GenBank records skipped (not a named species, environmental, wrong length, or a source not ticked)`,n:skipped});
     if(useINat&&!calCancel){
       let got=0;
       for(let page=1;page<=5&&!calCancel;page++){
@@ -1880,10 +1889,24 @@ async function buildCalibration(){
         const p=new URLSearchParams({taxon_name:genus,quality_grade:'research',per_page:'200',page:String(page),'field:DNA Barcode ITS':''});
         let j;try{j=await getNet(`${API}/observations?${p}`);}catch(e){diag.push({label:'iNaturalist',err:e.message});break;}
         for(const ob of j.results||[]){const pp=parseObs(ob);if(!pp.its||pp.rank!=='species'||!re.test(pp.taxon))continue;
-          if(!cands.has(pp.taxon))cands.set(pp.taxon,[]);cands.get(pp.taxon).push({src:'iNat',acc:`iNat ${ob.id}`,sp:pp.taxon,isType:false,voucher:'',score:5,raw:pp.its});got++;}
+          if(!cands.has(pp.taxon))cands.set(pp.taxon,[]);cands.get(pp.taxon).push({src:'iNat',lab:'iNat research grade',acc:`iNat ${ob.id}`,sp:pp.taxon,isType:false,voucher:'',score:5,raw:pp.its,lat:pp.lat,lng:pp.lng,date:pp.date});got++;}
         if(page*200>=(j.total_results||0))break;
       }
       diag.push({label:'iNaturalist research-grade ITS observations added',n:got});
+    }
+    if(useProv&&!calCancel){
+      // provisional names are not names under the Code; they are kept as filed, e.g. Psilocybe sp. 'IN01', and labelled as provisional
+      let got=0;const gl=genus.toLowerCase();
+      for(let page=1;page<=5&&!calCancel;page++){
+        calSet(`Adding iNaturalist provisional names (page ${page})…`,31);
+        const p=new URLSearchParams({taxon_name:genus,'field:Provisional Species Name':'',per_page:'200',page:String(page),order_by:'id',order:'desc'});
+        let j;try{j=await getNet(`${API}/observations?${p}`);}catch(e){diag.push({label:'iNaturalist provisional names',err:e.message});break;}
+        for(const ob of j.results||[]){const pp=parseObs(ob);if(!pp.its||!pp.prov)continue;
+          const nm=pp.prov.replace(/\s+/g,' ').replace(/[‘’`´]/g,"'").trim();if(!nm.toLowerCase().startsWith(gl))continue;
+          if(!cands.has(nm))cands.set(nm,[]);cands.get(nm).push({src:'iNat',lab:'iNat provisional',prov:true,acc:`iNat ${ob.id}`,sp:nm,isType:false,voucher:'',score:4,raw:pp.its,lat:pp.lat,lng:pp.lng,date:pp.date});got++;}
+        if(page*200>=(j.total_results||0))break;
+      }
+      diag.push({label:'iNaturalist observations with a provisional name and ITS added',n:got});
     }
     // 2026-12-04: species named in the loaded groups are always kept, even past the species cap
     const want=new Set(calTaxa(state.seqs,groups()).map(x=>x.toLowerCase()));
@@ -1908,12 +1931,12 @@ async function buildCalibration(){
       const s={id:uid--,seq:or.seq,regions:r};prepareWork(s,true);
       let n=0,amb=0;for(const ch of s.work){if(ch==='N')n++;else if(!isDef(ch))amb++;}
       if(s.work.length<350||n/s.work.length>0.01||amb>3){qcFail++;continue;}
-      Object.assign(s,{sp:x.sp,acc:x.acc,src:x.src,isType:x.isType,km:kmerSet(s.work)});
+      Object.assign(s,{sp:x.sp,acc:x.acc,src:x.src,lab:x.lab||x.src,kind:x.kind||'',prov:!!x.prov,isType:x.isType,km:kmerSet(s.work)});
       const arr=bySp.get(x.sp)||[];if(arr.length<per){arr.push(s);bySp.set(x.sp,arr);}
     }
     diag.push({label:'Sequences failing quality checks (5.8S not found, under 350 bp after trimming, over 1% N, or over 3 ambiguity codes)',n:qcFail});
     const spN=[...bySp.keys()];
-    if(spN.length<3){log(`Only ${spN.length} species of ${genus} have usable ITS. A genus standard needs at least 3.`,'warn');calSet('Not enough species with quality ITS.',0);return;}
+    if(spN.length<3){log(`Only ${spN.length} ${typesOnly?'species with a sequenced name-bearing type':'species'} of ${genus} have usable ITS. A genus picture needs at least 3.`,'warn');calSet('Not enough species with quality ITS.',0);return;}
     const cache=new Map();let nAl=0;const key=(a,b)=>a.id<b.id?a.id+':'+b.id:b.id+':'+a.id;
     const cmp=async(a,b)=>{const k=key(a,b);if(cache.has(k))return cache.get(k);const al=align(a.work,b.work),r=compareAln(al.a,al.b,a,b,STD_OPT),v={pct:r.pct,d:r.d,L:r.L};cache.set(k,v);if(++nAl%8===0)await sleep(0);return v;};
     const st=[];
@@ -1936,7 +1959,9 @@ async function buildCalibration(){
       for(const {t} of s.cand.slice(0,2))for(const a of s.arr)for(const b of t.arr){const v=await cmp(a,b);if(Number.isFinite(v.pct)&&(!best||v.pct<best.v.pct))best={t,v};}
       s.nn=best;
     }
-    if(calCancel){log('Genus standard cancelled.','warn');calSet('Cancelled.',0);return;}
+    if(calCancel){log('Genus picture cancelled.','warn');calSet('Cancelled.',0);return;}
+    const portrait=await portraitPass(st,cmp,diag);
+    if(calCancel){log('Genus picture cancelled.','warn');calSet('Cancelled.',0);return;}
     // 2026-12-04: a species whose own records differ by more than 3 points beyond its distance to the closest species is left out of the cutoff fit (likely misidentified records)
     const suspect=st.filter(s=>s.intra.length&&s.nn&&Math.max(...s.intra.map(v=>v.pct))-s.nn.v.pct>3).map(s=>s.sp);
     const fitSt=st.filter(s=>!suspect.includes(s.sp));
@@ -1950,19 +1975,100 @@ async function buildCalibration(){
       const tp=(lo+hi)/2;thr={pct:tp,bp:Math.round(tp*Lmed/100),err:best,basis:'cutoff with the fewest errors'};
     }else if(np.length>=3){const tp=pctl(np,0.05);thr={pct:tp,bp:Math.round(tp*Lmed/100),err:NaN,basis:'5th percentile of closest-relative distances (too few species with 2+ sequences to optimize)'};}
     const rows=st.map(s=>{const mi=s.intra.length?Math.max(...s.intra.map(v=>v.pct)):NaN,md=s.intra.length?Math.max(...s.intra.map(v=>v.d)):NaN;
-      return{sp:s.sp,n:s.arr.length,types:s.arr.filter(x=>x.isType).length,src:[...new Set(s.arr.map(x=>x.src))].join(', '),maxIntraPct:mi,maxIntraD:md,
+      return{sp:s.sp,n:s.arr.length,types:s.arr.filter(x=>x.isType).length,prov:s.arr.some(x=>x.prov),src:[...new Set(s.arr.map(x=>x.lab||x.src))].join(', '),maxIntraPct:mi,maxIntraD:md,
         nnSp:s.nn?s.nn.t.sp:'',nnPct:s.nn?s.nn.v.pct:NaN,nnD:s.nn?s.nn.v.d:NaN,gap:s.nn&&s.intra.length?s.nn.v.pct-mi:NaN,accs:s.arr.map(x=>x.acc)};});
     const withGap=rows.filter(r=>Number.isFinite(r.gap));
     const cal={genus,built:new Date().toISOString(),nSp:st.length,nSeq:st.reduce((a,s)=>a+s.arr.length,0),nTypes:rows.reduce((a,r)=>a+r.types,0),per,Lmed,
       intra:{n:ip.length,median:median(ip),p95:pctl(ip,0.95),max:ip.length?Math.max(...ip):NaN,medianD:median(intraAll.map(v=>v.d)),p95D:pctl(intraAll.map(v=>v.d),0.95)},
       nn:{n:np.length,min:Math.min(...np),p5:pctl(np,0.05),p25:pctl(np,0.25),median:median(np),p75:pctl(np,0.75),p95:pctl(np,0.95),medianD:median(nnAll.map(v=>v.d)),p25D:pctl(nnAll.map(v=>v.d),0.25),p75D:pctl(nnAll.map(v=>v.d),0.75),minD:Math.min(...nnAll.map(v=>v.d))},
-      thr,gapN:withGap.filter(r=>r.gap>0).length,gapOf:withGap.length,overlap:withGap.filter(r=>r.gap<=0).map(r=>r.sp),suspect,capped,wantMissing,rows,diag,secs:Math.round((performance.now()-t0)/1000),opts:{needV,useINat}};
+      thr,gapN:withGap.filter(r=>r.gap>0).length,gapOf:withGap.length,overlap:withGap.filter(r=>r.gap<=0).map(r=>r.sp),suspect,capped,wantMissing,rows,diag,portrait,secs:Math.round((performance.now()-t0)/1000),opts:{needV,useINat,mode,useV,useUnv,useProv}};
     state.cal[genus]=cal;lsSet('itsbin.cal',state.cal);
     calSet(`Done: ${cal.nSp} species, ${cal.nSeq} sequences, ${nAl} alignments (${cal.secs} s).`,100);
     log(`Built the ${genus} ITS standard from ${cal.nSp} species.`,'good');
     renderCal();renderTakeaway();renderReport();
-  }catch(e){log(`Genus standard failed: ${e.message}`,'bad');calSet('Stopped with an error; see Activity.');}
+  }catch(e){log(`Genus picture failed: ${e.message}`,'bad');calSet('Stopped with an error; see Activity.');}
   finally{$('#calGo').disabled=false;$('#calCancel').disabled=true;setTimeout(()=>$('#calBar').style.width='0',1200);}
+}
+/* 2026-12-04 (Donn): the genus portrait. Uses every sequence in the standard, not just one per species:
+   - each sequence is aligned with its PORTRAIT_K most similar sequences by 8-mer overlap (all pairs would be too slow in a browser);
+   - identical named pairs: different names, 0 differences over >= 300 compared positions;
+   - groups without names: single-linkage at each threshold on those alignments (p-distance, standard rules);
+   - isolated: a sequence with no other sequence within 3%. */
+const PORTRAIT_K=10,PORTRAIT_T=[0.5,1,1.5,2,3];
+async function portraitPass(st,cmp,diag){
+  const all=st.flatMap(s=>s.arr),n=all.length,edges=[],seen=new Set();
+  for(let i=0;i<n&&!calCancel;i++){
+    if(i%10===0)calSet(`Genus portrait: comparing each sequence with its nearest ones (${i+1} of ${n})…`,72+20*i/Math.max(1,n));
+    const sims=[];for(let j=0;j<n;j++)if(j!==i)sims.push([jacc(all[i].km,all[j].km),j]);
+    sims.sort((a,b)=>b[0]-a[0]);
+    for(const [,j] of sims.slice(0,PORTRAIT_K)){const k=i<j?i+','+j:j+','+i;if(seen.has(k))continue;seen.add(k);
+      const v=await cmp(all[i],all[j]);if(Number.isFinite(v.pct))edges.push({i:Math.min(i,j),j:Math.max(i,j),pct:v.pct,d:v.d,L:v.L});}
+  }
+  const seq=k=>({acc:all[k].acc,sp:all[k].sp,lab:all[k].lab,type:!!all[k].isType,kind:all[k].kind||''});
+  // identical named pairs, one row per pair of names, type sequences preferred as the example
+  const idMap=new Map();
+  for(const e of edges){if(e.d!==0||e.L<300||all[e.i].sp===all[e.j].sp)continue;
+    const [a,b]=[e.i,e.j].sort((x,y)=>all[x].sp<all[y].sp?-1:1),key=all[a].sp+'\u0001'+all[b].sp,t=(all[a].isType?1:0)+(all[b].isType?1:0);
+    const cur=idMap.get(key);if(!cur)idMap.set(key,{a:seq(a),b:seq(b),L:e.L,nPairs:1,types:t});else{cur.nPairs++;if(t>cur.types){cur.a=seq(a);cur.b=seq(b);cur.L=e.L;cur.types=t;}}}
+  const identical=[...idMap.values()].sort((x,y)=>y.types-x.types||y.L-x.L);
+  const groups=PORTRAIT_T.map(t=>{
+    const par=[...Array(n).keys()],f=x=>{while(par[x]!==x){par[x]=par[par[x]];x=par[x];}return x;};
+    for(const e of edges)if(e.pct<=t){const a=f(e.i),b=f(e.j);if(a!==b)par[a]=b;}
+    const g=new Map();for(let k=0;k<n;k++){const r=f(k);if(!g.has(r))g.set(r,[]);g.get(r).push(k);}
+    const list=[...g.values()],nameGroups=new Map();
+    list.forEach((m,gi)=>{for(const k of m){const sp=all[k].sp;if(!nameGroups.has(sp))nameGroups.set(sp,new Set());nameGroups.get(sp).add(gi);}});
+    const multi=list.map(m=>({names:[...new Set(m.map(k=>all[k].sp))].sort(),n:m.length,types:m.filter(k=>all[k].isType).length})).filter(x=>x.names.length>1).sort((a,b)=>b.names.length-a.names.length||b.n-a.n);
+    const split=[...nameGroups.entries()].filter(([,gs])=>gs.size>1).map(([sp,gs])=>({sp,groups:gs.size})).sort((a,b)=>b.groups-a.groups);
+    return{t,nGroups:list.length,multi,split,nNames:nameGroups.size};});
+  const near=new Array(n).fill(Infinity);for(const e of edges){near[e.i]=Math.min(near[e.i],e.pct);near[e.j]=Math.min(near[e.j],e.pct);}
+  const isolated=[...Array(n).keys()].filter(k=>near[k]>3).map(k=>({...seq(k),nearest:Number.isFinite(near[k])?near[k]:null}));
+  const srcCounts={};for(const s of all){srcCounts[s.lab||s.src]=(srcCounts[s.lab||s.src]||0)+1;}
+  diag.push({label:`Genus portrait: alignments between each sequence and its ${PORTRAIT_K} most similar sequences`,n:edges.length});
+  return{n,edges:edges.length,k:PORTRAIT_K,identical,groups,isolated,srcCounts,nProv:st.filter(s=>s.arr.some(x=>x.prov)).length};
+}
+const SRC_ORDER=['GenBank type','GenBank vouchered','GenBank, no voucher','iNat research grade','iNat provisional'];
+function portraitSources(cal){const c=(cal.portrait&&cal.portrait.srcCounts)||{};return SRC_ORDER.filter(k=>c[k]).map(k=>`${k} ${c[k]}`).concat(Object.keys(c).filter(k=>!SRC_ORDER.includes(k)).map(k=>`${k} ${c[k]}`)).join(', ');}
+function portraitLines(cal){
+  const P=cal.portrait,out=[];if(!P)return out;
+  const typesOnly=cal.opts&&cal.opts.mode==='types',nm=r=>esc(r.sp)+(r.type?` (${esc(r.kind||'type')} ${esc(r.acc)})`:'');
+  const head=[];
+  if(P.identical.length){const tt=P.identical.filter(x=>x.types===2);
+    const all2=tt.length===P.identical.length,ex=tt.length?` (for example ${esc(tt[0].a.sp)} and ${esc(tt[0].b.sp)})`:'';
+    head.push(`ITS is identical between ${P.identical.length} pair${P.identical.length===1?'':'s'} of differently named ${cal.genus} taxa in this sample${tt.length?(all2?`, ${P.identical.length===1?'both sequences':'in every pair both sequences'} from name-bearing types${ex}`:`, including ${tt.length===1?'one pair':`${tt.length} pairs`} where both sequences come from name-bearing types${ex}`):''}.`);}
+  else head.push(`No two differently named ${cal.genus} taxa in this sample share identical ITS (over at least 300 compared positions).`);
+  if(cal.gapOf){const f=cal.gapN/cal.gapOf,pc=Math.round(100*f);
+    const few=cal.gapOf<15?` This rests on only ${cal.gapOf} species, so it is a rough figure${typesOnly?'; in a type-only picture two sequences of one species are often copies from the same specimen, which hides variation within the species':''}.`:'';
+    head.push(`${cal.gapN} of ${cal.gapOf} species with two or more sequences (${pc}%) show a barcode gap. ${f<0.5?`ITS often does not separate species in ${cal.genus}.`:f<0.8?`ITS separates some ${cal.genus} species but not others.`:`Most sampled ${cal.genus} species are separated by a barcode gap.`}${few}`);}
+  else head.push(`Barcode-gap prevalence cannot be measured here: no species has two or more ${typesOnly?'type sequences':'sequences'}, so variation within species is unknown.`);
+  out.push(...head);
+  const g15=P.groups.find(g=>g.t===1.5);
+  if(g15)out.push(`Without their names, the ${P.n} sequences fall into ${g15.nGroups} groups at 1.5% (${g15.nNames} names). ${g15.multi.length} group${g15.multi.length===1?' holds':'s hold'} more than one name; ${g15.split.length} name${g15.split.length===1?' is':'s are'} split across groups.`);
+  if(P.isolated.length)out.push(`${P.isolated.length} sequence${P.isolated.length===1?' has':'s have'} no other sequence within 3%: possible undersampled species, misidentified records, or sequences of another genus.`);
+  return out;
+}
+function portraitHTML(cal){
+  const P=cal.portrait;if(!P)return`<p class="small muted">This picture was built before the genus portrait was added; build it again to see identical pairs, barcode-gap prevalence and the groups.</p>`;
+  const typesOnly=cal.opts&&cal.opts.mode==='types';
+  const sus=new Set(cal.suspect||[]);
+  const nm=x=>`<em>${esc(x.sp)}</em>${sus.has(x.sp)?' <span class="flag warn" title="Records filed under this name differ by more than 3 points beyond its distance to the closest species: likely misidentified records">mixed records</span>':''} <span class="muted">${esc(x.acc)}${x.type?`, ${esc(x.kind||'type')}`:''}</span>`;
+  const idRows=P.identical.map(x=>`<tr><td>${nm(x.a)}</td><td>${nm(x.b)}</td><td class="num">${x.L}</td><td class="num">${x.nPairs}</td><td>${x.types===2?'both from types':x.types===1?'one from a type':'neither'}</td></tr>`).join('');
+  const grpRows=P.groups.map(g=>`<tr><td class="num">${g.t}%</td><td class="num">${g.nGroups}</td><td class="num">${g.multi.length}</td><td class="num">${g.split.length}</td></tr>`).join('');
+  const grpDetail=P.groups.map(g=>`<details><summary class="small">At ${g.t}%: groups holding more than one name (${g.multi.length}), names split across groups (${g.split.length})</summary>
+      ${g.multi.length?`<p class="small"><strong>Several names, one group:</strong> ${g.multi.slice(0,40).map(m=>`[${m.names.map(x=>`<em>${esc(x)}</em>`).join(', ')}${m.types?`; ${m.types} type`:''}]`).join(' ')}${g.multi.length>40?' …':''}</p>`:''}
+      ${g.split.length?`<p class="small"><strong>One name, several groups:</strong> ${g.split.slice(0,60).map(x=>`<em>${esc(x.sp)}</em> (${x.groups})`).join(', ')}${g.split.length>60?' …':''}</p>`:''}</details>`).join('');
+  return`<section class="tk-std" style="display:flex;flex-direction:column;gap:8px">
+    <h3 style="margin:0">${esc(cal.genus)} genus portrait <span class="small muted">${typesOnly?'type sequences only':'all data ticked'}</span></h3>
+    <p class="small"><strong>Built from:</strong> ${esc(portraitSources(cal))}. Names as filed${P.nProv?`; ${P.nProv} provisional name${P.nProv===1?' is':'s are'} included, and provisional names are not names under the Code`:''}.</p>
+    <ul class="tk-list">${portraitLines(cal).map(l=>`<li>${l}</li>`).join('')}</ul>
+    ${P.identical.length?`<details${P.identical.length<=12?' open':''}><summary class="small">Differently named taxa with identical ITS (${P.identical.length})</summary>
+      <div class="tablewrap" style="max-height:320px;margin-top:6px"><table><thead><tr><th>Name</th><th>Name</th><th class="num">Compared positions</th><th class="num">Identical pairs</th><th>Type sequences</th></tr></thead><tbody>${idRows}</tbody></table></div>
+      <p class="small muted">Identical means no differences over the compared positions, under the standard's rules (trimmed ITS; homopolymer length and N skipped). The example shown for each pair of names prefers type sequences. A pair can share ITS because ITS does not separate them, or because one record is misidentified; “mixed records” marks names whose own records disagree, and pairs between two type sequences are the clearest evidence.</p></details>`:''}
+    <details><summary class="small">Groups without names, at five thresholds</summary>
+      <div class="tablewrap" style="max-height:none;margin-top:6px"><table><thead><tr><th class="num">Threshold</th><th class="num">Groups</th><th class="num">Groups with more than one name</th><th class="num">Names split across groups</th></tr></thead><tbody>${grpRows}</tbody></table></div>
+      ${grpDetail}
+      <p class="small muted">Sequences are joined when they are within the threshold of each other (single linkage), using each sequence's ${P.k} most similar sequences. Groups are ITS clusters, not species: species with identical ITS fall into one group, and a name split across groups can mean cryptic species, misidentified records or intragenomic variation. Check with other evidence.</p></details>
+    ${P.isolated.length?`<details><summary class="small">Sequences with no other sequence within 3% (${P.isolated.length})</summary><p class="small">${P.isolated.slice(0,80).map(x=>`${nm(x)}${x.nearest!=null?` (${fmt(x.nearest,1)}%)`:''}`).join('; ')}</p></details>`:''}
+  </section>`;
 }
 function calGaugeSVG(cal,pair){
   const spW=calSpread(cal),hi0=Math.max(cal.nn.p95||0,cal.intra.p95||0,pair?pair.max:0,cal.thr.pct||0)*1.15||1;
@@ -1979,7 +2085,7 @@ function calGaugeSVG(cal,pair){
   const dot=(y,v,tip)=>`<circle class="spdot" cx="${x(v)}" cy="${y}" r="3.2" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.2" opacity=".75"><title>${esc(tip)}</title></circle>`;
   for(const r of spW.within)s+=dot(36,r.maxIntraPct,`${r.sp}: its ${r.n} sequences differ by up to ${fmt(r.maxIntraPct,1)}%`+(r.maxIntraPct>hiV?' (off the scale)':''));
   for(const r of spW.nn)s+=dot(66,r.nnPct,`${r.sp}: ${fmt(r.nnPct,1)}% from its closest relative sampled, ${r.nnSp}`+(r.nnPct>hiV?' (off the scale)':''));
-  if(Number.isFinite(cal.thr.pct))s+=`<line x1="${x(cal.thr.pct)}" x2="${x(cal.thr.pct)}" y1="16" y2="${H-30}" stroke="var(--ink)" stroke-dasharray="4 3"/><text x="${x(cal.thr.pct)}" y="11" text-anchor="middle" style="fill:var(--ink)">cutoff ${fmt(cal.thr.pct)}%</text>`;
+  if(Number.isFinite(cal.thr.pct))s+=`<line x1="${x(cal.thr.pct)}" x2="${x(cal.thr.pct)}" y1="16" y2="${H-30}" stroke="var(--ink)" stroke-dasharray="4 3"/><text x="${x(cal.thr.pct)}" y="11" text-anchor="middle" style="fill:var(--ink)">best split ${fmt(cal.thr.pct)}%</text>`;
   if(pair){const px=x(pair.med);s+=`<text x="${ml-10}" y="100" text-anchor="end">This pair</text><rect x="${x(pair.min)}" y="94" width="${Math.max(4,x(pair.max)-x(pair.min))}" height="12" rx="6" fill="var(--g3)" opacity=".85"><title>This A–B comparison: ${fmt(pair.min)}–${fmt(pair.max)}%, typically ${fmt(pair.med)}%</title></rect><path d="M${px-6},86 L${px+6},86 L${px},94 Z" fill="var(--ink)"/>`;}
   return s+`</svg>`;
 }
@@ -1988,9 +2094,9 @@ function calSentences(cal,pair){
   const out=[];
   out.push(`In ${cal.genus} (${cal.nSp} species, ${cal.nSeq} sequences), a species usually differs from its closest relative by ${fmt(cal.nn.p25,1)}–${fmt(cal.nn.p75,1)}% (about ${bpL(cal.nn.p25)}–${bpL(cal.nn.p75)} bases), with a median of ${fmt(cal.nn.median,1)}%.`);
   if(cal.intra.n)out.push(`Sequences within one species usually differ by up to ${fmt(cal.intra.p95,1)}% (about ${bpL(cal.intra.p95)} bases; 95th percentile of ${cal.intra.n} pairs).`);
-  if(Number.isFinite(cal.thr.pct))out.push(`The cutoff that best separates the two in ${cal.genus} is ${fmt(cal.thr.pct,2)}% (~${bpL(cal.thr.pct)} differences)${Number.isFinite(cal.thr.err)?`; it misplaces ${Math.round(100*cal.thr.err/2)}% of comparisons on average`:''}.`);
-  if(Number.isFinite(cal.thr.err)&&cal.thr.err/2>=0.2)out.push(`This cutoff misplaces ${Math.round(100*cal.thr.err/2)}% of comparisons, so ITS does not separate species reliably in ${cal.genus}; treat any verdict that rests on it with caution.`);
-  if(cal.gapOf)out.push(`${cal.gapN} of ${cal.gapOf} species with two or more sequences show a clear barcode gap.`);
+  if(Number.isFinite(cal.thr.pct))out.push(`The distance that best splits within-species from closest-species pairs in ${cal.genus} is ${fmt(cal.thr.pct,2)}% (~${bpL(cal.thr.pct)} differences)${Number.isFinite(cal.thr.err)?`; it misplaces ${Math.round(100*cal.thr.err/2)}% of comparisons on average`:''}. It describes the genus; the verdict does not use it.`);
+  if(Number.isFinite(cal.thr.err)&&cal.thr.err/2>=0.2)out.push(`No single distance separates species well in ${cal.genus}: the best one misplaces ${Math.round(100*cal.thr.err/2)}% of comparisons.`);
+  if(cal.gapOf&&!cal.portrait)out.push(`${cal.gapN} of ${cal.gapOf} species with two or more sequences show a clear barcode gap.`);
   const sw=calSpread(cal);
   if(sw.within.length>=3){const a=sw.within[0],z=sw.within[sw.within.length-1];
     out.push(`Species differ in how variable they are: the largest difference within one species ranges from ${fmt(a.maxIntraPct,1)}% (${a.sp}) to ${fmt(z.maxIntraPct,1)}% (${z.sp}) across the ${sw.within.length} species with two or more sequences; the middle half lie between ${fmt(sw.wq1,1)}% and ${fmt(sw.wq3,1)}%.`);}
@@ -1998,9 +2104,9 @@ function calSentences(cal,pair){
     out.push(`Distances to the closest relative sampled range from ${fmt(a.nnPct,1)}% (${a.sp}) to ${fmt(z.nnPct,1)}% (${z.sp}).`);}
   if(sw.uneven)out.push(`Species in ${cal.genus} vary unevenly, so a single genus figure fits some of them poorly. Where a species in your comparison is in the standard, its own figures are the better guide, and comparing with its closest relatives is better than any genus-wide figure. A very large figure for one species can also mean misidentified records filed under its name.`);
   if(cal.capped)out.push(`GenBank returned its 10,000-record maximum for ${cal.genus}, so this standard covers only part of the genus.`);
-  if(cal.suspect&&cal.suspect.length)out.push(`Left out of the cutoff because records filed under the name differ by more than 3 points beyond the distance to the closest species (likely misidentified records): ${cal.suspect.join(', ')}.`);
+  if(cal.suspect&&cal.suspect.length)out.push(`Left out of the best-split figure because records filed under the name differ by more than 3 points beyond the distance to the closest species (likely misidentified records): ${cal.suspect.join(', ')}.`);
   if(cal.wantMissing&&cal.wantMissing.length)out.push(`Not in the standard (no usable vouchered ITS on GenBank under this name): ${cal.wantMissing.map(x=>x[0].toUpperCase()+x.slice(1)).join(', ')}.`);
-  const note=`This standard summarizes named, sequenced ${cal.genus} species from GenBank${cal.opts&&cal.opts.useINat?' and iNaturalist':''} (names as filed, up to ${cal.per} sequences each). It is a reference point, not a rule that every ${cal.genus} species follows.`;
+  const note=`This picture summarizes sequenced ${cal.genus} taxa from ${cal.portrait?portraitSources(cal):`GenBank${cal.opts&&cal.opts.useINat?' and iNaturalist':''}`} (names as filed, up to ${cal.per} sequences each). It is a description, not a rule that every ${cal.genus} species follows.`;
   if(!pair){out.push(note);return{lines:out,cls:''};}
   const below=pctlRank(cal.rows.map(r=>r.nnPct).filter(Number.isFinite),pair.med);
   let cls,verdict;
@@ -2047,29 +2153,32 @@ function pctlRank(arr,v){if(!arr.length)return NaN;return Math.round(100*arr.fil
 function renderCal(){
   const g=genusOf($('#calGenus').value.trim()),cal=calFor(g),box=$('#calResult');
   const saved=Object.keys(state.cal||{});
-  const savedHTML=saved.length?`<p class="small muted">Saved standards: ${saved.map(k=>`<button type="button" class="ghost shrink" data-calshow="${esc(k)}" style="padding:1px 6px">${esc(k)}</button>`).join(' ')}</p>`:'';
+  const savedHTML=saved.length?`<p class="small muted">Saved pictures: ${saved.map(k=>`<button type="button" class="ghost shrink" data-calshow="${esc(k)}" style="padding:1px 6px">${esc(k)}</button>`).join(' ')}</p>`:'';
   if(!cal){box.innerHTML=savedHTML;return;}
   const x=calSentences(cal,null);
   box.innerHTML=`${savedHTML}<div style="display:flex;flex-direction:column;gap:10px">
-    <h3>${esc(cal.genus)} ITS standard <span class="small muted">built ${new Date(cal.built).toLocaleDateString()}</span></h3>
+    <h3>${esc(cal.genus)} ITS picture <span class="small muted">built ${new Date(cal.built).toLocaleDateString()}</span></h3>
+    ${portraitHTML(cal)}
+    <h4 style="margin:4px 0 0">Within and between species</h4>
     ${calGaugeSVG(cal,null)}
     <ul class="tk-list">${x.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>
     ${cal.overlap.length?`<p class="small"><span class="tipped" data-tip="calOverlap">Species without a gap</span>: ${cal.overlap.map(esc).join(', ')}. These may be species complexes, contain misidentified sequences, or be genuinely hard to separate on ITS.</p>`:''}
-    <div class="row"><button type="button" class="shrink" id="calCsv">Export species table (CSV)</button><button type="button" class="shrink ghost" id="calDel">Delete this standard</button></div>
+    <div class="row"><button type="button" class="shrink" id="calCsv">Export species table (CSV)</button><button type="button" class="shrink ghost" id="calDel">Delete this picture</button></div>
     <details><summary class="small">Species table (${cal.rows.length})</summary>
     <div class="tablewrap" style="max-height:420px;margin-top:6px"><table><thead><tr>${TH('Species','')}${TH('Sequences','calN',1)}${TH('Max within species','intraDist',1)}${TH('Closest species','nnDist')}${TH('Distance to it','nnDist',1)}${TH('Gap','gap',1)}</tr></thead><tbody>
-    ${[...cal.rows].sort((a,b)=>(a.nnPct||99)-(b.nnPct||99)).map(r=>`<tr><td><em>${esc(r.sp)}</em>${r.types?` <span class="flag warn" data-tip="holotype">type</span>`:''}</td><td class="num">${r.n}</td><td class="num">${Number.isFinite(r.maxIntraPct)?`${fmt(r.maxIntraPct)}% <span class="muted">(${r.maxIntraD})</span>`:'–'}</td><td><em>${esc(r.nnSp||'–')}</em></td><td class="num">${Number.isFinite(r.nnPct)?`${fmt(r.nnPct)}% <span class="muted">(${r.nnD})</span>`:'–'}</td><td class="num">${Number.isFinite(r.gap)?`<span style="color:${r.gap>0?'var(--good)':'var(--warn)'}">${r.gap>0?'+':''}${fmt(r.gap)}</span>`:'–'}</td></tr>`).join('')}
+    ${[...cal.rows].sort((a,b)=>(a.nnPct||99)-(b.nnPct||99)).map(r=>`<tr><td><em>${esc(r.sp)}</em>${r.types?` <span class="flag warn" data-tip="holotype">type</span>`:''}${r.prov?` <span class="flag">provisional</span>`:''} <span class="small muted">${esc(r.src||'')}</span></td><td class="num">${r.n}</td><td class="num">${Number.isFinite(r.maxIntraPct)?`${fmt(r.maxIntraPct)}% <span class="muted">(${r.maxIntraD})</span>`:'–'}</td><td><em>${esc(r.nnSp||'–')}</em></td><td class="num">${Number.isFinite(r.nnPct)?`${fmt(r.nnPct)}% <span class="muted">(${r.nnD})</span>`:'–'}</td><td class="num">${Number.isFinite(r.gap)?`<span style="color:${r.gap>0?'var(--good)':'var(--warn)'}">${r.gap>0?'+':''}${fmt(r.gap)}</span>`:'–'}</td></tr>`).join('')}
     </tbody></table></div><p class="small muted">Numbers in brackets are differences in bases. Gap = distance to the closest species minus the largest within-species distance, in percentage points.</p></details>
     ${diagHTML(cal.diag)}
   </div>`;
 }
+$('#calMode')&&$('#calMode').addEventListener('change',()=>{const t=$('#calMode').value==='types';$('#calSrcRow').style.opacity=t?'.45':'';['calVoucher','calUnv','calINat','calProv'].forEach(id=>{const el=$('#'+id);if(el)el.disabled=t;});});
 $('#calGo').addEventListener('click',buildCalibration);
 $('#calCancel').addEventListener('click',()=>{calCancel=true;});
 $('#calGenus').addEventListener('input',renderCal);
 $('#calResult').addEventListener('click',e=>{
   if(e.target.dataset.calshow){$('#calGenus').value=e.target.dataset.calshow;renderCal();return;}
   const cal=calFor(genusOf($('#calGenus').value.trim()));if(!cal)return;
-  if(e.target.id==='calCsv')download(`ITS_standard_${cal.genus}.csv`,csv([['species','sequences','type_sequences','sources','max_within_species_pct','max_within_species_bases','closest_species','closest_species_pct','closest_species_bases','gap_points','accessions'],...cal.rows.map(r=>[r.sp,r.n,r.types,r.src,fmt(r.maxIntraPct,3),r.maxIntraD,r.nnSp,fmt(r.nnPct,3),r.nnD,fmt(r.gap,3),r.accs.join(' ')])]),'text/csv');
+  if(e.target.id==='calCsv')download(`ITS_standard_${cal.genus}.csv`,csv([['species','sequences','name_bearing_type_sequences','sources','max_within_species_pct','max_within_species_bases','closest_species','closest_species_pct','closest_species_bases','gap_points','accessions'],...cal.rows.map(r=>[r.sp,r.n,r.types,r.src,fmt(r.maxIntraPct,3),r.maxIntraD,r.nnSp,fmt(r.nnPct,3),r.nnD,fmt(r.gap,3),r.accs.join(' ')])]),'text/csv');
   if(e.target.id==='calDel'){if(e.target.dataset.armed){delete state.cal[cal.genus];lsSet('itsbin.cal',state.cal);renderCal();renderTakeaway();renderReport();}else{e.target.dataset.armed='1';e.target.textContent='Click again to delete';}}
 });
 
@@ -2141,6 +2250,8 @@ function callFrom(an,A,B,opt,thrE,ia,ib,resOf,stdOf){
 }
 function trustRating(an,A,B,thrE,rec){
   an._trust=an._trust||{};const key=[A,B,thrE.pct,thrE.std?1:0].join('\u0001');if(an._trust[key])return an._trust[key];
+  // 2026-12-04: no call was made, so there is nothing to rate (an Ambiguous verdict was shown as Strong for keralensis vs subtropicalis)
+  if(rec.cls==='ambiguous')return an._trust[key]={level:'Not assessable',checks:[{id:10,name:'No call made',level:'Not assessable',weak:'The tool did not decide, so there is no call for the evidence to support.',next:'See the reasons under the verdict for what would settle it.'}],stable:null};
   const opt=an.opt,ia=[],ib=[];an.items.forEach((s,k)=>{if(s.group===A)ia.push(k);else if(s.group===B)ib.push(k);});
   const resMap=new Map();for(const p of an.pairs)resMap.set(p.i+','+p.j,p);
   const resOf=(i,j)=>{const p=resMap.get(i+','+j);return p?p.res:null;};
@@ -2180,11 +2291,7 @@ function trustRating(an,A,B,thrE,rec){
   for(const k of [...ia,...ib]){const a2=ia.filter(x=>x!==k),b2=ib.filter(x=>x!==k);if(!a2.length||!b2.length){loo.push(null);continue;}loo.push({k,c:callFrom(an,A,B,opt,thrE,a2,b2,resOf,stdOf)});}
   const fullGap=rec.gap,overlapMakers=Number.isFinite(fullGap)&&fullGap<=0?loo.filter(x=>x&&Number.isFinite(x.c.gap)&&x.c.gap>0).map(x=>x.k):[];
   if(odd.length||overlapMakers.length)cap(6,'Outliers','Moderate',[odd.length?`${odd.slice(0,3).map(s=>s.label).join(', ')} ${odd.length===1?'is':'are'} closest to a sequence of another genus`:'',overlapMakers.length?`dropping ${overlapMakers.slice(0,3).map(lab).join(' or ')} alone removes the overlap between the groups`:''].filter(Boolean).join('; ')+'.','Check the identification and trace of the sequences named.');
-  // 7. genus standard (starting value: at least 10 species, 3 with two or more sequences), for calls that rest on the cutoff
-  if(rec.cls==='distinct'){const cal=calFor(genusForComparison(A,B,an));
-    if(!cal)cap(7,'Genus standard','Moderate','The call rests on a fixed cutoff; no genus standard has been built.','Build the genus standard (Calibrate against known species).');
-    else if(cal.nSp<10||cal.gapOf<3)cap(7,'Genus standard','Moderate',`The ${cal.genus} standard rests on ${cal.nSp} species, ${cal.gapOf} with two or more sequences.`,'Rebuild the standard with more species or more sequences per species.');
-    else if(!thrE.std)cap(7,'Genus standard','Moderate','A genus standard exists but the fixed cutoff was used.','Choose “Genus standard” as the cutoff, with trimming on.');}
+  // 7 (removed 2026-12-04): the genus standard no longer sets the cutoff, so it no longer bears on support for the call.
   // 9 (2026-12-04, Donn): a 'does not separate' call is never rated above Weak. In the benchmark (Hebeloma, Russula, Laetiporus) such calls were
   // right about half the time whatever the other checks said, and a genus-wide standard cannot show that ITS resolves a given section or clade.
   if(rec.cls==='conspecific'){const cal=calFor(genusForComparison(A,B,an));
@@ -2308,7 +2415,7 @@ function renderTakeaway(){
     `<div class="tk-std"><p class="small" style="margin:0;max-width:78ch"><strong><span class="tipped" data-tip="refPoints">Reference points.</span></strong> UNITE clusters ITS sequences into species hypotheses at several levels between 97% and 100% similarity; 98.5% (1.5% difference) is one of them and is often used. Vu et al. (2019) found 99.6% identity best for culture-collection strains of filamentous fungi, mostly ascomycetes; 17% of their species could not be told apart by ITS at all. A single cutoff fits many genera poorly, though. A standard built from the genus is a better yardstick, and the closest related species are better still: species within one genus vary unevenly.</p>${t.genus?`<div class="row" style="margin-top:8px"><button type="button" class="shrink" data-calbuild="${esc(t.genus)}">Build the ${esc(t.genus)} standard</button></div>`:''}</div>`}
     <div class="tk-verdict ${t.rec.cls}"><span class="lab"><span class="tipped" data-tip="v_${t.rec.cls}">${esc(x.plain)}</span></span><span class="small muted">Tool's call: ${esc(t.rec.label)} · evidence support ${esc(t.trust.level)} · cutoff ${fmt(t.thrE.pct,2)}% from ${esc(t.thrE.src)}</span></div>
     ${trustHTML(t.trust)}
-    <p class="small muted">Evidence support rates how well these sequences support the tool's call, by nine stated rules. It measures sampling and robustness, not whether ITS can tell species apart in this genus. It is not a probability and not a ruling on species.</p>
+    <p class="small muted">Evidence support rates how well these sequences support the tool's call, by eight stated rules. It measures sampling and robustness, not whether ITS can tell species apart in this genus. It is not a probability and not a ruling on species.</p>
     <p class="tk-next"><strong>Suggested next step:</strong> ${esc(x.next)}</p>
     <p class="small muted" style="margin:0">ITS differences alone cannot establish species boundaries. ${esc(countRule(t.opt))} The Report tab below has the full reasoning.</p>
   </div>`;
@@ -2317,7 +2424,7 @@ $('#takeaway').addEventListener('click',e=>{const g=e.target.dataset.calbuild;if
 $('#copyTake').addEventListener('click',async()=>{
   const t=takeawayData();if(!t||!t.dAB.length){log('Run the analysis and choose two groups first.','warn');return;}
   const x=takeawayText(t);
-  const txt=`${t.A} vs ${t.B}\n${x.head} ${x.sub}\n${x.items.map(i=>'- '+i[1]).join('\n')}${x.std?`\n${x.std.verdict}\n${x.std.lines.map(l=>'- '+l).join('\n')}`:''}\n${x.plain} (${t.rec.label}; evidence support ${t.trust.level}; cutoff ${fmt(t.thrE.pct,2)}% from ${t.thrE.src})\n${t.trust.checks.map(c=>`- ${c.name} (${c.level}): ${c.weak} ${c.next}`).join('\n')}\nEvidence support follows nine stated rules; it is not a probability or a species ruling.\nNext step: ${x.next}`;
+  const txt=`${t.A} vs ${t.B}\n${x.head} ${x.sub}\n${x.items.map(i=>'- '+i[1]).join('\n')}${x.std?`\n${x.std.verdict}\n${x.std.lines.map(l=>'- '+l).join('\n')}`:''}\n${x.plain} (${t.rec.label}; evidence support ${t.trust.level}; cutoff ${fmt(t.thrE.pct,2)}% from ${t.thrE.src})\n${t.trust.checks.map(c=>`- ${c.name} (${c.level}): ${c.weak} ${c.next}`).join('\n')}\nEvidence support follows eight stated rules; it is not a probability or a species ruling.\nNext step: ${x.next}`;
   try{await navigator.clipboard.writeText(txt);$('#copyTake').textContent='Copied';setTimeout(()=>$('#copyTake').textContent='Copy summary',1500);}
   catch(e){log('Your browser blocked copying. Select the takeaway text and copy it by hand.','warn');}
 });
@@ -2682,7 +2789,7 @@ function inatComment(fmtMd,full){
   if(t.cal&&x.std){li(`Yardstick: ${x.std.verdict.replace(`Against the ${t.cal.genus} standard`,`against the ${i(t.cal.genus)} ITS standard (${t.cal.nSp} named species from GenBank),`)}`);
     const names=(t.cal.rows||[]).map(r=>r.sp).sort((a,b)=>b.length-a.length);
     for(const l of calOwnLines(t.cal,t.pair)){let m=l;for(const sp of names)m=m.replace(new RegExp(`(^|[^*\\w])${sp}(?![\\w*])`,'g'),(z,p1)=>p1+i(sp));li(m);}
-    if(calSpread(t.cal).uneven)li(`Species in ${i(t.cal.genus)} vary unevenly on ITS, so the genus figure is a rough guide only.`);}else li(`Yardstick: no genus standard built, so the general ${fmt(t.thrE.pct,1)}% cutoff was used; genera differ a lot.`);
+    if(calSpread(t.cal).uneven)li(`Species in ${i(t.cal.genus)} vary unevenly on ITS, so the genus figure is a rough guide only.`);}else li(`Yardstick: no genus picture built, so the general ${fmt(t.thrE.pct,1)}% cutoff was used; genera differ a lot.`);
   const types=t.types;
   if(types.length){const kinds=[...new Set(types.map(s=>s.meta.gbStatusLabel||'type material'))];
     li(types.length===1?`Type material included: ${seqName(types[0],fmtMd)}.`:`Type material included: ${types.length} sequences (${kinds.join('; ')}), listed below.`);
@@ -3066,15 +3173,18 @@ const TIPS={
  gsToFinder:'Puts every species without type ITS into the type finder, which can show where each holotype specimen is kept (via GBIF).',
  calPer:'How many sequences to use per species. More shows within-species variation better but takes longer. 3–5 is a good balance.',
  calMaxSp:'The most species to include. Species with type sequences and the most data are kept first.',
- calVoucher:'Use only GenBank sequences tied to a herbarium specimen, culture or type. Removes many misidentified or environmental sequences.',
+ calVoucher:'Include GenBank sequences tied to a herbarium specimen, culture or strain. Sequences from name-bearing types are always included.',
+ calUnv:'Include GenBank sequences filed under a species name but with no specimen, culture or strain recorded. More data, more misidentifications.',
+ calProv:'Include iNaturalist observations with ITS and a Provisional Species Name, kept under that provisional name. Provisional names are not names under the Code; they are labelled as provisional throughout.',
+ calMode:'Type sequences only: just sequences from name-bearing types (holotype, isotype, lectotype, neotype, epitype and their duplicates or ex-type cultures). All data: those plus the sources you tick.',
  calINat:'Also use research-grade iNaturalist observations with ITS. Adds North American data, but identifications are less certain than vouchered GenBank records.',
- calStd:'Your comparison placed against the genus standard: the green band is how much sequences within one species usually differ, across the species sampled; the brown band is how far species usually are from their closest relative; the dashed line is the cutoff that best separates them. Each dot is one species, so you can see how unevenly they vary. It summarizes the sequenced species; it is not a rule every species follows.',
+ calStd:'Your comparison placed against the genus picture: the green band is how much sequences within one species usually differ, across the species sampled; the brown band is how far species usually are from their closest relative; the dashed line is the cutoff that best separates them. Each dot is one species, so you can see how unevenly they vary. It summarizes the sequenced species; it is not a rule every species follows.',
  intraDist:'The largest difference between two sequences of the same species.',
  nnDist:'The closest other species in the genus, and how different the two are at their most similar.',
  calN:'Number of quality sequences used for this species.',
  calOverlap:'For these species, at least one pair of sequences within the species differs more than the species does from its closest relative.',
  refPoints:'Commonly cited ITS yardsticks. UNITE clusters ITS sequences into species hypotheses at several levels between 97% and 100% similarity; 98.5% (1.5% difference) is one of them and is often used. Vu et al. (2019) found 99.6% identity best for culture-collection strains of filamentous fungi, mostly ascomycetes; 17% of their species could not be told apart by ITS at all. Nilsson et al. (2008) showed within-species ITS variation differs so much across fungi that no single cutoff works everywhere.',
- setThrMode:'Which species cutoff the verdict uses. "Genus standard" uses the cutoff calculated for the genus when you have built one; otherwise the fixed value.',
+ setThrMode:'The verdict always uses the fixed cutoff. A genus picture, when built, is shown beside it to describe the genus.',
  haplotype:'A haplotype is one exact sequence version. Observations with the same haplotype have identical ITS over the stretch they share.',
  hapCol:'Which haplotype this sequence belongs to within its group. H1 is the most common. "Unique" means no other sequence matches it exactly.',
  hapStrict:'Ticked: only perfect matches count, so a mixed-base code (like Y) or a one-base difference in a repeat run makes two sequences different. Unticked: those are treated as matches.',
@@ -3179,7 +3289,7 @@ const TIPS={
  histBetween:'Pairs with one sequence from A and one from B.',
  techPair:'Which methods were used to read the two sequences in each pair.',
  indelPerPair:'Average (mean) number of indel events per pair, counting every event, including homopolymer indels that the distance may skip. If mixed-method pairs have more, the method may be adding false gaps.',
- confidence:'How well these sequences support the tool\'s call, set by the weakest of nine rules: sequences per group, verified name-bearing type material, ITS coverage, read technology, sensitivity to settings, outliers, the genus standard, whether the call holds when sequences are left out or resampled, and, for a \'does not separate\' call, a fixed cap at Weak, because ITS cannot show that two groups are one species. Strong, Moderate, Weak, or Not assessable. Each weakness comes with a step that would raise it. It measures sampling and robustness, not whether ITS can tell species apart in this genus: a Strong rating does not make a \'does not separate\' call more likely to be right. Not a probability and not a ruling on species.',
+ confidence:'How well these sequences support the tool\'s call, set by the weakest of eight rules: sequences per group, verified name-bearing type material, ITS coverage, read technology, sensitivity to settings, outliers, whether the call holds when sequences are left out or resampled, and, for a \'does not separate\' call, a fixed cap at Weak, because ITS cannot show that two groups are one species. Strong, Moderate, Weak, or Not assessable. An Ambiguous verdict is not a call, so it is not rated. Each weakness comes with a step that would raise it. It measures sampling and robustness, not whether ITS can tell species apart in this genus: no \'does not separate\' call is rated above Weak. Not a probability and not a ruling on species.',
  v_conspecific:'In this sample, ITS does not tell these groups apart. That fits one species, but in some genera accepted species share identical ITS, so this is not evidence that the groups are the same species. Check morphology and a second gene before merging anything.',
  v_distinct:'The sampled groups show a barcode gap and meet the selected distance and fixed-difference thresholds.',
  v_ambiguous:'ITS alone does not settle it. More sequences, type material, or a second gene (TEF1, RPB2) would help.',
@@ -3224,7 +3334,7 @@ function tipLabel(id,key){
   let sp=node;if(node.nodeType===3){sp=document.createElement('span');sp.textContent=node.textContent.trim();node.replaceWith(sp);}
   sp.classList.add('tipped');sp.dataset.tip=key;
 }
-[['calPer','calPer'],['calMaxSp','calMaxSp'],['calVoucher','calVoucher'],['calINat','calINat'],['setThrMode','setThrMode'],['gsVoucher','gsVoucher'],['gsSyn','gsSyn'],['gsINat','gsINat'],['tfSyn','tfSyn'],['tfINat','tfINat'],['gsGenus','gsGenus'],['gsRegion','gsRegion'],['gsCountry','gsCountry'],['gsText','gsText'],['hapStrict','hapStrict'],['hapMode','hapMode'],['hapGroup','groupCol'],['inatHap','inatHap'],['tfText','tfTextOnly'],['tfGbif','gbifType'],['tfNames','tfNames'],['inatMode','searchBy'],['inatQuery','inatQuery'],['inatTaxon','inatTaxon'],['inatPlace','inatPlace'],['inatProject','inatProject'],['inatGroupBy','groupBy'],['gbName','gbName'],['gbType','gbType'],['gbGenus','gbGenus'],['gbMax','gbMax'],['gbGroupBy','groupBy'],['pasteGroup','pasteGroup'],['techFilter','seqTech'],['groupA','groupA'],['groupB','groupB'],['setAmb','setAmb'],['setIndel','setIndel'],['setMetric','setMetric'],['setTech','setTech'],['setThr','setThr'],['setMinFixed','setMinFixed'],['setHP','setHP'],['setTrim','setTrim'],['pRel','pairRel'],['pTech','seqTech'],['pReg','region'],['pMin','pct'],['pMax','pct'],['pSubMin','subs'],['pSubMax','subs'],['pIndMin','indel'],['pIndMax','indel'],['alnVarOnly','variable'],['siteClass','siteClass']].forEach(([i,k])=>tipLabel(i,k));
+[['calPer','calPer'],['calMaxSp','calMaxSp'],['calMode','calMode'],['calVoucher','calVoucher'],['calUnv','calUnv'],['calINat','calINat'],['calProv','calProv'],['setThrMode','setThrMode'],['gsVoucher','gsVoucher'],['gsSyn','gsSyn'],['gsINat','gsINat'],['tfSyn','tfSyn'],['tfINat','tfINat'],['gsGenus','gsGenus'],['gsRegion','gsRegion'],['gsCountry','gsCountry'],['gsText','gsText'],['hapStrict','hapStrict'],['hapMode','hapMode'],['hapGroup','groupCol'],['inatHap','inatHap'],['tfText','tfTextOnly'],['tfGbif','gbifType'],['tfNames','tfNames'],['inatMode','searchBy'],['inatQuery','inatQuery'],['inatTaxon','inatTaxon'],['inatPlace','inatPlace'],['inatProject','inatProject'],['inatGroupBy','groupBy'],['gbName','gbName'],['gbType','gbType'],['gbGenus','gbGenus'],['gbMax','gbMax'],['gbGroupBy','groupBy'],['pasteGroup','pasteGroup'],['techFilter','seqTech'],['groupA','groupA'],['groupB','groupB'],['setAmb','setAmb'],['setIndel','setIndel'],['setMetric','setMetric'],['setTech','setTech'],['setThr','setThr'],['setMinFixed','setMinFixed'],['setHP','setHP'],['setTrim','setTrim'],['pRel','pairRel'],['pTech','seqTech'],['pReg','region'],['pMin','pct'],['pMax','pct'],['pSubMin','subs'],['pSubMax','subs'],['pIndMin','indel'],['pIndMax','indel'],['alnVarOnly','variable'],['siteClass','siteClass']].forEach(([i,k])=>tipLabel(i,k));
 
 /* ---------- provisional profile ---------- */
 let profCancelFlag=false;state.prof=null;

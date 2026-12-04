@@ -188,30 +188,32 @@ const stdCase = () => {
 async function pageWithCal(input, settings, cal, fn) {
   return withPage(input, settings, async P => { P.w.__cal = cal; P.ev('state.cal={};state.cal[window.__cal.genus]=window.__cal;renderResults();'); P.t = P.ev('takeawayData()'); return fn(P); });
 }
-test('genus standard cutoff is applied to p-distance under the standard\'s rules, even when K2P is chosen', async () => {
-  // A–B: one substitution plus one 6-bp indel. K2P ≈ 0.16% (indel ignored); standard-rule p ≈ 0.31%. Cutoff 0.25%.
-  await pageWithCal(stdCase(), { setMetric: 'k2p', setMinFixed: 2, setThrMode: 'genus' }, calFixture(0.25), async P => {
-    assert.equal(P.t.thrE.std, true);
-    assert.ok(P.t.sX.min < 0.25, `K2P min ${P.t.sX.min}`);
-    assert.equal(P.t.rec.cls, 'distinct', P.t.rec.evidence.join(' | '));
-    assert.ok(P.t.rec.evidence.some(e => /under the standard's rules/.test(e)));
-    assert.ok(P.t.pair && P.t.pair.min > 0.25, 'standard comparison uses standard-rule p-distance');
+test('genus standard is shown for context but never sets the verdict cutoff (2026-12-04)', async () => {
+  // Standard cutoff 0.25% would make this pair "separates"; the fixed 1.5% must be used instead.
+  await pageWithCal(stdCase(), { setMinFixed: 2 }, calFixture(0.25), async P => {
+    assert.ok(!P.t.thrE.std);
+    assert.equal(P.t.thrE.pct, 1.5);
+    assert.match(P.t.thrE.src, /does not set the cutoff/);
+    assert.notEqual(P.t.rec.cls, 'distinct', P.t.rec.evidence.join(' | '));
   });
 });
-test('genus standard is not used when trimming is off, and the page says why', async () => {
-  await pageWithCal(stdCase(), { setTrim: false, setThrMode: 'genus' }, calFixture(0.25), async P => {
-    assert.ok(!P.t.thrE.std); assert.match(P.t.thrE.src, /needs “Trim/);
-    assert.match(P.w.document.getElementById('takeaway').textContent, /measured over trimmed ITS/);
+test('an Ambiguous verdict is not given a support level', async () => {
+  await pageWithCal(stdCase(), { setMinFixed: 2 }, calFixture(0.25), async P => {
+    assert.equal(P.t.rec.cls, 'ambiguous');
+    assert.equal(P.t.trust.level, 'Not assessable');
   });
 });
 
 // ---------- evidence support rating (audit fix 5) ----------
 test('evidence support: a single-sequence group is Weak, with the reasons and next steps named', async () => {
-  await withPage(FX.page_cases.separation, {}, async P => {
+  // 2026-12-04: the earlier fixture now gives an Ambiguous verdict, which is not rated; this one gives a call (one group of one sequence).
+  const F1 = FX.fixtures, one = { A: 'A', B: 'B', seqs: [{ label: 'a1', group: 'A', raw: F1.base }, { label: 'a2', group: 'A', raw: F1.ts1 }, { label: 'b1', group: 'B', raw: F1.base }] };
+  await withPage(one, {}, async P => {
     const tr = P.t.trust;
+    assert.notEqual(P.t.rec.cls, 'ambiguous');
     assert.equal(tr.level, 'Weak');
     const ids = tr.checks.map(c => c.id);
-    assert.ok(ids.includes(1) && ids.includes(8), ids.join(','));
+    assert.ok(ids.includes(1), ids.join(','));
     assert.ok(tr.checks.every(c => c.weak && c.next));
     assert.match(P.report, /Evidence support/); assert.ok(!/Heuristic confidence/.test(P.report));
   });
@@ -259,5 +261,29 @@ test('"does not separate" from a group of ITS2-only reads says it rests on ITS2,
     assert.equal(P.t.rec.cls, 'conspecific');
     assert.equal(P.t.trust.level, 'Weak');
     assert.ok(P.t.trust.checks.some(c => c.id === 9));
+  });
+});
+
+// ---------- 2026-12-04 genus portrait ----------
+test('genus portrait: finds identical differently named taxa, groups without names, and isolated sequences', async () => {
+  const F5 = FX.fixtures;
+  await withPage({ A: 'x', B: 'y', seqs: [{ label: 'a', group: 'x', raw: F5.base }, { label: 'b', group: 'y', raw: F5.ts1 }] }, {}, async P => {
+    P.w.__F = F5;
+    const out = await P.ev(`(async()=>{const mk=(seq,sp,acc,isType)=>{const or=orient(cleanSeq(seq)),s={id:Math.random(),seq:or.seq,regions:or.regions};prepareWork(s,true);return Object.assign(s,{sp,acc,lab:isType?'GenBank type':'GenBank vouchered',isType,kind:isType?'holotype':'',km:kmerSet(s.work)});};
+      const far=__F.base.split('').map((c,i)=>i%9===4?({A:'C',C:'G',G:'T',T:'A'}[c]||c):c).join('');
+      const st=[{sp:'G alpha',arr:[mk(__F.base,'G alpha','A1',true),mk(__F.ts1,'G alpha','A2',false)]},{sp:'G beta',arr:[mk(__F.base,'G beta','B1',true)]},{sp:'G gamma',arr:[mk(far,'G gamma','C1',false)]}];
+      const cmp=async(a,b)=>{const al=align(a.work,b.work),r=compareAln(al.a,al.b,a,b,STD_OPT);return{pct:r.pct,d:r.d,L:r.L};};
+      return JSON.stringify(await portraitPass(st,cmp,[]));})()`);
+    const r = JSON.parse(out);
+    assert.equal(r.identical.length, 1);
+    assert.deepEqual([r.identical[0].a.sp, r.identical[0].b.sp].sort(), ['G alpha', 'G beta']);
+    assert.equal(r.identical[0].types, 2);
+    const g = r.groups.find(x => x.t === 1.5);
+    assert.equal(g.nGroups, 2);
+    assert.equal(g.multi.length, 1);
+    assert.deepEqual(g.multi[0].names, ['G alpha', 'G beta']);
+    assert.equal(r.isolated.length, 1);
+    assert.equal(r.isolated[0].sp, 'G gamma');
+    assert.deepEqual(r.srcCounts, { 'GenBank type': 2, 'GenBank vouchered': 2 });
   });
 });

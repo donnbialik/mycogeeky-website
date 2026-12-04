@@ -42,7 +42,7 @@ nav.toc li{break-inside:avoid}
 <main>
 <a class="back" href="/investigate/its-bin-comparator/">← Back to the ITS Bin Comparator</a>
 <h1>How the ITS Bin Comparator works</h1>
-<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-04.2</strong>, written 4 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
+<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-04.3</strong>, written 4 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
 
 <p class="lede">The tool compares two groups of fungal ITS sequences, usually an iNaturalist provisional name and a described species, and reports how far apart they are on ITS, which positions differ consistently, and whether ITS separates the groups in the sequences supplied. It is a transparent calculator with a stated decision rule. It does not delimit species, and it does not replace morphology, a second gene or phylogenetic analysis.</p>
 
@@ -52,6 +52,7 @@ nav.toc li{break-inside:avoid}
 <li><a href="#align">Pairwise alignment</a></li>
 <li><a href="#count">What counts as a difference</a></li>
 <li><a href="#groups">Group statistics and fixed differences</a></li>
+<li><a href="#haps">Haplotypes and indels</a></li>
 <li><a href="#verdict">The verdict</a></li>
 <li><a href="#support">Evidence support rating</a></li>
 <li><a href="#genus">The genus picture</a></li>
@@ -65,7 +66,7 @@ nav.toc li{break-inside:avoid}
 <h2 id="sources">1. Sequences and sources</h2>
 <ul>
 <li><strong>iNaturalist:</strong> the observation field <em>DNA Barcode ITS</em>, with the observation's taxon, the field <em>Provisional Species Name</em> where present, sequencing technology fields, place, date and observer.</li>
-<li><strong>GenBank (NCBI):</strong> records found by accession, name or the query <code>(ITS[All Fields] OR "internal transcribed spacer"[All Fields] OR 5.8S[All Fields]) AND 250:5000[SLEN]</code>, with organism, voucher, culture or strain, and the <code>type_material</code> qualifier.</li>
+<li><strong>GenBank (NCBI):</strong> records found by accession, name or the query <code>(ITS[All Fields] OR "internal transcribed spacer"[All Fields] OR 5.8S[All Fields]) AND 250:5000[SLEN]</code>, with organism, voucher, culture or strain, country, collection date, coordinates where given, and the <code>type_material</code> qualifier.</li>
 <li><strong>GBIF:</strong> species lists, name status and synonyms, and specimen and type-specimen records, used by the genus survey and the type finder. GBIF data never enter the verdict.</li>
 <li><strong>Pasted FASTA:</strong> any sequences, including exports from UNITE, MyCoMap or BOLD.</li>
 </ul>
@@ -141,6 +142,28 @@ nav.toc li{break-inside:avoid}
 <li>with <em>match if compatible</em>, no ambiguity code in either group can stand for the other group's base.</li>
 </ul>
 <p>Adjacent fixed gap columns, with the gap in the same group and that group gapped across every column between them, form one indel event. With <em>Ignore homopolymer indels</em> on, a fixed indel inside a homopolymer is skipped, as in the distances. Columns that would be fixed but are not covered by every sequence are reported separately as uncovered.</p>
+
+<h2 id="haps">5a. Haplotypes and indels</h2>
+<p>These are descriptive views; neither enters the verdict.</p>
+<h3>Haplotypes</h3>
+<p>Every sequence in the run is placed in a haplotype, across all groups. Two sequences are identical when they differ at no compared position under the run's counting settings (§4), over at least 90% of the shorter sequence. A haplotype is a set in which every member is identical to every other, the same rule as the group split under Samples.</p>
+<ul>
+<li><strong>Order:</strong> sequences are placed with full reads before partial reads, then fewest ambiguity codes, then longest. Clean full-length reads therefore define the haplotypes.</li>
+<li><strong>Uncertain reads:</strong> a read that fits more than one haplotype, through an ambiguity code compatible with both or a short overlap, joins the first and is listed as also fitting the others.</li>
+<li><strong>What each haplotype shows:</strong> its groups, the names on its records, places (iNaturalist place, or GenBank country and first subdivision), years, and the nearest other haplotype (comparing representatives).</li>
+<li><strong>Flags:</strong> sequences with three or more ambiguity codes are flagged as possible mixed ITS copies, from variation between ITS copies within one genome or from a mixed sample.</li>
+</ul>
+<h3>Indels</h3>
+<p>Indels are read from the centre-star alignment (§5).</p>
+<ul>
+<li><strong>Definition:</strong> an indel is a run of adjacent columns in which the same sequences have a gap, with bases on both sides of it in each of those sequences, while at least one other sequence has bases. A gap beyond a read's first or last base is a read end, not an indel.</li>
+<li><strong>What is reported:</strong> each indel's columns, position in the centre sequence, length, region, bases, and how many sequences in A and in B have the gap or the bases.</li>
+<li><strong>Homopolymer indels:</strong> an indel whose bases are all one base in a run of at least three. These are skipped in distances when that setting is on.</li>
+<li><strong>Class:</strong> fixed between A and B when every A sequence has the gap and every B sequence has bases, or the reverse; otherwise varying within A, within B, or within both.</li>
+</ul>
+<p>Placement within a repeat depends on the aligner.</p>
+<h3>Variable sites</h3>
+<p>The variable-site table can be sorted and filtered by region, by substitution or indel, and to sites where sequences carry ambiguity codes. Codes at the same site in several sequences are a sign of variation between ITS copies within one genome.</p>
 
 <h2 id="verdict">6. The verdict</h2>
 <p>The default settings are a 1.5% cutoff, at least 3 fixed differences, p-distance, ambiguity codes matched if compatible, indels counted once per event, homopolymer indels skipped, and trimming on. The rules are applied in this order, and the first that applies gives the verdict:</p>
@@ -271,7 +294,7 @@ nav.toc li{break-inside:avoid}
 </ul>
 <p class="meta">ITSx and MAFFT were used only in the evaluation, not by the tool.</p>
 
-<script type="application/json" id="methods-constants">{"build":"2026-12-04.2","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400}</script>
+<script type="application/json" id="methods-constants">{"build":"2026-12-04.3","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9}</script>
 </main>
 </body>
 </html>

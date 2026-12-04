@@ -303,5 +303,60 @@ test('methods page states the same build, scores, anchors, defaults and portrait
   const pt = html.match(/const PORTRAIT_K=(\d+),PORTRAIT_T=(\[[^\]]+\])/);
   assert.equal(+pt[1], K.portraitK); assert.deepEqual(JSON.parse(pt[2]), K.portraitT);
   assert.equal(+html.match(/const MAX_RUN=(\d+)/)[1], K.maxRun);
+  assert.equal(+html.match(/const HAP_MIN_COVER=([\d.]+)/)[1], K.hapMinCover, 'haplotype coverage');
   assert.match(html, /href="\/investigate\/its-bin-comparator\/methods\/"/, 'tool links to the methods page');
+});
+
+// ---------- 2026-12-04 step 2: haplotypes and indels ----------
+function mutate(seq, i, ch) { return seq.slice(0, i) + ch + seq.slice(i + 1); }
+test('haplotypes: identical sequences collapse, a substitution splits, an ambiguity code fitting two is uncertain, a partial read joins', async () => {
+  const b = FX.fixtures.base, i = b.indexOf('C', 120);
+  const t = mutate(b, i, 'T'), y = mutate(b, i, 'Y');
+  const part = FX.fixtures.partial;
+  const cs = { A: 'A', B: 'B', seqs: [
+    { label: 'a1', group: 'A', raw: b }, { label: 'a2', group: 'A', raw: b }, { label: 'a3', group: 'A', raw: y },
+    { label: 'b1', group: 'B', raw: t }, { label: 'b2', group: 'B', raw: t }, { label: 'p1', group: 'B', raw: part }] };
+  await withPage(cs, {}, async P => {
+    const r = JSON.parse(P.ev(`(()=>{const {haps,of}=haplotypes(state.analysis);const L=k=>state.analysis.items[k].label;return JSON.stringify({haps:haps.map(h=>({id:h.id,m:h.members.map(L).sort(),unc:h.uncertain.map(L)})),of:Object.fromEntries(state.analysis.items.map((s,k)=>[s.label,of[k].fits.length]))});})()`));
+    const byMember = l => r.haps.find(h => h.m.includes(l));
+    assert.deepEqual(byMember('a1').m.filter(x => x !== 'a3' && x !== 'p1'), ['a1', 'a2']);
+    assert.ok(byMember('b1').m.includes('b2'));
+    assert.notEqual(byMember('a1').id, byMember('b1').id);
+    assert.equal(r.of.a3, 2, 'Y fits both the C and the T haplotype');
+    assert.ok(r.haps.some(h => h.unc.includes('a3')));
+    assert.equal(r.haps.length, 2, 'the partial read joins an existing haplotype rather than making a new one');
+    P.ev('renderHaps()');
+    assert.match(P.ev("document.getElementById('hapSummary').textContent"), /2 haplotypes/);
+  });
+});
+test('indel catalogue: a 3-base deletion in all of A is fixed and not a homopolymer; a 1-base deletion in a run is a homopolymer indel', async () => {
+  const b = FX.fixtures.base;
+  let j = 150; while (b[j] === b[j + 1] || b[j + 1] === b[j + 2] || b[j - 1] === b[j]) j++;
+  const del3 = b.slice(0, j) + b.slice(j + 3);
+  const run = b.search(/(A{4,}|C{4,}|G{4,}|T{4,})/);
+  const delHP = b.slice(0, run) + b.slice(run + 1);
+  const cs = { A: 'A', B: 'B', seqs: [
+    { label: 'a1', group: 'A', raw: del3 }, { label: 'a2', group: 'A', raw: del3 },
+    { label: 'b1', group: 'B', raw: b }, { label: 'b2', group: 'B', raw: delHP }] };
+  await withPage(cs, {}, async P => {
+    const ev = JSON.parse(P.ev('JSON.stringify(indelEvents(state.analysis).map(e=>({len:e.len,hp:e.hp,cls:e.cls,gapped:e.gapped.map(k=>state.analysis.items[k].label).sort()})))'));
+    const d3 = ev.find(e => e.len === 3);
+    assert.ok(d3, JSON.stringify(ev));
+    assert.equal(d3.hp, false);
+    assert.equal(d3.cls, 'fixed');
+    assert.deepEqual(d3.gapped, ['a1', 'a2']);
+    const h = ev.find(e => e.len === 1 && e.gapped.includes('b2'));
+    assert.ok(h, JSON.stringify(ev));
+    assert.equal(h.hp, true);
+  });
+});
+test('indel catalogue: a read that starts or ends early is not an indel', async () => {
+  const b = FX.fixtures.base;
+  const cs = { A: 'A', B: 'B', seqs: [
+    { label: 'a1', group: 'A', raw: b }, { label: 'a2', group: 'A', raw: b.slice(40) },
+    { label: 'b1', group: 'B', raw: b }, { label: 'b2', group: 'B', raw: b.slice(0, b.length - 40) }] };
+  await withPage(cs, { setTrim: false }, async P => {
+    const ev = JSON.parse(P.ev('JSON.stringify(indelEvents(state.analysis))'));
+    assert.equal(ev.length, 0, JSON.stringify(ev.map(e => [e.start, e.len])));
+  });
 });

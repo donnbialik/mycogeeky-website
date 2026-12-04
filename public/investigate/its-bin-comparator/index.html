@@ -626,6 +626,7 @@ details.trim>summary h3{display:inline;margin:0}
       <button type="button" role="tab" id="resTabs-matrix" aria-controls="panel-matrix" aria-selected="false" tabindex="-1" data-tab="matrix" data-tip="tabMatrix">Distance matrix</button>
       <button type="button" role="tab" id="resTabs-aln" aria-controls="panel-aln" aria-selected="false" tabindex="-1" data-tab="aln" data-tip="tabAln">Alignment</button>
       <button type="button" role="tab" id="resTabs-sites" aria-controls="panel-sites" aria-selected="false" tabindex="-1" data-tab="sites" data-tip="tabSites">Variable sites</button>
+      <button type="button" role="tab" id="resTabs-haps" aria-controls="panel-haps" aria-selected="false" tabindex="-1" data-tab="haps" data-tip="tabHaps">Haplotypes and indels</button>
       <button type="button" role="tab" id="resTabs-export" aria-controls="panel-export" aria-selected="false" tabindex="-1" data-tab="export">Export and session</button>
     </div>
 
@@ -673,8 +674,31 @@ details.trim>summary h3{display:inline;margin:0}
     <div id="panel-sites" role="tabpanel" aria-labelledby="resTabs-sites" class="respanel" hidden style="flex-direction:column;gap:10px">
       <div class="row">
         <label>Show<select id="siteClass"><option value="">All variable sites</option><option value="fixed">Fixed A–B differences</option><option value="poly">Polymorphic within A or B</option><option value="other">Variation in other groups only</option></select></label>
+        <label>Region<select id="siteReg"><option value="">All regions</option><option value="ITS1">ITS1</option><option value="5.8S">5.8S</option><option value="ITS2">ITS2</option><option value="flank">Flanking SSU or LSU</option></select></label>
+        <label>Type<select id="siteType"><option value="">Substitutions and indels</option><option value="sub">Substitutions</option><option value="indel">Indels</option></select></label>
+        <label class="inline shrink"><input type="checkbox" id="siteAmbOnly"> Only sites with ambiguity codes</label>
       </div>
       <div class="tablewrap"><table id="siteTable"></table></div>
+      <p class="hint">Click a column heading to sort. “Ambiguity codes” counts sequences with a code such as Y or R at the site; the same site carrying codes in several sequences can mean real variation between ITS copies within one genome.</p>
+    </div>
+
+    <div id="panel-haps" role="tabpanel" aria-labelledby="resTabs-haps" class="respanel" hidden style="flex-direction:column;gap:10px">
+      <h3 style="margin:0">Haplotypes</h3>
+      <p id="hapSummary" class="small muted">Run the analysis first.</p>
+      <div class="row">
+        <label>Show<select id="hapShow"><option value="">All haplotypes</option><option value="AB">Haplotypes in A or B</option><option value="shared">Shared between groups</option></select></label>
+      </div>
+      <div class="tablewrap"><table id="hapTable"></table></div>
+      <details><summary class="small">Haplotypes by group</summary><div class="tablewrap" style="max-height:none;margin-top:6px"><table id="hapGroupTable"></table></div></details>
+      <p class="hint">Two sequences share a haplotype when they differ at no compared position under the counting settings above, over at least 90% of the shorter sequence, and every member of a haplotype is identical to every other. Clean full-length reads define the haplotypes first; a read that fits more than one (through ambiguity codes or a short overlap) is listed as uncertain rather than forced into one. Haplotypes here are numbered across the whole run; the group split under Samples numbers them within one group. Place and date come from the iNaturalist observation or the GenBank record (GenBank usually gives only a country).</p>
+      <h3 style="margin:8px 0 0">Indels</h3>
+      <p id="indelSummary" class="small muted"></p>
+      <div class="row">
+        <label>Show<select id="indelShow"><option value="">All indels</option><option value="fixed">Fixed between A and B</option><option value="within">Varying within A or B</option><option value="other">Other groups only</option></select></label>
+        <label class="inline shrink"><input type="checkbox" id="indelNoHP"> Hide homopolymer indels</label>
+      </div>
+      <div class="tablewrap"><table id="indelTable"></table></div>
+      <p class="hint">An indel here is a run of adjacent alignment columns in which the same sequences have a gap while others have bases. It is read from the centre-star alignment, so its exact placement within a repeat can differ from another aligner. A homopolymer indel is one whose bases are all one base in a run of at least three; these are the commonest sequencing errors and are skipped in distances when “Ignore homopolymer indels” is on.</p>
     </div>
 
     <div id="panel-export" role="tabpanel" aria-labelledby="resTabs-export" class="respanel" hidden style="flex-direction:column;gap:12px">
@@ -683,6 +707,8 @@ details.trim>summary h3{display:inline;margin:0}
         <button type="button" class="shrink" data-exp="pairs">Pairwise results (CSV)</button>
         <button type="button" class="shrink" data-exp="matrix">Distance matrix (CSV)</button>
         <button type="button" class="shrink" data-exp="sites">Variable sites (CSV)</button>
+        <button type="button" class="shrink" data-exp="haps">Haplotypes (CSV)</button>
+        <button type="button" class="shrink" data-exp="indels">Indels (CSV)</button>
         <button type="button" class="shrink" data-exp="fasta">FASTA, unaligned</button>
         <button type="button" class="shrink" data-exp="afasta">FASTA, aligned</button>
         <button type="button" class="shrink" data-exp="report">Report (HTML)</button>
@@ -1397,7 +1423,7 @@ async function gbFetch(){
       const org=r.organism||rec.header.split(/\s+/).slice(1,3).join(' ');
       const voucher=sub.specimen_voucher||sub.strain||sub.culture_collection||'';
       const ok=addSeq({source:'GenBank',key:'gb:'+acc,label:`${acc}${voucher?' · '+voucher:''}`,url:`https://www.ncbi.nlm.nih.gov/nuccore/${acc}`,raw:rec.seq,group:byTarget?target:org,
-        meta:{taxon:org,place:sub.country||'',gbStatus:status,gbStatusLabel:statusLabel,...(status==='type'?{typeKind:kindOf(statusLabel),typeEvidence:sub.type_material?'ncbi':'text'}:{}),vouchers:voucher?[`voucher: ${voucher}`]:[],otherLoci:[],title:r.title||rec.header}});
+        meta:{taxon:org,place:sub.country||sub.geo_loc_name||'',date:sub.collection_date||'',latlon:sub.lat_lon||'',gbStatus:status,gbStatusLabel:statusLabel,...(status==='type'?{typeKind:kindOf(statusLabel),typeEvidence:sub.type_material?'ncbi':'text'}:{}),vouchers:voucher?[`voucher: ${voucher}`]:[],otherLoci:[],title:r.title||rec.header}});
       if(ok)added++;
     }
     if(accs){const got=new Set(parseFasta(fa).map(r=>accBase(r.header.split(/\s+/)[0])));const miss=accs.filter(a=>!got.has(accBase(a)));
@@ -1511,7 +1537,7 @@ function groupStats(an,A,B,metric){
 /* ---------- results rendering ---------- */
 let currentRes='report';
 function renderResults(){
-  renderTakeaway();renderReport();renderPairs();renderMatrix();renderSites();if(typeof renderInatComment==='function')renderInatComment();
+  renderTakeaway();renderReport();renderPairs();renderMatrix();renderSites();renderHaps();if(typeof renderInatComment==='function')renderInatComment();
   if(currentRes==='aln')renderAln();else alnDirty=true;
 }
 let alnDirty=true;
@@ -2493,15 +2519,110 @@ function renderMatrix(){
 function renderSites(){
   const an=state.analysis;if(!an){$('#siteTable').innerHTML='<tbody><tr><td class="muted">Run the analysis first.</td></tr></tbody>';return;}
   const A=state.groupA,B=state.groupB,sites=variableSites(an.msa,an.groupsOf,A,B,an.opt),f=$('#siteClass').value;
-  const show=sites.filter(s=>!f||(f==='fixed'&&s.cls==='fixed')||(f==='poly'&&/^poly/.test(s.cls))||(f==='other'&&(s.cls==='other'||s.cls==='uncovered')));
+  const fr=$('#siteReg').value,ft=$('#siteType').value,fa=$('#siteAmbOnly').checked;
+  const ambAt=s=>{let n=0;for(const e of s.by.values())n+=e.amb;return n;};
+  const regOk=s=>!fr||(fr==='flank'?/SSU|LSU|flank/i.test(s.region):s.region===fr);
+  let show=sites.filter(s=>(!f||(f==='fixed'&&s.cls==='fixed')||(f==='poly'&&/^poly/.test(s.cls))||(f==='other'&&(s.cls==='other'||s.cls==='uncovered')))&&regOk(s)&&(!ft||(ft==='indel')===s.isIndel)&&(!fa||ambAt(s)>0));
+  const ss=state.siteSort||{k:'col',d:1},CLO={fixed:0,polyAB:1,polyA:2,polyB:3,uncovered:4,other:5},RO={ITS1:1,'5.8S':2,ITS2:3};
+  const sv={col:s=>s.col,region:s=>RO[s.region]??9,type:s=>s.isIndel?1:0,cls:s=>CLO[s.cls]??9,amb:s=>ambAt(s)};
+  show=show.slice().sort((a,b)=>((sv[ss.k]||sv.col)(a)-(sv[ss.k]||sv.col)(b))*ss.d||a.col-b.col);
+  const STH=(k,label,tip,num)=>`<th class="sort${num?' num':''}" data-k="${k}" data-tip="${tip}"><span class="tl">${label}</span>${ss.k===k?(ss.d>0?' ↑':' ↓'):''}</th>`;
   const cl={fixed:'Fixed A–B',polyA:'Polymorphic in A',polyB:'Polymorphic in B',polyAB:'Polymorphic in both',other:'Other groups only',uncovered:'Differs, but not every sequence covers it'};
   const fmtStates=e=>e?[...e.states.entries()].map(([c,n])=>`${c==='-'?'gap':c}×${n}`).join(' '):'<span class="muted">no coverage</span>';
-  $('#siteTable').innerHTML=`<thead><tr>${TH('Alignment col.','alnCol',1)}${TH('Position in '+esc(an.items[an.msa.center].label),'centerPos',1)}${TH('Region','region')}${TH('Type','siteType')}${TH('Class','siteClass')}${TH(esc(A),'statesCol')}${TH(esc(B),'statesCol')}${TH('Other groups','statesCol')}</tr></thead><tbody>`+
+  $('#siteTable').innerHTML=`<thead><tr>${STH('col','Alignment col.','alnCol',1)}${TH('Position in '+esc(an.items[an.msa.center].label),'centerPos',1)}${STH('region','Region','region')}${STH('type','Type','siteType')}${STH('cls','Class','siteClass')}${STH('amb','Ambiguity codes','siteAmb',1)}${TH(esc(A),'statesCol')}${TH(esc(B),'statesCol')}${TH('Other groups','statesCol')}</tr></thead><tbody>`+
   show.map(s=>{const others=[...s.by.entries()].filter(([g])=>g!==A&&g!==B).map(([g,e])=>`${esc(g)}: ${fmtStates(e)}`).join('; ');
-    return `<tr><td class="num">${s.col+1}</td><td class="num">${s.pos??'ins.'}</td><td>${s.region==='unk'?'unassigned':s.region}</td><td>${s.isIndel?'indel':'substitution'}</td><td>${s.cls==='fixed'?'<strong>Fixed A–B</strong>':cl[s.cls]}</td><td class="mono">${fmtStates(s.by.get(A))}</td><td class="mono">${fmtStates(s.by.get(B))}</td><td class="mono wrapcell">${others||'–'}</td></tr>`;}).join('')+
-  (show.length?'':'<tr><td colspan="8" class="muted">No variable sites in this view.</td></tr>')+'</tbody>';
+    return `<tr><td class="num">${s.col+1}</td><td class="num">${s.pos??'ins.'}</td><td>${s.region==='unk'?'unassigned':s.region}</td><td>${s.isIndel?'indel':'substitution'}</td><td>${s.cls==='fixed'?'<strong>Fixed A–B</strong>':cl[s.cls]}</td><td class="num">${ambAt(s)||''}</td><td class="mono">${fmtStates(s.by.get(A))}</td><td class="mono">${fmtStates(s.by.get(B))}</td><td class="mono wrapcell">${others||'–'}</td></tr>`;}).join('')+
+  (show.length?'':'<tr><td colspan="9" class="muted">No variable sites in this view.</td></tr>')+'</tbody>';
 }
-$('#siteClass').addEventListener('change',renderSites);
+['siteClass','siteReg','siteType','siteAmbOnly'].forEach(id=>$('#'+id).addEventListener('change',renderSites));
+$('#siteTable').addEventListener('click',e=>{const t=e.target.closest('th.sort');if(!t)return;const k=t.dataset.k,c=state.siteSort||{k:'col',d:1};state.siteSort=c.k===k?{k,d:-c.d}:{k,d:1};renderSites();});
+
+/* 2026-12-04 (Donn, step 2): haplotypes and an indel catalogue.
+   Haplotype: sequences with 0 differences under the run's counting settings over >= HAP_MIN_COVER of the shorter sequence, with
+   every member identical to every other (as in the group split under Samples, findHaplotypes). Clean full-length reads are placed
+   first; a read that fits several haplotypes is "uncertain".
+   Indel: a run of adjacent alignment columns where the same set of sequences is gapped and at least one other has a base. */
+const HAP_MIN_COVER=0.9;
+function ambCount(s){let n=0;for(const ch of s.work)if(!isDef(ch)&&ch!=='N'&&ch!=='-')n++;return n;}
+function haplotypes(an){
+  const N=an.items.length,resMap=new Map();for(const p of an.pairs)resMap.set(p.i+','+p.j,p.res);
+  const res=(i,j)=>i===j?null:resMap.get(Math.min(i,j)+','+Math.max(i,j))||null;
+  const same=(i,j)=>{const r=res(i,j);if(!r||!r.L)return false;return r.d===0&&r.L>=HAP_MIN_COVER*Math.min(an.items[i].work.length,an.items[j].work.length);};
+  const part=k=>partialKind(an.items[k].regions)?1:0;
+  const order=[...Array(N).keys()].sort((a,b)=>part(a)-part(b)||ambCount(an.items[a])-ambCount(an.items[b])||an.items[b].work.length-an.items[a].work.length||a-b);
+  const haps=[],of=new Array(N);
+  for(const k of order){
+    const fit=haps.filter(h=>h.members.every(m=>same(k,m)));
+    if(!fit.length){const h={id:haps.length+1,rep:k,members:[k],uncertain:[]};haps.push(h);of[k]={h:h.id,fits:[h.id]};}
+    else{fit[0].members.push(k);of[k]={h:fit[0].id,fits:fit.map(h=>h.id)};if(fit.length>1)fit[0].uncertain.push(k);}
+  }
+  const yearOf=d=>{const m=String(d||'').match(/(1[89]|20)\d{2}/);return m?m[0]:'';};
+  for(const h of haps){
+    const mem=h.members.map(k=>an.items[k]),cnt=f=>{const m=new Map();for(const s of mem){const v=f(s);if(v)m.set(v,(m.get(v)||0)+1);}return [...m.entries()].sort((a,b)=>b[1]-a[1]);};
+    h.groups=cnt(s=>s.group);h.taxa=cnt(s=>s.meta&&s.meta.taxon);h.places=cnt(s=>{const pl=String((s.meta&&s.meta.place)||'').trim();if(!pl)return'';return pl.includes(':')?pl.split(',')[0].trim():pl.split(',').slice(-2).join(',').trim();});h.years=cnt(s=>yearOf(s.meta&&s.meta.date)).sort((a,b)=>a[0]<b[0]?-1:1);
+    h.mixed=h.members.filter(k=>ambCount(an.items[k])>=3);h.partial=h.members.filter(k=>part(k));
+    let best=null;for(const o of haps){if(o===h)continue;const r=res(h.rep,o.rep);if(r&&r.L&&(!best||r.d<best.d||(r.d===best.d&&r.pct<best.pct)))best={id:o.id,d:r.d,pct:r.pct};}h.nearest=best;
+  }
+  return{haps,of};
+}
+function indelEvents(an){
+  const rows=an.msa.rows,L=rows[0].length,N=rows.length,A=state.groupA,B=state.groupB,gof=an.groupsOf,ev=[];
+  // a gap is an indel only inside a sequence (bases on both sides); a gap beyond a read's first or last base is a read end, not an indel
+  const isB=ch=>ch!=='-'&&ch!=='.',first=rows.map(r=>{for(let c=0;c<L;c++)if(isB(r[c]))return c;return L;}),last=rows.map(r=>{for(let c=L-1;c>=0;c--)if(isB(r[c]))return c;return -1;});
+  const inGap=(k,c)=>rows[k][c]==='-'&&c>first[k]&&c<last[k];
+  const key=c=>{const g=[];let base=0;for(let k=0;k<N;k++){const ch=rows[k][c];if(inGap(k,c))g.push(k);else if(ch!=='-'&&ch!=='.'&&ch!=='N')base++;}return g.length&&base?g.join(','):null;};
+  let cur=null;
+  for(let c=0;c<L;c++){const k=key(c);
+    if(k&&cur&&cur.key===k&&cur.end===c-1){cur.end=c;continue;}
+    if(cur)ev.push(cur);cur=k?{key:k,start:c,end:c}:null;}
+  if(cur)ev.push(cur);
+  const hpRule=an.opt&&an.opt.ignoreHP;
+  return ev.map(e=>{
+    const gapped=e.key.split(',').map(Number),gs=new Set(gapped),carriers=[];
+    for(let k=0;k<N;k++){if(gs.has(k))continue;const seg=rows[k].slice(e.start,e.end+1);if(/[^.\-N]/.test(seg))carriers.push(k);}
+    const segs=carriers.map(k=>rows[k].slice(e.start,e.end+1).replace(/[.\-]/g,'')).filter(Boolean),bases=new Set(segs.join('').split(''));
+    let hp=false;
+    if(bases.size===1){const b=[...bases][0],r=rows[carriers[0]];let n=0;for(let c=e.start;c<=e.end;c++)if(r[c]===b)n++;
+      for(let c=e.start-1;c>=0&&(r[c]===b||r[c]==='-');c--)if(r[c]===b)n++;for(let c=e.end+1;c<L&&(r[c]===b||r[c]==='-');c++)if(r[c]===b)n++;hp=n>=3;}
+    const tally=g=>({gap:gapped.filter(k=>gof[k]===g).length,base:carriers.filter(k=>gof[k]===g).length,n:gof.filter(x=>x===g).length});
+    const tA=tally(A),tB=tally(B),varies=t=>t.gap>0&&t.base>0;
+    let cls='other';
+    if(tA.n&&tB.n&&((tA.gap===tA.n&&tB.base===tB.n)||(tA.base===tA.n&&tB.gap===tB.n)))cls='fixed';
+    else if(varies(tA)&&varies(tB))cls='withinAB';else if(varies(tA))cls='withinA';else if(varies(tB))cls='withinB';
+    else if((tA.gap||tA.base)&&(tB.gap||tB.base))cls='partial';
+    const r1=an.msa.colRegion[e.start],r2=an.msa.colRegion[e.end];
+    let pos=null;for(let c=e.start;c>=0;c--)if(an.msa.colPos[c]){pos=an.msa.colPos[c];break;}
+    return{start:e.start,end:e.end,len:e.end-e.start+1,region:r1===r2?r1:`${r1}–${r2}`,pos,hp,bases:segs[0]||'',gapped,carriers,cls,tA,tB,skipped:hp&&hpRule};
+  });
+}
+const INDEL_CLS={fixed:'Fixed A–B',withinA:'Varies within A',withinB:'Varies within B',withinAB:'Varies within A and B',partial:'Differs, but not every A and B sequence covers it',other:'Other groups only'};
+function renderHaps(){
+  const an=state.analysis;
+  if(!an){$('#hapTable').innerHTML='';$('#hapGroupTable').innerHTML='';$('#indelTable').innerHTML='';$('#hapSummary').textContent='Run the analysis first.';$('#indelSummary').textContent='';return;}
+  const A=state.groupA,B=state.groupB,{haps,of}=haplotypes(an),lab=k=>esc(an.items[k].label);
+  const inG=(h,g)=>(h.groups.find(x=>x[0]===g)||[,0])[1];
+  const shared=haps.filter(h=>h.groups.length>1),abShared=haps.filter(h=>inG(h,A)&&inG(h,B));
+  const unc=an.items.map((s,k)=>k).filter(k=>of[k].fits.length>1),mixed=an.items.map((s,k)=>k).filter(k=>ambCount(an.items[k])>=3);
+  $('#hapSummary').classList.remove('muted');
+  $('#hapSummary').innerHTML=`${an.items.length} sequences form <strong>${haps.length} haplotype${haps.length===1?'':'s'}</strong> (${haps.filter(h=>inG(h,A)).length} in ${esc(A)}, ${haps.filter(h=>inG(h,B)).length} in ${esc(B)}). ${abShared.length?`<strong>${abShared.length} haplotype${abShared.length===1?' is':'s are'} shared by ${esc(A)} and ${esc(B)}</strong>: those sequences are identical under these settings.`:`No haplotype is shared by ${esc(A)} and ${esc(B)}.`}${unc.length?` ${unc.length} sequence${unc.length===1?' fits':'s fit'} more than one haplotype.`:''}${mixed.length?` ${mixed.length} sequence${mixed.length===1?' carries':'s carry'} 3 or more ambiguity codes: possible mixed ITS copies within one genome, or a mixed sample.`:''}`;
+  const hs=$('#hapShow').value,show=haps.filter(h=>!hs||(hs==='AB'&&(inG(h,A)||inG(h,B)))||(hs==='shared'&&h.groups.length>1));
+  const list=(arr,max=4)=>arr.slice(0,max).map(([v,n])=>`${esc(v)}${n>1?` (${n})`:''}`).join(', ')+(arr.length>max?` +${arr.length-max}`:'');
+  $('#hapTable').innerHTML=`<thead><tr>${TH('Haplotype','hapId')}${TH('Sequences','hapN',1)}${TH('Groups','hapGroups')}${TH('Names on records','hapTaxa')}${TH('Places','hapPlaces')}${TH('Years','hapYears')}${TH('Nearest other haplotype','hapNearest')}${TH('Notes','hapNotes')}${TH('Members','hapMembers')}</tr></thead><tbody>`+
+    show.map(h=>`<tr><td><strong>H${h.id}</strong></td><td class="num">${h.members.length}</td><td>${h.groups.map(([g,n])=>`<span class="gdot" style="background:${gColor(g)}"></span>${esc(g)} (${n})`).join('<br>')}</td><td>${list(h.taxa)||'<span class="muted">none</span>'}</td><td>${list(h.places)||'<span class="muted">not recorded</span>'}</td><td>${list(h.years,6)||'<span class="muted">not recorded</span>'}</td><td>${h.nearest?`H${h.nearest.id}: ${h.nearest.d} difference${h.nearest.d===1?'':'s'} (${fmt(h.nearest.pct)}%)`:'<span class="muted">none</span>'}</td><td class="small">${[h.partial.length?`${h.partial.length} partial read${h.partial.length===1?'':'s'}`:'',h.uncertain.length?`${h.uncertain.length} also fit${h.uncertain.length===1?'s':''} ${[...new Set(h.uncertain.flatMap(k=>of[k].fits.filter(x=>x!==h.id)))].map(x=>'H'+x).join(', ')}`:'',h.mixed.length?`${h.mixed.length} with 3+ ambiguity codes`:''].filter(Boolean).join('; ')}</td><td class="small">${h.members.slice(0,12).map(lab).join(', ')}${h.members.length>12?` +${h.members.length-12} more`:''}</td></tr>`).join('')+
+    (show.length?'':'<tr><td colspan="9" class="muted">No haplotypes in this view.</td></tr>')+'</tbody>';
+  const gl=[...new Set(an.items.map(s=>s.group))].sort((a,b)=>(a===A?-2:a===B?-1:0)-(b===A?-2:b===B?-1:0)||(a<b?-1:1));
+  $('#hapGroupTable').innerHTML=`<thead><tr><th>Haplotype</th>${gl.map(g=>`<th class="num"><span class="gdot" style="background:${gColor(g)}"></span>${esc(g)}</th>`).join('')}</tr></thead><tbody>`+haps.map(h=>`<tr><td>H${h.id}</td>${gl.map(g=>`<td class="num">${inG(h,g)||''}</td>`).join('')}</tr>`).join('')+'</tbody>';
+  const ev=indelEvents(an),is=$('#indelShow').value,noHP=$('#indelNoHP').checked;
+  const evs=ev.filter(e=>(!is||(is==='fixed'&&e.cls==='fixed')||(is==='within'&&/^within/.test(e.cls))||(is==='other'&&(e.cls==='other'||e.cls==='partial')))&&(!noHP||!e.hp));
+  const nHP=ev.filter(e=>e.hp).length;
+  $('#indelSummary').classList.remove('muted');
+  $('#indelSummary').innerHTML=`${ev.length} indel${ev.length===1?'':'s'} in the alignment: ${ev.filter(e=>e.cls==='fixed').length} fixed between ${esc(A)} and ${esc(B)}, ${ev.filter(e=>/^within/.test(e.cls)).length} varying within ${esc(A)} or ${esc(B)}, ${nHP} homopolymer indel${nHP===1?'':'s'}${an.opt.ignoreHP?' (skipped in distances under the current settings)':''}. Lengths: ${ev.length?`${Math.min(...ev.map(e=>e.len))}–${Math.max(...ev.map(e=>e.len))} bases`:'none'}.`;
+  const cnt=t=>`${t.gap} gap / ${t.base} base${t.n>t.gap+t.base?` / ${t.n-t.gap-t.base} not covered`:''}`;
+  $('#indelTable').innerHTML=`<thead><tr>${TH('Alignment cols.','alnCol',1)}${TH('Position in '+lab(an.msa.center),'centerPos',1)}${TH('Length','indelLen',1)}${TH('Region','region')}${TH('Bases','indelBases')}${TH('Homopolymer','indelHP')}${TH('Class','indelClass')}${TH(esc(A),'indelCounts')}${TH(esc(B),'indelCounts')}${TH('Sequences with the gap','indelGapped')}</tr></thead><tbody>`+
+    evs.slice(0,1500).map(e=>`<tr><td class="num">${e.start+1}${e.end>e.start?`–${e.end+1}`:''}</td><td class="num">${e.pos??''}</td><td class="num">${e.len}</td><td>${e.region==='unk'?'unassigned':esc(e.region)}</td><td class="mono">${esc(e.bases.slice(0,30))}${e.bases.length>30?'…':''}</td><td>${e.hp?'yes':''}</td><td>${e.cls==='fixed'?'<strong>Fixed A–B</strong>':INDEL_CLS[e.cls]}</td><td class="small">${e.tA.n?cnt(e.tA):''}</td><td class="small">${e.tB.n?cnt(e.tB):''}</td><td class="small">${e.gapped.slice(0,8).map(lab).join(', ')}${e.gapped.length>8?` +${e.gapped.length-8}`:''}</td></tr>`).join('')+
+    (evs.length?'':'<tr><td colspan="10" class="muted">No indels in this view.</td></tr>')+'</tbody>';
+}
+['hapShow','indelShow','indelNoHP'].forEach(id=>$('#'+id).addEventListener('change',renderHaps));
 
 let alnCols=[],alnRows=[],selCol=null;
 function renderAln(){
@@ -2572,6 +2693,8 @@ $('#panel-export').addEventListener('click',e=>{
   if(k==='obs')download(`its_sequences_${stamp}.csv`,csv([['id','label','group','source','sequencing_technology','sequencing_technology_raw','url','included','exclusion_note','taxon','observer_taxon','place','lat','lng','date','observer','length','ITS1_len','5.8S_len','ITS2_len','N_pct','ambiguity_codes','reverse_complemented','qc_flags','other_loci','vouchers','genbank_status'],...state.seqs.map(s=>{const r=s.regions,m=s.meta;return[s.key||s.id,s.label,s.group,s.source,s.tech,m.seqTech||'',s.url,s.include,s.reason,m.taxon,m.observerTaxon,m.place,m.lat,m.lng,m.date,m.observer,s.qc.len,rlen(r,'its1Start','s58Start'),rlen(r,'s58Start','its2Start'),rlen(r,'its2Start','its2End'),s.qc.npct.toFixed(2),s.qc.amb,s.rc,s.qc.flags.map(f=>f[1]).join('; '),(m.otherLoci||[]).join('; '),(m.vouchers||[]).join('; '),m.gbStatusLabel||''];})]),'text/csv');
   if(k==='pairs'&&need())download(`its_pairs_${stamp}.csv`,`# ITS Bin Comparator ${COMPARATOR_BUILD}; ${countRule(an.opt).replace(/\n/g,' ')}${an.opt.trim?' Trimmed to ITS1-5.8S-ITS2.':' Not trimmed.'}\n`+csv([['seq1','group1','tech1','seq2','group2','tech2','relation','pct_difference','pct_identity','k2p_pct','substitutions','transitions','transversions','indel_events','indel_bases','homopolymer_indels','ambiguous_positions','compared_positions','ITS1_pct','5.8S_pct','ITS2_pct'],...an.pairs.map(p=>{const a=an.items[p.i],b=an.items[p.j],R=p.res,rp=r=>R.reg[r].L?(100*R.reg[r].d/R.reg[r].L).toFixed(3):'';return[a.label,a.group,a.tech,b.label,b.group,b.tech,REL_LABEL[pairRel(an,p)],fmt(R.pct,3),fmt(100-R.pct,3),fmt(R.k2p,3),R.subs,R.ts,R.tv,R.indelEvents,R.indelLen,R.hp,R.amb,R.L,rp('ITS1'),rp('5.8S'),rp('ITS2')];})]),'text/csv');
   if(k==='matrix'&&need()){const M=distMatrix();download(`its_distance_matrix_${stamp}.csv`,csv([[`${metricShort(an.opt)} % (${an.opt.indelMode} indels, ambiguity ${an.opt.ambMode}${an.opt.ignoreHP?', homopolymer indels skipped':''}${an.opt.trim?', trimmed':''})`,...an.items.map(s=>`${s.label} [${s.group}]`)],...an.items.map((s,i)=>[`${s.label} [${s.group}]`,...M[i].map((v,j)=>i===j?0:fmt(v,3))])]),'text/csv');}
+  if(k==='haps'&&need()){const {haps,of}=haplotypes(an);download(`its_haplotypes_${stamp}.csv`,`# ITS Bin Comparator ${COMPARATOR_BUILD}; haplotype = 0 differences under these counting rules over >= ${Math.round(HAP_MIN_COVER*100)}% of the shorter sequence. ${countRule(an.opt).replace(/\n/g,' ')}\n`+csv([['sequence','group','name_on_record','place','date','haplotype','also_fits','ambiguity_codes','partial_read','source_url'],...an.items.map((s,k)=>[s.label,s.group,(s.meta&&s.meta.taxon)||'',(s.meta&&s.meta.place)||'',(s.meta&&s.meta.date)||'','H'+of[k].h,of[k].fits.filter(x=>x!==of[k].h).map(x=>'H'+x).join(' '),ambCount(s),partialKind(s.regions)||'',s.url||''])]),'text/csv');}
+  if(k==='indels'&&need()){const ev=indelEvents(an),A=state.groupA,B=state.groupB;download(`its_indels_${stamp}.csv`,`# ITS Bin Comparator ${COMPARATOR_BUILD}; indels read from the centre-star alignment\n`+csv([['alignment_cols','center_pos','length','region','bases','homopolymer','class',`${A}_gap`,`${A}_base`,`${B}_gap`,`${B}_base`,'sequences_with_gap'],...ev.map(e=>[`${e.start+1}-${e.end+1}`,e.pos??'',e.len,e.region,e.bases,e.hp?'yes':'',e.cls,e.tA.gap,e.tA.base,e.tB.gap,e.tB.base,e.gapped.map(k=>an.items[k].label).join('; ')])]),'text/csv');}
   if(k==='sites'&&need()){const A=state.groupA,B=state.groupB,ss=variableSites(an.msa,an.groupsOf,A,B,an.opt),fs=e=>e?[...e.states.entries()].map(([c,n])=>`${c}x${n}`).join(' '):'';download(`its_variable_sites_${stamp}.csv`,csv([['alignment_col','center_pos','region','type','class',`${A}`,`${B}`,'other_groups'],...ss.map(s=>[s.col+1,s.pos??'ins',s.region,s.isIndel?'indel':'substitution',s.cls,fs(s.by.get(A)),fs(s.by.get(B)),[...s.by.entries()].filter(([g])=>g!==A&&g!==B).map(([g,e])=>`${g}: ${fs(e)}`).join('; ')])]),'text/csv');}
   if(k==='fasta')download(`its_unaligned_${stamp}.fasta`,state.seqs.filter(s=>s.include).map(s=>`>${fastaName(s)}\n${s.seq.match(/.{1,70}/g).join('\n')}`).join('\n')+'\n');
   if(k==='afasta'&&need())download(`its_aligned_centre-star_${stamp}.fasta`,an.items.map((s,i)=>`>${fastaName(s)}\n${an.msa.rows[i].replace(/\./g,'-').match(/.{1,70}/g).join('\n')}`).join('\n')+'\n');
@@ -2579,7 +2702,7 @@ $('#panel-export').addEventListener('click',e=>{
 });
 $('#printBtn').addEventListener('click',()=>{$('#resTabs button[data-tab=report]').click();setTimeout(()=>window.print(),100);});
 // Update this ID when releasing changes to the comparator. Session format version is separate.
-const COMPARATOR_BUILD='2026-12-04.2';
+const COMPARATOR_BUILD='2026-12-04.3';
 try{const bt=document.getElementById('buildTag');if(bt)bt.textContent=COMPARATOR_BUILD;}catch(e){}
 $('#saveSession').addEventListener('click',()=>{
   const data={version:1,comparatorBuild:COMPARATOR_BUILD,saved:new Date().toISOString(),settings:readSettings(),groupA:state.groupA,groupB:state.groupB,notes:state.notes,cal:state.cal,
@@ -3302,6 +3425,13 @@ const TIPS={
  ITS2:'The second spacer, between 5.8S and the large-subunit gene. Variable, usually a bit less than ITS1.',
  flank:'Outside ITS (bits of the neighboring genes), or on a sequence whose 5.8S was not found.',
  alnCol:'Column number in the multiple alignment, counting gaps.',
+ tabHaps:'Sequences collapsed into haplotypes (identical under the counting settings), with names, places and years; and every indel in the alignment, with its length, region and whether it is a homopolymer indel.',
+ siteAmb:'How many sequences have an ambiguity code (such as Y or R) at this site. Codes at the same site in several sequences can mean real variation between ITS copies within one genome.',
+ hapId:'Haplotype number, in the order haplotypes were found: clean full-length reads first.',hapN:'Sequences placed in this haplotype.',hapGroups:'Which groups these sequences are in, with counts.',
+ hapTaxa:'The names on the source records (iNaturalist taxon or GenBank organism), with counts.',hapPlaces:'Place from the iNaturalist observation, or country from the GenBank record.',hapYears:'Year observed (iNaturalist) or collected (GenBank), where recorded.',
+ hapNearest:'The closest other haplotype, comparing the two representative sequences under the counting settings.',hapNotes:'Partial reads, sequences that fit more than one haplotype, and sequences with 3 or more ambiguity codes (possible mixed ITS copies).',hapMembers:'The sequences in this haplotype.',
+ indelLen:'Number of alignment columns in the indel.',indelBases:'The bases present in sequences without the gap.',indelHP:'All bases are one base in a run of at least three: the commonest sequencing error, skipped in distances when “Ignore homopolymer indels” is on.',
+ indelClass:'Fixed: every A sequence has the gap and every B sequence has bases, or the reverse. Varies within: the group has both. Other: only groups outside this comparison vary.',indelCounts:'Sequences in the group with the gap, with bases, and not covering the indel.',indelGapped:'Sequences with the gap.',
  centerPos:'Base number in the reference sequence the alignment is built around. "ins." means extra bases that this sequence lacks.',
  siteType:'Substitution means bases differ. Indel means some sequences have a gap.',
  siteClass:'Fixed: separates A from B cleanly. Polymorphic: varies inside a group. Other: variation only in groups outside this comparison.',

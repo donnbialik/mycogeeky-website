@@ -45,3 +45,7 @@ Which spot, which day within the label, how many mushrooms, species, morels or a
 - Temperature carries much of the signal (exploratory result in RESULTS.md), so the outlook is a weather-conditions index, not a rain index.
 - Late iNaturalist uploads change counts; 2027 counts are frozen on a date.
 - The model is area-level; at a single point the same weather can differ. Point-scale accuracy is untested.
+
+## Amendment 1 (2026-12-04, before v3 was fitted)
+The replication removed each region's year x month mean from target and features. That uses the whole month, including days not yet seen, so a live outlook cannot do it, and it measured only the day-to-day swing inside a month. A live outlook must work from anomalies against the climatology alone, so month-level wetness and humidity (a wet October) matter too.
+Change: the primary v3 model ("operational form") removes only the day-of-year climatology (31-day smoothed, development years) and the day-of-week mean from target and features. No year x month centring. Everything else in this document is unchanged, and the gate and tests A and B use the operational form. The year x month-centred form is kept as a secondary check of day-to-day swing. Added to the known weaknesses: without month centring, drifts in iNaturalist use from year to year (more observers, event days) add noise to the target; labels depend only on predictions, and tests use correlations, so level shifts do not by themselves change the results, but they are not removed either.

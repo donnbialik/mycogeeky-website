@@ -1,4 +1,8 @@
-/* Rain Pockets · fruiting outlook.
+/* Rain Pockets · fruiting outlook (RETIRED v2 engine, not shipped; kept for the 2027 prediction log and as a base for v3).
+ * Fixed after the 2026-12-04 independent review: soil is no longer silently set to the median when missing, soil held fixed over the
+ * 7 days is now explicit (soilHeld on each day, or pass soilByDay), and the dew test tolerates floating-point noise on the threshold.
+ * Forecast rain is used exactly as issued (raw); the lead-time replay's rescaling is NOT applied here, so use replay.py ... raw to match.
+ *
  * A 7-day outlook for a spot: the chance of a better-than-usual foray compared with a typical day at that time of year.
  * Model: outlook-model.json, fitted on 2018-2025 NE Ohio fungal forays by iNaturalist power collectors (rain lag curve, NASA soil
  * moisture against the cell's normal for the month, dew mornings). Tested by replaying 2024-25 forecasts: firm calls hold to 3 days,
@@ -10,8 +14,8 @@
  */
 (() => {
 'use strict';
-const RP = window.RP = window.RP || {};
-const SOIL = 'https://raw.githubusercontent.com/donnbialik/mycogeeky-website/soil-data/soil/latest/';
+const RP = (typeof window !== 'undefined' ? (window.RP = window.RP || {}) : (globalThis.RP = globalThis.RP || {}));
+const SOIL = 'https://raw.githubusercontent.com/donnbialik/mycoview-website/soil-data/soil/latest/';
 const METEO = 'https://api.open-meteo.com/v1/forecast';
 const ymdUTC = d => d.toISOString().slice(0, 10);
 const addD = (s, n) => ymdUTC(new Date(Date.parse(s + 'T12:00:00Z') + n * 864e5));
@@ -19,7 +23,7 @@ const diffD = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a 
 const month = s => +s.slice(5, 7);
 let MODEL = null, META = null, metaT = 0;
 const tiles = new Map(), dewCache = new Map();
-async function model() { if (!MODEL) MODEL = await (await fetch('outlook-model.json')).json(); return MODEL; }
+async function model() { if (!MODEL) MODEL = await (await fetch('outlook-model-v2.json')).json(); return MODEL; }
 
 /* ---------- soil percentile from the NASA tiles ---------- */
 async function soilMeta() {
@@ -64,28 +68,35 @@ async function dewFor(list) {
 /* ---------- the score ---------- */
 // hist: [{date, p (in), partial?}] (IEM daily, oldest first); fc: [{date, p (in)}] (Open-Meteo daily; fc[0].p = today's remaining hours);
 // soil: percentile 0-100 or null; dep: Map date -> 6 am temp minus dew point (C); t0: today 'YYYY-MM-DD'
-function outlook(M, { hist, fc, soil, dep, t0 }) {
+// soilByDay (optional): Map date -> soil percentile for that day. NASA has no soil forecast, so without it soil is held at today's value for
+// all 7 days and every day says so (soilHeld: true). A missing soil value is never replaced: the result is { incomplete: 'soil' }.
+const DEW_TOL = 1e-6;                                  // 6 am departures are 0.1 C apart, so a value ON the threshold must count as dew
+const isDew = (x, thr) => x <= thr + DEW_TOL;
+function outlook(M, { hist, fc, soil, soilByDay, dep, t0 }) {
   if (!M.months.includes(month(t0))) return { off: true };
+  if (soil == null && !(soilByDay && soilByDay.size)) return { incomplete: 'soil' };
   const rain = new Map(); let todaySoFar = 0;
   hist.forEach(r => { if (r.partial) todaySoFar = r.p || 0; else rain.set(r.date, r.p || 0); });
   const f0 = fc.find(x => x.date === t0); rain.set(t0, todaySoFar + (f0 ? f0.p || 0 : 0));
   fc.forEach(x => { if (x.date > t0) rain.set(x.date, x.p || 0); });
-  const sp = soil == null ? 50 : Math.max(0, Math.min(100, Math.round(soil)));
+  const clampSoil = v => Math.max(0, Math.min(100, Math.round(v)));
   const days = [];
   for (let i = 0; i < 7; i++) {
     const D = addD(t0, i), mo = month(D); if (!M.months.includes(mo)) { days.push({ date: D, lead: i, off: true }); continue; }
     const S = mo >= M.fall_from_month ? 'fall' : 'summer', w = M.rain_w[S];
     let lp = 0, miss = 0;
     for (let k = 0; k < 36; k++) { const d = addD(D, -k - 1), v = rain.get(d); if (v == null) { miss++; continue; } lp += w[k] * Math.log1p(v * 25.4); }
-    lp += M.soil_lut[S][sp];
+    const sd = soilByDay && soilByDay.get(D), sv = sd != null ? sd : soil;
+    if (sv == null) { days.push({ date: D, lead: i, incomplete: 'soil' }); continue; }
+    lp += M.soil_lut[S][clampSoil(sv)];
     let d3 = 0, d7 = 0;
-    for (let j = 0; j < 7; j++) { const d = addD(D, -j - 1), x = dep.get(d); if (x == null) continue; const N = Math.max(0, Math.min(7, diffD(t0, d))); const isDew = x <= M.dew_thr_c[N]; if (isDew) { d7++; if (j < 3) d3++; } }
+    for (let j = 0; j < 7; j++) { const d = addD(D, -j - 1), x = dep.get(d); if (x == null) continue; const N = Math.max(0, Math.min(7, diffD(t0, d))); if (isDew(x, M.dew_thr_c[N])) { d7++; if (j < 3) d3++; } }
     const c = M.coef; lp += (c.dew3 + (S === 'fall' ? c.dew3_fall : 0)) * d3 + (c.dew7 + (S === 'fall' ? c.dew7_fall : 0)) * d7;
     const rel = lp - M.centre[mo], fifth = M.cuts[S].filter(x => rel > x).length;
     let label = M.labels[S][fifth]; if (i >= 6 && label === 'prime') label = 'good';      // days 6-7: no peak claims
-    days.push({ date: D, lead: i, season: S, fifth, label, chance: M.rate_by_fifth[S][fifth], rel, dew3: d3, missing: miss, hedge: i >= 4 });
+    days.push({ date: D, lead: i, season: S, fifth, label, chance: M.rate_by_fifth[S][fifth], rel, dew3: d3, missing: miss, hedge: i >= 4, soilHeld: sd == null && i > 0 });
   }
-  return { days, soil: soil == null ? null : sp, headline: headline(M, days) };
+  return { days, soil: soil == null ? null : clampSoil(soil), headline: headline(M, days.filter(d => !d.incomplete)) };
 }
 const RANK = { poor: 0, 'below usual': 1, usual: 2, good: 3, prime: 4 };
 const dow = d => new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', timeZone: 'UTC' });
@@ -112,5 +123,5 @@ function headline(M, days) {
   if (mixed) return `${cap(t.label)} today, on and off for the next few days`;
   return `${cap(t.label)}: about the same for the next few days`;
 }
-RP.outlook = { model, soilAt, dewFor, dew: id => (dewCache.get(id) || {}).dep || new Map(), compute: outlook, RANK };
+RP.outlook = { model, soilAt, dewFor, dew: id => (dewCache.get(id) || {}).dep || new Map(), compute: outlook, isDew, RANK };
 })();

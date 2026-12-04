@@ -38,16 +38,18 @@ def clim_remove(arr, w, doy, devmask, span=31):
     mean = sn / np.maximum(sd[:, None], 1e-9); out = A2 - mean[np.minimum(doy, 366) - 1]
     return out[:, 0] if A.ndim == 1 else out
 
-def prep_region(df, f, n, group_mode=False):
+def prep_region(df, f, n, group_mode=False, center_ym=True, extra=None):
     """df: one region, daily index. f, n: numerator / denominator count Series. Returns dict of aligned arrays for eligible rows (past+future features finite)."""
     Xp, Xf = features(df); minn = MIN_GROUP_ALL if group_mode else MIN_ALL
     ok = (df['all'].values >= MIN_ALL) & (n.values >= minn) & np.isfinite(Xp).all(1) & np.isfinite(Xf).all(1)
+    if extra is not None: ok &= np.isfinite(extra).all(1)
     d = df.index[ok]; f_ = f.values[ok]; n_ = n.values[ok]
     y = np.log((f_ + .5) / (n_ - f_ + .5)); w = 1 / (1 / (f_ + .5) + 1 / (n_ - f_ + .5))
     ym = (d.year * 100 + d.month).values; dow = d.dayofweek.values; doy = d.dayofyear.values; dev = np.isin(d.year.values, DEV)
-    y = clim_remove(y, w, doy, dev); y = center(y, w, ym); y = center(y, w, dow)
+    cx = lambda M_: (center(clim_remove(M_, w, doy, dev), w, ym) if center_ym else clim_remove(M_, w, doy, dev))
+    y = clim_remove(y, w, doy, dev); y = center(y, w, ym) if center_ym else y; y = center(y, w, dow)
     return dict(date=d, year=d.year.values, ym=ym, week=(d.isocalendar().year.to_numpy(dtype=int) * 100 + d.isocalendar().week.to_numpy(dtype=int)), y=y, w=w, f=f_, n=n_,
-                Xp=center(clim_remove(Xp[ok], w, doy, dev), w, ym), Xf=center(clim_remove(Xf[ok], w, doy, dev), w, ym))
+                Xp=cx(Xp[ok]), Xf=cx(Xf[ok]), Xe=(cx(extra[ok]) if extra is not None else None), doy=doy)
 
 def wr_stats(w, x, y):  return np.array([w.sum(), (w * x).sum(), (w * y).sum(), (w * x * x).sum(), (w * y * y).sum(), (w * x * y).sum()])
 def r_from(S):

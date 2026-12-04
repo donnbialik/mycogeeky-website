@@ -188,30 +188,32 @@ const stdCase = () => {
 async function pageWithCal(input, settings, cal, fn) {
   return withPage(input, settings, async P => { P.w.__cal = cal; P.ev('state.cal={};state.cal[window.__cal.genus]=window.__cal;renderResults();'); P.t = P.ev('takeawayData()'); return fn(P); });
 }
-test('genus standard cutoff is applied to p-distance under the standard\'s rules, even when K2P is chosen', async () => {
-  // A–B: one substitution plus one 6-bp indel. K2P ≈ 0.16% (indel ignored); standard-rule p ≈ 0.31%. Cutoff 0.25%.
-  await pageWithCal(stdCase(), { setMetric: 'k2p', setMinFixed: 2, setThrMode: 'genus' }, calFixture(0.25), async P => {
-    assert.equal(P.t.thrE.std, true);
-    assert.ok(P.t.sX.min < 0.25, `K2P min ${P.t.sX.min}`);
-    assert.equal(P.t.rec.cls, 'distinct', P.t.rec.evidence.join(' | '));
-    assert.ok(P.t.rec.evidence.some(e => /under the standard's rules/.test(e)));
-    assert.ok(P.t.pair && P.t.pair.min > 0.25, 'standard comparison uses standard-rule p-distance');
+test('genus standard is shown for context but never sets the verdict cutoff (2026-12-04)', async () => {
+  // Standard cutoff 0.25% would make this pair "separates"; the fixed 1.5% must be used instead.
+  await pageWithCal(stdCase(), { setMinFixed: 2 }, calFixture(0.25), async P => {
+    assert.ok(!P.t.thrE.std);
+    assert.equal(P.t.thrE.pct, 1.5);
+    assert.match(P.t.thrE.src, /does not set the cutoff/);
+    assert.notEqual(P.t.rec.cls, 'distinct', P.t.rec.evidence.join(' | '));
   });
 });
-test('genus standard is not used when trimming is off, and the page says why', async () => {
-  await pageWithCal(stdCase(), { setTrim: false, setThrMode: 'genus' }, calFixture(0.25), async P => {
-    assert.ok(!P.t.thrE.std); assert.match(P.t.thrE.src, /needs “Trim/);
-    assert.match(P.w.document.getElementById('takeaway').textContent, /measured over trimmed ITS/);
+test('an Ambiguous verdict is not given a support level', async () => {
+  await pageWithCal(stdCase(), { setMinFixed: 2 }, calFixture(0.25), async P => {
+    assert.equal(P.t.rec.cls, 'ambiguous');
+    assert.equal(P.t.trust.level, 'Not assessable');
   });
 });
 
 // ---------- evidence support rating (audit fix 5) ----------
 test('evidence support: a single-sequence group is Weak, with the reasons and next steps named', async () => {
-  await withPage(FX.page_cases.separation, {}, async P => {
+  // 2026-12-04: the earlier fixture now gives an Ambiguous verdict, which is not rated; this one gives a call (one group of one sequence).
+  const F1 = FX.fixtures, one = { A: 'A', B: 'B', seqs: [{ label: 'a1', group: 'A', raw: F1.base }, { label: 'a2', group: 'A', raw: F1.ts1 }, { label: 'b1', group: 'B', raw: F1.base }] };
+  await withPage(one, {}, async P => {
     const tr = P.t.trust;
+    assert.notEqual(P.t.rec.cls, 'ambiguous');
     assert.equal(tr.level, 'Weak');
     const ids = tr.checks.map(c => c.id);
-    assert.ok(ids.includes(1) && ids.includes(8), ids.join(','));
+    assert.ok(ids.includes(1), ids.join(','));
     assert.ok(tr.checks.every(c => c.weak && c.next));
     assert.match(P.report, /Evidence support/); assert.ok(!/Heuristic confidence/.test(P.report));
   });

@@ -487,7 +487,7 @@ details.trim>summary h3{display:inline;margin:0}
         <select id="setMetric"><option value="p">p-distance (uncorrected)</option><option value="k2p">K2P (substitutions only)</option></select>
       </label>
       <label>Sequencing technology to use<select id="setTech"><option value="">All technologies</option></select></label>
-      <label>Species cutoff to use<select id="setThrMode"><option value="genus">Genus standard when built, else fixed value</option><option value="fixed">Always the fixed value</option></select></label>
+      <label hidden>Species cutoff to use<select id="setThrMode"><option value="fixed">Always the fixed value</option></select></label>
       <label>Fixed cutoff (% distance)<input type="number" id="setThr" value="1.5" step="0.1" min="0"></label>
       <label>Fixed differences to call distinct<input type="number" id="setMinFixed" value="3" step="1" min="1"></label>
       <div style="display:flex;flex-direction:column;gap:6px;justify-content:end">
@@ -1832,12 +1832,10 @@ function genusForComparison(A,B,an){
 }
 function calFor(g){if(!g)return null;const k=Object.keys(state.cal||{}).find(x=>x.toLowerCase()===g.toLowerCase());return k?state.cal[k]:null;}
 function effThr(A,B,opt){
-  const mode=$('#setThrMode')?$('#setThrMode').value:'genus';
+  // 2026-12-04 (Donn): the genus standard describes the genus; it never sets the verdict's cutoff. A near-zero standard cutoff
+  // (Psilocybe: 0.075%, 74% of comparisons misplaced) otherwise turns close pairs into "separates" on fixed differences alone.
   const cal=calFor(genusForComparison(A,B,state.analysis));
-  if(mode==='genus'&&cal&&Number.isFinite(cal.thr.pct)){
-    if(opt.trim)return{pct:cal.thr.pct,src:`the ${cal.genus} standard (applied to p-distance under the standard's rules)`,std:true,cal};
-    return{pct:opt.thr,src:`your fixed setting (the ${cal.genus} standard needs “Trim to ITS1–5.8S–ITS2” on)`};}
-  return{pct:opt.thr,src:opt.thr===1.5?'the default fixed value':'your fixed setting'};
+  return{pct:opt.thr,src:(opt.thr===1.5?'the default fixed value':'your fixed setting')+(cal?` (the ${cal.genus} standard is shown for context and does not set the cutoff)`:''),cal};
 }
 // 2026-12-03 audit fix 4: A–B p-distances under the genus standard's rules (STD_OPT, trimmed), reusing the run's alignments.
 // Only meaningful when the run was trimmed; returns null otherwise.
@@ -2141,6 +2139,8 @@ function callFrom(an,A,B,opt,thrE,ia,ib,resOf,stdOf){
 }
 function trustRating(an,A,B,thrE,rec){
   an._trust=an._trust||{};const key=[A,B,thrE.pct,thrE.std?1:0].join('\u0001');if(an._trust[key])return an._trust[key];
+  // 2026-12-04: no call was made, so there is nothing to rate (an Ambiguous verdict was shown as Strong for keralensis vs subtropicalis)
+  if(rec.cls==='ambiguous')return an._trust[key]={level:'Not assessable',checks:[{id:10,name:'No call made',level:'Not assessable',weak:'The tool did not decide, so there is no call for the evidence to support.',next:'See the reasons under the verdict for what would settle it.'}],stable:null};
   const opt=an.opt,ia=[],ib=[];an.items.forEach((s,k)=>{if(s.group===A)ia.push(k);else if(s.group===B)ib.push(k);});
   const resMap=new Map();for(const p of an.pairs)resMap.set(p.i+','+p.j,p);
   const resOf=(i,j)=>{const p=resMap.get(i+','+j);return p?p.res:null;};
@@ -2180,11 +2180,7 @@ function trustRating(an,A,B,thrE,rec){
   for(const k of [...ia,...ib]){const a2=ia.filter(x=>x!==k),b2=ib.filter(x=>x!==k);if(!a2.length||!b2.length){loo.push(null);continue;}loo.push({k,c:callFrom(an,A,B,opt,thrE,a2,b2,resOf,stdOf)});}
   const fullGap=rec.gap,overlapMakers=Number.isFinite(fullGap)&&fullGap<=0?loo.filter(x=>x&&Number.isFinite(x.c.gap)&&x.c.gap>0).map(x=>x.k):[];
   if(odd.length||overlapMakers.length)cap(6,'Outliers','Moderate',[odd.length?`${odd.slice(0,3).map(s=>s.label).join(', ')} ${odd.length===1?'is':'are'} closest to a sequence of another genus`:'',overlapMakers.length?`dropping ${overlapMakers.slice(0,3).map(lab).join(' or ')} alone removes the overlap between the groups`:''].filter(Boolean).join('; ')+'.','Check the identification and trace of the sequences named.');
-  // 7. genus standard (starting value: at least 10 species, 3 with two or more sequences), for calls that rest on the cutoff
-  if(rec.cls==='distinct'){const cal=calFor(genusForComparison(A,B,an));
-    if(!cal)cap(7,'Genus standard','Moderate','The call rests on a fixed cutoff; no genus standard has been built.','Build the genus standard (Calibrate against known species).');
-    else if(cal.nSp<10||cal.gapOf<3)cap(7,'Genus standard','Moderate',`The ${cal.genus} standard rests on ${cal.nSp} species, ${cal.gapOf} with two or more sequences.`,'Rebuild the standard with more species or more sequences per species.');
-    else if(!thrE.std)cap(7,'Genus standard','Moderate','A genus standard exists but the fixed cutoff was used.','Choose “Genus standard” as the cutoff, with trimming on.');}
+  // 7 (removed 2026-12-04): the genus standard no longer sets the cutoff, so it no longer bears on support for the call.
   // 9 (2026-12-04, Donn): a 'does not separate' call is never rated above Weak. In the benchmark (Hebeloma, Russula, Laetiporus) such calls were
   // right about half the time whatever the other checks said, and a genus-wide standard cannot show that ITS resolves a given section or clade.
   if(rec.cls==='conspecific'){const cal=calFor(genusForComparison(A,B,an));
@@ -2308,7 +2304,7 @@ function renderTakeaway(){
     `<div class="tk-std"><p class="small" style="margin:0;max-width:78ch"><strong><span class="tipped" data-tip="refPoints">Reference points.</span></strong> UNITE clusters ITS sequences into species hypotheses at several levels between 97% and 100% similarity; 98.5% (1.5% difference) is one of them and is often used. Vu et al. (2019) found 99.6% identity best for culture-collection strains of filamentous fungi, mostly ascomycetes; 17% of their species could not be told apart by ITS at all. A single cutoff fits many genera poorly, though. A standard built from the genus is a better yardstick, and the closest related species are better still: species within one genus vary unevenly.</p>${t.genus?`<div class="row" style="margin-top:8px"><button type="button" class="shrink" data-calbuild="${esc(t.genus)}">Build the ${esc(t.genus)} standard</button></div>`:''}</div>`}
     <div class="tk-verdict ${t.rec.cls}"><span class="lab"><span class="tipped" data-tip="v_${t.rec.cls}">${esc(x.plain)}</span></span><span class="small muted">Tool's call: ${esc(t.rec.label)} · evidence support ${esc(t.trust.level)} · cutoff ${fmt(t.thrE.pct,2)}% from ${esc(t.thrE.src)}</span></div>
     ${trustHTML(t.trust)}
-    <p class="small muted">Evidence support rates how well these sequences support the tool's call, by nine stated rules. It measures sampling and robustness, not whether ITS can tell species apart in this genus. It is not a probability and not a ruling on species.</p>
+    <p class="small muted">Evidence support rates how well these sequences support the tool's call, by eight stated rules. It measures sampling and robustness, not whether ITS can tell species apart in this genus. It is not a probability and not a ruling on species.</p>
     <p class="tk-next"><strong>Suggested next step:</strong> ${esc(x.next)}</p>
     <p class="small muted" style="margin:0">ITS differences alone cannot establish species boundaries. ${esc(countRule(t.opt))} The Report tab below has the full reasoning.</p>
   </div>`;
@@ -2317,7 +2313,7 @@ $('#takeaway').addEventListener('click',e=>{const g=e.target.dataset.calbuild;if
 $('#copyTake').addEventListener('click',async()=>{
   const t=takeawayData();if(!t||!t.dAB.length){log('Run the analysis and choose two groups first.','warn');return;}
   const x=takeawayText(t);
-  const txt=`${t.A} vs ${t.B}\n${x.head} ${x.sub}\n${x.items.map(i=>'- '+i[1]).join('\n')}${x.std?`\n${x.std.verdict}\n${x.std.lines.map(l=>'- '+l).join('\n')}`:''}\n${x.plain} (${t.rec.label}; evidence support ${t.trust.level}; cutoff ${fmt(t.thrE.pct,2)}% from ${t.thrE.src})\n${t.trust.checks.map(c=>`- ${c.name} (${c.level}): ${c.weak} ${c.next}`).join('\n')}\nEvidence support follows nine stated rules; it is not a probability or a species ruling.\nNext step: ${x.next}`;
+  const txt=`${t.A} vs ${t.B}\n${x.head} ${x.sub}\n${x.items.map(i=>'- '+i[1]).join('\n')}${x.std?`\n${x.std.verdict}\n${x.std.lines.map(l=>'- '+l).join('\n')}`:''}\n${x.plain} (${t.rec.label}; evidence support ${t.trust.level}; cutoff ${fmt(t.thrE.pct,2)}% from ${t.thrE.src})\n${t.trust.checks.map(c=>`- ${c.name} (${c.level}): ${c.weak} ${c.next}`).join('\n')}\nEvidence support follows eight stated rules; it is not a probability or a species ruling.\nNext step: ${x.next}`;
   try{await navigator.clipboard.writeText(txt);$('#copyTake').textContent='Copied';setTimeout(()=>$('#copyTake').textContent='Copy summary',1500);}
   catch(e){log('Your browser blocked copying. Select the takeaway text and copy it by hand.','warn');}
 });
@@ -3074,7 +3070,7 @@ const TIPS={
  calN:'Number of quality sequences used for this species.',
  calOverlap:'For these species, at least one pair of sequences within the species differs more than the species does from its closest relative.',
  refPoints:'Commonly cited ITS yardsticks. UNITE clusters ITS sequences into species hypotheses at several levels between 97% and 100% similarity; 98.5% (1.5% difference) is one of them and is often used. Vu et al. (2019) found 99.6% identity best for culture-collection strains of filamentous fungi, mostly ascomycetes; 17% of their species could not be told apart by ITS at all. Nilsson et al. (2008) showed within-species ITS variation differs so much across fungi that no single cutoff works everywhere.',
- setThrMode:'Which species cutoff the verdict uses. "Genus standard" uses the cutoff calculated for the genus when you have built one; otherwise the fixed value.',
+ setThrMode:'The verdict always uses the fixed cutoff. A genus standard, when built, is shown beside it to describe the genus.',
  haplotype:'A haplotype is one exact sequence version. Observations with the same haplotype have identical ITS over the stretch they share.',
  hapCol:'Which haplotype this sequence belongs to within its group. H1 is the most common. "Unique" means no other sequence matches it exactly.',
  hapStrict:'Ticked: only perfect matches count, so a mixed-base code (like Y) or a one-base difference in a repeat run makes two sequences different. Unticked: those are treated as matches.',
@@ -3179,7 +3175,7 @@ const TIPS={
  histBetween:'Pairs with one sequence from A and one from B.',
  techPair:'Which methods were used to read the two sequences in each pair.',
  indelPerPair:'Average (mean) number of indel events per pair, counting every event, including homopolymer indels that the distance may skip. If mixed-method pairs have more, the method may be adding false gaps.',
- confidence:'How well these sequences support the tool\'s call, set by the weakest of nine rules: sequences per group, verified name-bearing type material, ITS coverage, read technology, sensitivity to settings, outliers, the genus standard, whether the call holds when sequences are left out or resampled, and, for a \'does not separate\' call, a fixed cap at Weak, because ITS cannot show that two groups are one species. Strong, Moderate, Weak, or Not assessable. Each weakness comes with a step that would raise it. It measures sampling and robustness, not whether ITS can tell species apart in this genus: a Strong rating does not make a \'does not separate\' call more likely to be right. Not a probability and not a ruling on species.',
+ confidence:'How well these sequences support the tool\'s call, set by the weakest of eight rules: sequences per group, verified name-bearing type material, ITS coverage, read technology, sensitivity to settings, outliers, whether the call holds when sequences are left out or resampled, and, for a \'does not separate\' call, a fixed cap at Weak, because ITS cannot show that two groups are one species. Strong, Moderate, Weak, or Not assessable. An Ambiguous verdict is not a call, so it is not rated. Each weakness comes with a step that would raise it. It measures sampling and robustness, not whether ITS can tell species apart in this genus: no \'does not separate\' call is rated above Weak. Not a probability and not a ruling on species.',
  v_conspecific:'In this sample, ITS does not tell these groups apart. That fits one species, but in some genera accepted species share identical ITS, so this is not evidence that the groups are the same species. Check morphology and a second gene before merging anything.',
  v_distinct:'The sampled groups show a barcode gap and meet the selected distance and fixed-difference thresholds.',
  v_ambiguous:'ITS alone does not settle it. More sequences, type material, or a second gene (TEF1, RPB2) would help.',

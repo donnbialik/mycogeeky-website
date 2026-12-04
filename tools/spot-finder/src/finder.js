@@ -126,16 +126,45 @@
     const inArea = run.props.length - (c.OUTSIDE_FOCUS || 0) - (c.SMALL_AREA || 0) - (c.GENERIC_NAME || 0) - (c.EASEMENT || 0) - (c.LAND_USE_NAME || 0);
     const been = (c.USER_VISITED || 0) + (c.ADJOINS_KNOWN || 0) + (c.KNOWN_SITE || 0);
     const mv = run.myVisits;
-    const tile = (v, l, h) => '<div class="tile"' + (h ? ' data-help="' + esc(h) + '"' : '') + '><div class="v">' + fmt(v) + '</div><div class="l">' + l + '</div></div>';
+    const tile = (v, l, h, list) => (list && v ? '<button type="button" class="tile tbtn" data-list="' + list + '" aria-expanded="false"' : '<div class="tile"') + (h ? ' data-help="' + esc(h) + '"' : '') + '><div class="v">' + fmt(v) + '</div><div class="l">' + l + (list && v ? ' <span class="more">show list</span>' : '') + '</div>' + (list && v ? '</button>' : '</div>');
     $('summary').style.display = 'grid';
-    $('summary').innerHTML = tile(inArea, 'parks and preserves checked ' + esc(run.areaLabel)) + tile(been, 'you have visited, or well-known sites', 'From your iNaturalist observations, places you tagged, and (in Ohio) a list of well-studied sites. Places right next to them are included.') + tile(c.WELL_SEQUENCED || 0, 'already well sequenced', 'Places with 10 or more ITS-barcoded or provisionally named observations. They are proven spots, not new ground.') + tile(run.shortlist.length, 'recommended');
+    $('summary').innerHTML = tile(inArea, 'parks and preserves checked ' + esc(run.areaLabel)) + tile(been, 'you have visited, or well-known sites', 'From your iNaturalist observations, places you tagged, and (in Ohio) a list of well-studied sites. Places right next to them are included. Click for the list.', 'been') + tile(c.WELL_SEQUENCED || 0, 'already well sequenced', 'Places with 10 or more ITS-barcoded or provisionally named observations. They are proven spots, not new ground. Click for the list.', 'seq') + tile(run.shortlist.length, 'recommended', 'Click to jump to the list.', 'recs');
+    $('summary').querySelectorAll('[data-list]').forEach((btn) => (btn.onclick = () => {
+      const which = btn.dataset.list, el = $('whyOut');
+      if (which === 'recs') { $('recSec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      const wasOpen = btn.getAttribute('aria-expanded') === 'true';
+      $('summary').querySelectorAll('[data-list]').forEach((b2) => b2.setAttribute('aria-expanded', 'false'));
+      if (wasOpen) { el.innerHTML = ''; return; }
+      btn.setAttribute('aria-expanded', 'true'); el.innerHTML = placeList(which);
+    }));
     $('summaryNote').innerHTML = '<button class="linkbtn" id="whyBtn" type="button">Why were others left out?</button>' +
       (mv?.errors?.length ? ' <span style="color:var(--bad)">' + mv.errors.map(esc).join('; ') + ' — check the username.</span>' : mv?.summary?.length ? ' · Your observations: ' + mv.summary.map((x) => fmt(x.fetched) + ' Fungi records by <span class="mono">' + esc(x.login) + '</span>' + (x.obscured ? ' (' + fmt(x.obscured) + ' obscured, can’t be placed)' : '')).join('; ') : '');
     $('whyBtn').onclick = () => {
-      const el = $('whyOut'); if (el.innerHTML) { el.innerHTML = ''; return; }
+      const el = $('whyOut'); const listOpen = $('summary').querySelector('[data-list][aria-expanded="true"]'); $('summary').querySelectorAll('[data-list]').forEach((b2) => b2.setAttribute('aria-expanded', 'false'));
+      if (el.innerHTML && !listOpen) { el.innerHTML = ''; return; }
       const rows = Object.entries(c).filter(([k]) => k !== 'ELIGIBLE').sort((a, b) => b[1] - a[1]);
       el.innerHTML = '<table style="margin-top:12px;max-width:620px"><tbody>' + rows.map(([k, n]) => '<tr><td>' + esc(PLAIN[k] || k) + '</td><td class="n">' + fmt(n) + '</td></tr>').join('') + '<tr><td>eligible and compared</td><td class="n">' + fmt(c.ELIGIBLE || 0) + '</td></tr><tr><td><b>All mapped places in ' + esc(run.boundary.name) + '</b></td><td class="n"><b>' + fmt(run.props.length) + '</b></td></tr></tbody></table><p class="dim">Every property and its reason is in Download → Every property with reasons.</p>';
     };
+  }
+  const iNatBox = (p, field) => 'https://www.inaturalist.org/observations?' + esc(new URLSearchParams(Object.assign({ taxon_id: '47170', swlat: p.bbox.s.toFixed(4), swlng: p.bbox.w.toFixed(4), nelat: p.bbox.n.toFixed(4), nelng: p.bbox.e.toFixed(4) }, field ? { ['field:' + field]: '' } : {})).toString());
+  // the lists behind the "visited" and "well sequenced" tiles
+  function placeList(which) {
+    const WHY = { USER_VISITED: 'you have been there', ADJOINS_KNOWN: 'next to a place you have been, or a well-known site', KNOWN_SITE: 'well-known study site' };
+    const ps = run.props.filter((p) => (which === 'seq' ? p.status === 'WELL_SEQUENCED' : WHY[p.status]));
+    const rec = (p) => p.seq?.records || 0;
+    ps.sort((a, b) => rec(b) - rec(a) || (b.effort?.observerDays || 0) - (a.effort?.observerDays || 0) || a.name.localeCompare(b.name));
+    const head = which === 'seq'
+      ? '<p class="dim" style="margin:12px 0 6px">Places with 10 or more ITS-barcoded or provisionally named fungi on iNaturalist. These count as well sequenced, so they are not recommended as new ground. Highest first.</p>'
+      : '<p class="dim" style="margin:12px 0 6px">Places left out because you have been there (from your iNaturalist observations or your tags), they sit next to such a place, or they are well-known study sites.</p>';
+    const row = (p) => {
+      const q = p.seq || {}, e = p.effort || {};
+      const seqTxt = q.records ? fmt(q.records) + ' sequenced (' + fmt(q.its || 0) + ' ITS, ' + fmt(q.labels || 0) + ' provisional names)' + (q.sequencers ? ' · ' + q.sequencers + ' ' + (q.sequencers === 1 ? 'person' : 'people') + ', ' + q.days + ' days' : '') : (e.provisionalLabels ? fmt(e.provisionalLabels) + ' provisional names' : 'no sequenced records counted');
+      return '<tr><td><b>' + esc(p.name) + '</b><div class="dim" style="font-size:12px">' + esc(p.county || '') + (which === 'been' ? ' · ' + esc(WHY[p.status]) : '') + '</div></td>' +
+        '<td style="font-size:12.5px">' + seqTxt + (e.observerDays != null ? '<div class="dim">' + (e.truncated ? '≥' : '') + fmt(e.observerDays) + ' visit-days of fungal records</div>' : '') + (which === 'been' && run.myVisits?.byProp.get(p.id) ? '<div class="dim">You: ' + fmt(run.myVisits.byProp.get(p.id).obs) + ' observations on ' + fmt(run.myVisits.byProp.get(p.id).days) + ' days</div>' : '') + '</td>' +
+        '<td style="font-size:12.5px;white-space:nowrap">' + (p.bbox ? '<a href="' + iNatBox(p) + '" target="_blank" rel="noopener">fungi</a> · <a href="' + iNatBox(p, 'DNA Barcode ITS') + '" target="_blank" rel="noopener">ITS</a> · <a href="' + iNatBox(p, 'Provisional Species Name') + '" target="_blank" rel="noopener">provisional</a> · ' : '') +
+        '<button class="linkbtn" type="button" data-boundary="' + esc(p.id) + '">boundary</button></td></tr>';
+    };
+    return head + (ps.length ? '<table class="plist" style="max-width:900px"><thead><tr><th>Place</th><th>Sequencing and sampling</th><th>See</th></tr></thead><tbody>' + ps.map(row).join('') + '</tbody></table>' : '<p class="dim">None.</p>');
   }
   function renderProven() {
     const all = run.proven || [], on = run.referenceIds;
@@ -215,22 +244,40 @@
   const MX = (lng, z) => ((lng + 180) / 360) * 256 * 2 ** z, MY = (lat, z) => { const r = (lat * Math.PI) / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 256 * 2 ** z; };
   function frame(b, W, H, maxZ = 16) { let z = maxZ; while (z > 4 && ((MX(b.e, z) - MX(b.w, z)) * 1.15 > W || (MY(b.s, z) - MY(b.n, z)) * 1.15 > H)) z--; const ox = (MX(b.w, z) + MX(b.e, z)) / 2 - W / 2, oy = (MY(b.n, z) + MY(b.s, z)) / 2 - H / 2; return { z, ox, oy, x: (lng) => MX(lng, z) - ox, y: (lat) => MY(lat, z) - oy }; }
   function tiles(f, W, H, kind) { const out = []; for (let tx = Math.floor(f.ox / 256); tx <= Math.floor((f.ox + W) / 256); tx++) for (let ty = Math.floor(f.oy / 256); ty <= Math.floor((f.oy + H) / 256); ty++) out.push('<image href="' + 'https://server.arcgisonline.com/ArcGIS/rest/services/' + (kind === 'sat' ? 'World_Imagery' : 'World_Topo_Map') + '/MapServer/tile/' + f.z + '/' + ty + '/' + tx + '" x="' + (tx * 256 - f.ox).toFixed(0) + '" y="' + (ty * 256 - f.oy).toFixed(0) + '" width="256" height="256"/>'); return out.join(''); }
+  let mapView = null; // { key, z, ox, oy }: kept across re-renders of the same result so Save etc. don't reset the zoom
   function renderMap(L) {
     if (!L.length) { $('map').innerHTML = ''; return; }
     const refs = run.props.filter((p) => run.referenceIds.has(p.id) && L.some((q) => q.similarity?.refId === p.id));
     const pts = [...L, ...refs].map((p) => p.rep);
     const b = pts.reduce((a, q) => ({ s: Math.min(a.s, q.lat), n: Math.max(a.n, q.lat), w: Math.min(a.w, q.lng), e: Math.max(a.e, q.lng) }), { s: 90, n: -90, w: 180, e: -180 });
-    const W = Math.min(1160, $('map').clientWidth || 1100), H = 460, f = frame({ s: b.s - 0.05, n: b.n + 0.05, w: b.w - 0.07, e: b.e + 0.07 }, W, H, 13);
+    const W = Math.min(1160, $('map').clientWidth || 1100), H = 460, f0 = frame({ s: b.s - 0.05, n: b.n + 0.05, w: b.w - 0.07, e: b.e + 0.07 }, W, H, 13);
+    const key = [...L, ...refs].map((p) => p.id).sort().join('|') + '@' + W;
+    const zMin = Math.max(4, f0.z - 1), zMax = Math.min(16, f0.z + 5);
+    const f = mapView?.key === key ? { z: mapView.z, ox: mapView.ox, oy: mapView.oy } : { z: f0.z, ox: f0.ox, oy: f0.oy };
+    f.x = (lng) => MX(lng, f.z) - f.ox; f.y = (lat) => MY(lat, f.z) - f.oy;
+    const clampView = () => { // keep the view centre within the results' box plus half its size again
+      const ph = (b.e - b.w) * 0.5 + 0.3, pv = (b.n - b.s) * 0.5 + 0.2;
+      const cx = Math.max(MX(b.w - ph, f.z), Math.min(MX(b.e + ph, f.z), f.ox + W / 2)), cy = Math.max(MY(b.n + pv, f.z), Math.min(MY(b.s - pv, f.z), f.oy + H / 2));
+      f.ox = cx - W / 2; f.oy = cy - H / 2; mapView = { key, z: f.z, ox: f.ox, oy: f.oy };
+    };
+    clampView();
     const sq = (x, y, s2 = 7) => '<rect x="' + (x - s2).toFixed(1) + '" y="' + (y - s2).toFixed(1) + '" width="' + 2 * s2 + '" height="' + 2 * s2 + '" fill="#E0A32E" stroke="#111418" stroke-width="1.5"/>';
     const circ = (x, y, fill, label) => '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11" fill="' + fill + '" stroke="#fff" stroke-width="2"/>' + (label != null ? '<text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" font-size="11" font-weight="600" text-anchor="middle" fill="#fff" style="pointer-events:none">' + label + '</text>' : '');
     const saved = (p) => user.tags[p.id]?.status === 'saved';
-    $('map').innerHTML = '<div class="map" style="position:relative"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block">' + tiles(f, W, H, 'map') +
+    // tiles with a one-tile margin so a drag in progress doesn't show blank edges
+    const tilesM = () => { const out = [], n = 2 ** f.z, src = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/';
+      for (let tx = Math.floor(f.ox / 256) - 1; tx <= Math.floor((f.ox + W) / 256) + 1; tx++) for (let ty = Math.max(0, Math.floor(f.oy / 256) - 1); ty <= Math.min(n - 1, Math.floor((f.oy + H) / 256) + 1); ty++)
+        out.push('<image href="' + src + f.z + '/' + ty + '/' + (((tx % n) + n) % n) + '" x="' + (tx * 256 - f.ox).toFixed(0) + '" y="' + (ty * 256 - f.oy).toFixed(0) + '" width="256" height="256"/>');
+      return out.join(''); };
+    const layerHTML = () => tilesM() +
       refs.map((r) => '<g style="cursor:pointer" data-pin="' + esc(r.id) + '" data-kind="proven">' + sq(f.x(r.rep.lng), f.y(r.rep.lat)) + '<title>Proven spot: ' + esc(r.name) + '</title></g>').join('') +
-      L.map((p, i) => [p, i]).reverse().map(([p, i]) => '<g style="cursor:pointer" data-pin="' + esc(p.id) + '" data-kind="rec" data-n="' + (i + 1) + '">' + circ(f.x(p.rep.lng), f.y(p.rep.lat), saved(p) ? '#1E6B3A' : '#111418', i + 1) + '<title>' + (i + 1) + '. ' + esc(p.name) + '</title></g>').join('') +
-      '</svg>' +
+      L.map((p, i) => [p, i]).reverse().map(([p, i]) => '<g style="cursor:pointer" data-pin="' + esc(p.id) + '" data-kind="rec" data-n="' + (i + 1) + '">' + circ(f.x(p.rep.lng), f.y(p.rep.lat), saved(p) ? '#1E6B3A' : '#111418', i + 1) + '<title>' + (i + 1) + '. ' + esc(p.name) + '</title></g>').join('');
+    $('map').innerHTML = '<div class="map" style="position:relative"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block;cursor:grab;touch-action:none;user-select:none"><g id="mapLayer">' + layerHTML() + '</g></svg>' +
       '<div class="maplegend" aria-label="Map key"><div><svg width="22" height="22" aria-hidden="true">' + circ(11, 11, '#111418', '') + '</svg>Recommended place (number matches the list)</div>' +
       (L.some(saved) ? '<div><svg width="22" height="22" aria-hidden="true">' + circ(11, 11, '#1E6B3A', '') + '</svg>Recommended, saved by you</div>' : '') +
-      (refs.length ? '<div><svg width="22" height="22" aria-hidden="true">' + sq(11, 11, 6) + '</svg>Proven spot they resemble</div>' : '') + '<div class="dim">Click any marker for details</div></div>' +
+      (refs.length ? '<div><svg width="22" height="22" aria-hidden="true">' + sq(11, 11, 6) + '</svg>Proven spot they resemble</div>' : '') + '<div class="dim">Click any marker for details · drag to move</div></div>' +
+      '<div class="mapctl"><button type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in">+</button><button type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-zoom="0" aria-label="Reset view" title="Reset view">⟲</button></div>' +
+      '<div class="maphint" hidden>Hold Ctrl (⌘ on a Mac) and scroll to zoom</div>' +
       '<div class="mappop" id="mapPop" hidden></div></div><p class="dim" style="margin:6px 0 0;font-size:12.5px">Basemap © Esri, HERE, Garmin, USGS, NGA, EPA, USDA, NPS.</p>';
     const pop = $('mapPop'), wrap = $('map').querySelector('.map');
     const all = [...L.map((p, i) => ({ p, kind: 'rec', n: i + 1 })), ...refs.map((p) => ({ p, kind: 'proven' }))];
@@ -246,7 +293,10 @@
       pop.querySelector('[data-jump]')?.addEventListener('click', () => { pop.hidden = true; const c = $('card-' + m.p.id); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.querySelector('details')?.setAttribute('open', ''); } });
       pop.querySelector('[data-refpick]')?.addEventListener('click', () => { pop.hidden = true; $('proven').querySelector('[data-ref="' + CSS.escape(m.p.id) + '"]')?.click(); });
     };
-    $('map').querySelectorAll('[data-pin]').forEach((g) => (g.onclick = (e) => {
+    const svg = wrap.querySelector('svg'), layer = $('mapLayer'), ctl = wrap.querySelector('.mapctl'), hint = wrap.querySelector('.maphint');
+    let moved = false;
+    svg.addEventListener('click', (e) => {
+      const g = e.target.closest('[data-pin]'); if (!g || moved) return;
       e.stopPropagation();
       const hit = all.find((m) => m.p.id === g.dataset.pin && m.kind === g.dataset.kind); if (!hit) return;
       // markers drawn within ~2 marker widths of the one clicked: let the person pick
@@ -256,7 +306,31 @@
       pop.hidden = false; place(hit.p);
       pop.querySelector('[data-close]').onclick = () => (pop.hidden = true);
       pop.querySelectorAll('[data-pick]').forEach((btn) => (btn.onclick = (ev) => { ev.stopPropagation(); open1(near[Number(btn.dataset.pick)]); }));
-    }));
+    });
+    const redraw = () => { layer.removeAttribute('transform'); layer.innerHTML = layerHTML(); };
+    const svgPt = (e) => { const r = svg.getBoundingClientRect(), k = W / r.width; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k, k]; };
+    const zoomAt = (dz, px = W / 2, py = H / 2) => {
+      const nz = dz === 0 ? f0.z : Math.max(zMin, Math.min(zMax, f.z + dz)); pop.hidden = true;
+      if (dz === 0) { f.z = f0.z; f.ox = f0.ox; f.oy = f0.oy; } else { if (nz === f.z) return; const s2 = 2 ** (nz - f.z); f.ox = (f.ox + px) * s2 - px; f.oy = (f.oy + py) * s2 - py; f.z = nz; }
+      clampView(); redraw();
+      ctl.querySelector('[data-zoom="1"]').disabled = f.z >= zMax; ctl.querySelector('[data-zoom="-1"]').disabled = f.z <= zMin;
+    };
+    ctl.querySelectorAll('[data-zoom]').forEach((btn) => (btn.onclick = (e) => { e.stopPropagation(); zoomAt(Number(btn.dataset.zoom)); }));
+    ctl.querySelector('[data-zoom="1"]').disabled = f.z >= zMax; ctl.querySelector('[data-zoom="-1"]').disabled = f.z <= zMin;
+    svg.addEventListener('dblclick', (e) => { if (e.target.closest('[data-pin]')) return; e.preventDefault(); const [px, py] = svgPt(e); zoomAt(e.shiftKey ? -1 : 1, px, py); });
+    let lastWheel = 0, hintT = 0;
+    svg.addEventListener('wheel', (e) => {
+      if (!(e.ctrlKey || e.metaKey)) { hint.hidden = false; clearTimeout(hintT); hintT = setTimeout(() => (hint.hidden = true), 1400); return; } // plain scrolling still scrolls the page
+      e.preventDefault(); const now = Date.now(); if (now - lastWheel < 220 || Math.abs(e.deltaY) < 2) return; lastWheel = now;
+      const [px, py] = svgPt(e); zoomAt(e.deltaY < 0 ? 1 : -1, px, py);
+    }, { passive: false });
+    svg.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return; const [x0, y0, k] = svgPt(e); let dx = 0, dy = 0; moved = false;
+      const mv = (ev) => { const [x, y] = svgPt(ev); dx = x - x0; dy = y - y0; if (!moved && Math.hypot(dx, dy) > 4 * k) { moved = true; pop.hidden = true; svg.style.cursor = 'grabbing'; } if (moved) layer.setAttribute('transform', 'translate(' + dx.toFixed(1) + ' ' + dy.toFixed(1) + ')'); };
+      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); svg.style.cursor = 'grab';
+        if (moved) { f.ox -= dx; f.oy -= dy; clampView(); redraw(); setTimeout(() => (moved = false), 0); } };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    });
     if (!window.__sfPopClose) { window.__sfPopClose = true; // one page-wide listener: a click anywhere else, or Esc, closes the panel
       document.addEventListener('click', (e) => { const pp = $('mapPop'); if (pp && !pp.hidden && !e.target.closest?.('#mapPop') && !e.target.closest?.('[data-pin]')) pp.hidden = true; });
       document.addEventListener('keydown', (e) => { const pp = $('mapPop'); if (e.key === 'Escape' && pp) pp.hidden = true; });

@@ -5,7 +5,8 @@
 //    computed independently in Python (see tests/fixtures/its-bin-comparator/core-expected.json, "note").
 // 2. Page-level: the real page in jsdom, checking that what is shown says which statistic and distance it is, and agrees with
 //    the numbers behind it.
-// 3. Known problems that change verdicts are recorded as `todo` tests: they run and report, but do not fail, until a fix is approved.
+// 3. Fixes from the 2026-12-04 evaluation (type kinds, partial reads, alignment centre, "does not separate" support) at the end.
+// 4. Known problems that change verdicts are recorded as `todo` tests: they run and report, but do not fail, until a fix is approved.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -222,5 +223,41 @@ test('evidence support: 3 vs 3 without type material is never Strong, and the ra
     assert.ok(P.t.trust.checks.some(c => c.id === 1) && P.t.trust.checks.some(c => c.id === 2));
     const sig = JSON.stringify(P.t.trust.checks.map(c => [c.id, c.level, c.weak]));
     if (first === undefined) first = sig; else assert.equal(sig, first);
+  });
+});
+
+// ---------- 2026-12-04 evaluation fixes (approved) ----------
+const F4 = FX.fixtures;
+const seqsOf = (g, names) => names.map((n, k) => ({ label: `${g}${k}`, group: g, raw: F4[n] }));
+test('type kinds: paratype cultures stay paratypes; iso- kinds and ex-type cultures are named; paratypes do not anchor a name', async () => {
+  await withPage({ A: 'x', B: 'y', seqs: [...seqsOf('x', ['base', 'ts1']), ...seqsOf('y', ['tv1', 'ambY'])] }, {}, async P => {
+    const k = s => P.ev(`kindOf(${JSON.stringify(s)})`);
+    assert.equal(k('culture from paratype'), 'paratype');
+    assert.equal(k('ex-holotype culture'), 'ex-type');
+    assert.equal(k('isolectotype'), 'isolectotype');
+    assert.equal(k('Holotype'), 'holotype');
+    assert.equal(P.ev("NAME_BEARING.has('paratype')"), false);
+    assert.equal(P.ev("NAME_BEARING.has('isotype')"), true);
+    assert.ok(P.ev("TYPE_RANK.holotype<TYPE_RANK.isotype&&TYPE_RANK.isotype<TYPE_RANK.epitype&&TYPE_RANK.epitype<TYPE_RANK.paratype"));
+  });
+});
+test('a partial read is never the centre of the alignment', async () => {
+  await withPage({ A: 'x', B: 'y', seqs: [...seqsOf('x', ['partial', 'partial', 'base']), ...seqsOf('y', ['ts1', 'tv1'])] }, {}, async P => {
+    const c = P.ev('state.analysis.msa.center');
+    assert.notEqual(P.ev(`state.analysis.items[${c}].work.length`), F4.partial.length);
+  });
+});
+test('"does not separate" from a group of ITS2-only reads says it rests on ITS2, and "does not separate" is never above Weak', async () => {
+  await withPage({ A: 'x', B: 'y', seqs: [...seqsOf('x', ['partial', 'partial']), ...seqsOf('y', ['base', 'ts1'])] }, {}, async P => {
+    assert.equal(P.ev("partialKind(state.analysis.items[0].regions)"), 'ITS2');
+    assert.equal(P.t.rec.cls, 'conspecific');
+    assert.match(P.t.rec.label, /over ITS2 only/);
+    assert.ok(P.t.rec.evidence.some(e => /ITS1 was not compared/.test(e)));
+    assert.equal(P.t.trust.level, 'Weak');
+  });
+  await withPage({ A: 'x', B: 'y', seqs: [...seqsOf('x', ['base', 'ts1', 'hp1']), ...seqsOf('y', ['base', 'tv1', 'ambY'])] }, {}, async P => {
+    assert.equal(P.t.rec.cls, 'conspecific');
+    assert.equal(P.t.trust.level, 'Weak');
+    assert.ok(P.t.trust.checks.some(c => c.id === 9));
   });
 });

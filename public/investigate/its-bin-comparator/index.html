@@ -1385,7 +1385,7 @@ async function gbFetch(){
       const org=r.organism||rec.header.split(/\s+/).slice(1,3).join(' ');
       const voucher=sub.specimen_voucher||sub.strain||sub.culture_collection||'';
       const ok=addSeq({source:'GenBank',key:'gb:'+acc,label:`${acc}${voucher?' · '+voucher:''}`,url:`https://www.ncbi.nlm.nih.gov/nuccore/${acc}`,raw:rec.seq,group:byTarget?target:org,
-        meta:{taxon:org,place:sub.country||'',gbStatus:status,gbStatusLabel:statusLabel,vouchers:voucher?[`voucher: ${voucher}`]:[],otherLoci:[],title:r.title||rec.header}});
+        meta:{taxon:org,place:sub.country||'',gbStatus:status,gbStatusLabel:statusLabel,...(status==='type'?{typeKind:(String(statusLabel).match(/holotype|isotype|paratype|epitype|neotype|lectotype|ex-type/i)||['type'])[0].toLowerCase(),typeEvidence:sub.type_material?'ncbi':'text'}:{}),vouchers:voucher?[`voucher: ${voucher}`]:[],otherLoci:[],title:r.title||rec.header}});
       if(ok)added++;
     }
     if(accs){const got=new Set(parseFasta(fa).map(r=>accBase(r.header.split(/\s+/)[0])));const miss=accs.filter(a=>!got.has(accBase(a)));
@@ -1533,6 +1533,7 @@ function buildReport(forExport){
   if(!itA.length||!itB.length)return`<p class="muted">Group ${esc(!itA.length?A:B)} has no sequences in the last run. Run the analysis again.</p>`;
   const syntheticNotice=syntheticDataNotice([...itA,...itB]);
   const sites=variableSites(an.msa,an.groupsOf,A,B,opt),fx=summarizeFixed(sites,{msa:an.msa,groupsOf:an.groupsOf,A,B,opt});
+  const uncov=sites.filter(s=>s.cls==='uncovered').length;
   const polyA=sites.filter(s=>s.cls==='polyA'||s.cls==='polyAB').length,polyB=sites.filter(s=>s.cls==='polyB'||s.cls==='polyAB').length;
   const qcBad=[...itA,...itB].filter(s=>s.qc.bad).length;
   const thrE=effThr(A,B,opt);
@@ -1592,7 +1593,7 @@ function buildReport(forExport){
     ${stat(`Within B, ${mu} (min–max)`,rng(sB),sB.n?ctr(sB):'single sequence: not measurable','withinB')}
     ${stat(`A vs B, ${mu} (min–max)`,rng(sX),sX.n?ctr(sX):'','AvB')}
     ${stat('Barcode gap',Number.isFinite(rec.gap)?`${rec.gap>0?'+':''}${fmt(rec.gap)} pts`:'–',`closest A–B pair minus most different within-group pair, ${mu}, percentage points`,'gap')}
-    ${stat('Fixed differences',fx.total,`${fx.subs} substitutions, ${fx.indelEvents} indel events`,'fixed')}
+    ${stat('Fixed differences',fx.total,`${fx.subs} substitutions, ${fx.indelEvents} indel events${uncov?`; ${uncov} more where not every sequence has data`:''}${fx.hpSkipped?`; ${fx.hpSkipped} homopolymer indel${fx.hpSkipped===1?'':'s'} skipped`:''}`,'fixed')}
   </div><p class="small muted">Distance: ${esc(metricLong(opt))}. ${esc(countRule(opt))} Every percentage above is over all pairs in that set; the large figure is the lowest to highest pair.</p></section>
   <section><h3><span class="tipped" data-tip="histogram">Distance distribution</span></h3>${histogramSVG([...st.intraA,...st.intraB],st.inter,mu)}</section>
   ${techHTML}
@@ -2177,8 +2178,8 @@ function takeawayData(){
   const ambAB=abRes.map(r=>r.ambD||0),indAB2=abRes.map(r=>r.indD||0);
   const genus=genusForComparison(A,B,an),cal=calFor(genus);
   if(pair)pair.taxa=calTaxa([...itA,...itB],[A,B]);
-  const trust=trustRating(an,A,B,thrE,rec);
-  return{trust,an,A,B,itA,itB,sA,sB,sX,fx,rec,dAB,LAB,dA,dB,subsAB,indAB,ambAB,indAB2,regs,types,mixed,mixedInd,sameInd,opt,regMed,pair,pairM,genus,cal,thrE};
+  const trust=trustRating(an,A,B,thrE,rec),uncov=sites.filter(s=>s.cls==='uncovered').length;
+  return{trust,uncov,an,A,B,itA,itB,sA,sB,sX,fx,rec,dAB,LAB,dA,dB,subsAB,indAB,ambAB,indAB2,regs,types,mixed,mixedInd,sameInd,opt,regMed,pair,pairM,genus,cal,thrE};
 }
 // 2026-12-03 audit: compares percentages, exactly as the barcode gap in the verdict does. It used raw difference counts, which
 // can disagree with the verdict when pairs cover different lengths (for example partial reads).
@@ -2216,8 +2217,9 @@ function takeawayText(t){
   const separation=sampleSeparation(t);
   if(separation)items.push(separation);
   const fxN=t.fx.total;
-  if(fxN)items.push(['key',`${fxN} of the differences ${fxN===1?'is':'are'} consistent: every A sequence has one base and every B sequence another. ${fxN>=t.opt.minFixed?'These distinguish the sequences compared under these settings.':'That is only a few, so treat it with caution.'}`]);
-  else items.push(['warn','None of the differences is consistent across every sequence in both groups.']);
+  const unc=t.uncov||0,unTxt=unc?` ${unc} more position${unc===1?' differs':'s differ'} between the groups where not every sequence has data, so ${unc===1?'it is':'they are'} not counted.`:'';
+  if(fxN)items.push(['key',`${fxN} of the differences ${fxN===1?'is':'are'} consistent: every A sequence has one base and every B sequence another. ${fxN>=t.opt.minFixed?'These distinguish the sequences compared under these settings.':'That is only a few, so treat it with caution.'}${unTxt}`]);
+  else items.push(['warn',`None of the differences is consistent across every sequence in both groups.${unTxt}`]);
   if(t.regs.length){const names={ITS1:'ITS1 (the most variable spacer)','5.8S':'5.8S (a highly conserved region, which is unusual)',ITS2:'ITS2 (a variable spacer)',unk:'regions the tool could not label',SSU:'the neighboring small-subunit gene',LSU:'the neighboring large-subunit gene'};
     items.push([t.regs[0][0]==='5.8S'?'warn':'',`Most consistent differences are in ${names[t.regs[0][0]]||t.regs[0][0]}${t.regs.length>1?`; the rest in ${t.regs.slice(1).map(r=>r[0]).join(' and ')}`:''}.`]);}
   if(t.dAB.length){const r1=x=>{const m=median(x);return Number.isInteger(m)?m:+m.toFixed(1);};const sm=r1(t.subsAB),im=r1(t.indAB2||[]),am=r1(t.ambAB||[]);
@@ -3109,7 +3111,7 @@ const TIPS={
  withinB:'Distances between pairs of sequences inside group B, using the distance chosen in Settings. The large figure is the lowest to highest pair; below it the mean and median over all those pairs.',
  AvB:'Distances between every A sequence and every B sequence, using the distance chosen in Settings. The large figure is the closest to the farthest pair; below it the mean and median over all A–B pairs.',
  gap:'The closest A–B pair minus the most different pair inside either group, in percentage points of the chosen distance. Positive means no A–B pair is as close as the most different pair within a group; negative means they overlap. A group with one sequence contributes no within-group pairs.',
- fixed:'Positions where every A sequence has one base and every B sequence has a different one. These are the strongest ITS evidence that two groups are separate.',
+ fixed:'Positions where every A sequence has one base and every B sequence a different one, counted under your settings: each indel counts once, homopolymer indels are skipped when you skip them, and a position counts only if every sequence in both groups has data there. The strongest ITS evidence that two groups differ.',
  polymorphic:'Positions that vary inside a group. They show normal variation, so they count for less than fixed differences.',
  variable:'A position where not all sequences agree, but it does not cleanly separate A from B.',
  histogram:'Each bar counts pairs whose distance (the one chosen in Settings) falls in that bin; a bin includes its lower edge and runs up to, but not including, its upper edge. Green bars are pairs within a group, brown bars are A vs B pairs. A clear space between them is a barcode gap.',

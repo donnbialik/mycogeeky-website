@@ -1,0 +1,162 @@
+// Regression tests for the ITS Bin Comparator (public/investigate/its-bin-comparator/index.html).
+// Added by the December 2026 audit. Run with: npm run test:comparator
+//
+// 1. Core numbers: alignment score and every per-pair count for fixture pairs under all 18 settings combinations, against values
+//    computed independently in Python (see tests/fixtures/its-bin-comparator/core-expected.json, "note").
+// 2. Page-level: the real page in jsdom, checking that what is shown says which statistic and distance it is, and agrees with
+//    the numbers behind it.
+// 3. Known problems that change verdicts are recorded as `todo` tests: they run and report, but do not fail, until a fix is approved.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { test } from 'node:test';
+import { JSDOM, VirtualConsole } from 'jsdom';
+
+const PAGE = new URL('../public/investigate/its-bin-comparator/index.html', import.meta.url);
+const html = readFileSync(PAGE, 'utf8');
+const FX = JSON.parse(readFileSync(new URL('./fixtures/its-bin-comparator/core-expected.json', import.meta.url), 'utf8'));
+const close = (a, b, msg) => {
+  if (a == null || b == null || Number.isNaN(a) || Number.isNaN(b)) return assert.equal(a == null || Number.isNaN(a), b == null || Number.isNaN(b), msg);
+  assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} vs ${b}`);
+};
+
+function core() {
+  const a = html.indexOf('/*CORE-START*/'), b = html.indexOf('/*CORE-END*/');
+  assert.ok(a > 0 && b > a, 'core markers present');
+  const ctx = vm.createContext({});
+  vm.runInContext(html.slice(a, b) + ';globalThis.C={align,compareAln,orient,cleanSeq,revcomp,detectRegions};', ctx);
+  return ctx.C;
+}
+
+test('page scripts parse', () => {
+  for (const [, attrs, body] of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g))
+    if (!/src=|application\/ld\+json|type="module"/.test(attrs)) new vm.Script(body);
+});
+
+test('core: alignment score and per-pair counts match the independent implementation (all settings)', () => {
+  const C = core(), F = FX.fixtures, plain = { wreg: null };
+  for (const e of FX.expected) {
+    const A = { work: F[e.a], wreg: null }, B = { work: F[e.b], wreg: null };
+    const al = C.align(A.work, B.work);
+    const tag = `${e.a}/${e.b} ${e.ambMode}/${e.indelMode}/hp-skip=${e.ignoreHP}`;
+    assert.equal(al.score, e.score, `${tag} optimal score`);
+    const r = C.compareAln(al.a, al.b, A, B, { ambMode: e.ambMode, indelMode: e.indelMode, ignoreHP: e.ignoreHP });
+    for (const [k, kk] of [['L', 'L'], ['d', 'd'], ['subs', 'subs'], ['ts', 'ts'], ['tv', 'tv'], ['amb', 'ambCols'], ['nCols', 'nCols'], ['indelEvents', 'ev'], ['indelLen', 'evlen'], ['hp', 'hp']])
+      assert.equal(r[k], e[kk], `${tag} ${k}`);
+    close(r.pct, e.pct, `${tag} pct`); close(r.k2p, e.k2p, `${tag} k2p`);
+    assert.equal(r.d, r.subs + (r.indD || 0) + (r.ambD || 0), `${tag} d = substitutions + counted indels + ambiguity differences`);
+    void plain;
+  }
+});
+
+test('core: reverse complement is detected and gives identical sequence', () => {
+  const C = core(), F = FX.fixtures;
+  const o = C.orient(C.cleanSeq(F.rc));
+  assert.equal(o.rc, true);
+  assert.equal(o.seq, F.base);
+});
+
+test('core: N runs and overhanging ends are excluded from the denominator', () => {
+  const C = core(), F = FX.fixtures;
+  const r = (x, y) => { const A = { work: F[x], wreg: null }, B = { work: F[y], wreg: null }, al = C.align(A.work, B.work); return C.compareAln(al.a, al.b, A, B, { ambMode: 'compatible', indelMode: 'events', ignoreHP: true }); };
+  assert.equal(r('base', 'nrun').L, F.base.length - 5);
+  assert.equal(r('base', 'partial').L, F.partial.length);
+  assert.equal(r('base', 'partial').pct, 0);
+});
+
+// ---------- page level ----------
+async function page(input, settings = {}) {
+  const vc = new VirtualConsole(); const errs = [];
+  vc.on('jsdomError', e => errs.push(String(e && e.message || e)));
+  const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc, url: 'https://mycoview.com/investigate/its-bin-comparator/',
+    beforeParse(w) { w.fetch = () => Promise.reject(new Error('offline')); w.scrollTo = () => {}; w.Element.prototype.scrollIntoView = () => {}; } });
+  const w = dom.window, ev = s => w.eval(s);
+  const st = Object.assign({ setAmb: 'compatible', setIndel: 'events', setMetric: 'p', setThr: 1.5, setMinFixed: 3, setHP: true, setTrim: true, setThrMode: 'fixed' }, settings);
+  for (const [id, v] of Object.entries(st)) { const el = w.document.getElementById(id); if (el.type === 'checkbox') el.checked = !!v; else el.value = v; }
+  w.__in = input.seqs; w.__A = input.A; w.__B = input.B;
+  const captured = {}; w.download = (name, text) => { captured[name.replace(/_\d{4}-\d{2}-\d{2}/, '')] = text; };
+  ev(`state.seqs.length=0;state.nextId=1;alnCache.clear();for(const o of window.__in)addSeq({raw:o.raw,label:o.label,group:o.group,source:'Manual',key:o.key||null,meta:{seqTech:o.tech||''}});renderGroups();`);
+  await ev('runAnalysis()');
+  ev('state.groupA=window.__A;state.groupB=window.__B;renderResults();');
+  const t = ev('takeawayData()'), x = ev('takeawayText(takeawayData())');
+  const text = id => w.document.getElementById(id).textContent.replace(/\s+/g, ' ').trim();
+  return { w, ev, t, x, errs, captured, takeaway: text('takeaway'), report: text('reportBody'), close: () => w.close() };
+}
+// Runs fn on a loaded page and always closes the window, so a failed assertion leaves no timers running.
+async function withPage(input, settings, fn) { const P = await page(input, settings); try { return await fn(P); } finally { P.close(); } }
+const median = a => { const s = [...a].sort((p, q) => p - q), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const fmt = x => x.toFixed(2);
+
+test('takeaway names its statistic, and its percentage is the median of the chosen distance', async () => {
+  for (const metric of ['p', 'k2p']) {
+    await withPage(FX.page_cases.separation, { setMetric: metric }, async P => {
+    const ab = P.ev(`state.analysis.pairs.filter(p=>{const g=[state.analysis.items[p.i].group,state.analysis.items[p.j].group].sort().join();return g==='A,B';}).map(p=>${metric === 'k2p' ? 'p.res.k2p' : 'p.res.pct'})`);
+    const med = median([...ab]);
+    assert.match(P.x.head, /median A–B pair|Every A–B pair/i);
+    assert.ok(P.x.sub.includes(`Median ${metric === 'k2p' ? 'K2P' : 'p-distance'} ${fmt(med)}%`), P.x.sub);
+    assert.ok(/mean \d+\.\d\d%/.test(P.x.sub) && /range /.test(P.x.sub), 'mean and range shown with the median');
+    // report shows the same set with mean and median, labelled with the distance
+    assert.ok(P.report.includes(`A vs B, ${metric === 'k2p' ? 'K2P' : 'p-distance'} (min–max)`), 'report card names the distance');
+    assert.ok(P.report.includes(`median ${fmt(med)}%`), 'report gives the same median');
+    });
+  }
+});
+
+test('takeaway does not claim ITS1–5.8S–ITS2 when trimming is off', async () => {
+  await withPage(FX.page_cases.separation, { setTrim: false }, async P => {
+  assert.ok(!/of ITS1–5\.8S–ITS2/.test(P.x.sub), P.x.sub);
+  assert.match(P.x.sub, /not trimmed/);
+  });
+});
+
+test('what counts as a difference follows the settings, in the takeaway and its footer', async () => {
+  await withPage(FX.page_cases.split_indel, { setIndel: 'bases', setHP: false }, async P => {
+  assert.match(P.takeaway, /each indel counts once per base/);
+  assert.ok(!/a gap counts once however long/.test(P.takeaway));
+  });
+});
+
+test('separation line agrees with the verdict barcode gap (partial-read fixture)', async () => {
+  await withPage(FX.page_cases.separation, {}, async P => {
+  const line = P.x.items.find(i => /closest A–B pair/.test(i[1]));
+  assert.ok(line, 'separation line present');
+  assert.equal(line[0] === 'good', P.t.rec.gap > 0, `line "${line[1]}" vs gap ${P.t.rec.gap}`);
+  });
+});
+
+test('pairs tab: % identity is 100 minus p-distance even when K2P is chosen; matrix export names its distance', async () => {
+  await withPage(FX.page_cases.separation, { setMetric: 'k2p' }, async P => {
+  const head = [...P.w.document.querySelectorAll('#pairTable thead th')].map(th => th.textContent.trim());
+  assert.ok(head.some(h => h.startsWith('K2P %')) && head.some(h => h.startsWith('% identity (p)')) && head.some(h => h.startsWith('p-distance %')), head.join(' | '));
+  const row = P.w.document.querySelector('#pairTable tbody tr');
+  const cells = [...row.querySelectorAll('td')].map(td => td.textContent.trim());
+  const iK = head.findIndex(h => h.startsWith('K2P %')), iId = head.findIndex(h => h.startsWith('% identity')), iP = head.findIndex(h => h.startsWith('p-distance %'));
+  close(+cells[iId], +(100 - +cells[iP]).toFixed(2), 'identity = 100 - p');
+  assert.ok(Number.isFinite(+cells[iK]));
+  P.w.document.querySelector('#panel-export [data-exp="matrix"]').click();
+  assert.match(P.captured['its_distance_matrix.csv'].split('\n')[0], /^"?K2P %/);
+  });
+});
+
+test('AY450349 is not treated as type material (it is a representative specimen, not a neotype)', async () => {
+  await withPage({ A: 'x', B: 'y', seqs: [{ label: 'AY450349', group: 'x', raw: FX.fixtures.base, key: 'gb:AY450349' }, { label: 'other', group: 'y', raw: FX.fixtures.ts1 }] }, {}, async P => {
+  assert.notEqual(P.ev("state.seqs.find(s=>s.label==='AY450349').meta.gbStatus"), 'type');
+  });
+});
+
+// ---------- known verdict-affecting problems (fix awaits approval) ----------
+test('fixed differences: one indel interrupted by a polymorphic column counts as one event', { todo: 'changes verdicts; awaiting approval' }, async () => {
+  await withPage(FX.page_cases.split_indel, {}, async P => {
+  assert.equal(P.t.fx.indelEvents, 1, `got ${P.t.fx.indelEvents}`);
+  });
+});
+test('fixed differences: homopolymer indels skipped by the distance are not counted as fixed', { todo: 'changes verdicts; awaiting approval' }, async () => {
+  await withPage(FX.page_cases.homopolymer_fixed, {}, async P => {
+  assert.equal(P.t.fx.total, 0, `got ${P.t.fx.total}`);
+  });
+});
+test('fixed differences: a position a group member does not cover is not counted as fixed', { todo: 'changes verdicts; awaiting approval' }, async () => {
+  await withPage(FX.page_cases.separation, {}, async P => {
+  assert.equal(P.t.fx.total, 1, `got ${P.t.fx.total}`);
+  });
+});

@@ -144,19 +144,83 @@ test('AY450349 is not treated as type material (it is a representative specimen,
   });
 });
 
-// ---------- known verdict-affecting problems (fix awaits approval) ----------
-test('fixed differences: one indel interrupted by a polymorphic column counts as one event', { todo: 'changes verdicts; awaiting approval' }, async () => {
+// ---------- fixed-difference counting (audit fixes 1-3, approved 2026-12-03) ----------
+test('fixed differences: one indel interrupted by a polymorphic column counts as one event', async () => {
   await withPage(FX.page_cases.split_indel, {}, async P => {
   assert.equal(P.t.fx.indelEvents, 1, `got ${P.t.fx.indelEvents}`);
   });
 });
-test('fixed differences: homopolymer indels skipped by the distance are not counted as fixed', { todo: 'changes verdicts; awaiting approval' }, async () => {
+test('fixed differences: homopolymer indels skipped by the distance are not counted as fixed', async () => {
   await withPage(FX.page_cases.homopolymer_fixed, {}, async P => {
   assert.equal(P.t.fx.total, 0, `got ${P.t.fx.total}`);
   });
 });
-test('fixed differences: a position a group member does not cover is not counted as fixed', { todo: 'changes verdicts; awaiting approval' }, async () => {
+test('fixed differences: a position a group member does not cover is not counted as fixed', async () => {
   await withPage(FX.page_cases.separation, {}, async P => {
   assert.equal(P.t.fx.total, 1, `got ${P.t.fx.total}`);
+  });
+});
+
+// ---------- fixed sites follow the ambiguity setting (audit fix 2) ----------
+test('fixed differences: an ambiguity code that fits only its own group\'s base keeps a site fixed when "match if compatible" is on', async () => {
+  const b = FX.fixtures.base, at = 200, sub = (s, i, c) => s.slice(0, i) + c + s.slice(i + 1);
+  const x = b[at], y = { A: 'C', C: 'A', G: 'T', T: 'G' }[x];               // transversion partner
+  const rCode = { A: 'R', G: 'R', C: 'Y', T: 'Y' }[y];                      // fits y (and its transition partner), not x
+  const input = { A: 'A', B: 'B', seqs: [
+    { label: 'a1', group: 'A', raw: b }, { label: 'a2', group: 'A', raw: b }, { label: 'a3', group: 'A', raw: b },
+    { label: 'b1', group: 'B', raw: sub(b, at, y) }, { label: 'b2', group: 'B', raw: sub(b, at, y) }, { label: 'b3', group: 'B', raw: sub(b, at, rCode) }] };
+  await withPage(input, { setAmb: 'compatible' }, async P => assert.equal(P.t.fx.subs, 1, `compatible: ${P.t.fx.subs}`));
+  await withPage(input, { setAmb: 'mismatch' }, async P => assert.equal(P.t.fx.subs, 0, `mismatch: ${P.t.fx.subs}`));
+});
+
+// ---------- genus standard (audit fix 4) ----------
+function calFixture(thr) {
+  return { genus: 'Pleurotus', built: '2026-12-03T00:00:00Z', nSp: 12, nSeq: 40, nTypes: 3, per: 5, Lmed: 600, gapN: 8, gapOf: 9, overlap: [], diag: [], secs: 1, opts: { needV: true, useINat: false },
+    thr: { pct: thr, bp: 2, err: 0.1, basis: 'test' }, intra: { n: 30, median: 0.1, p95: 0.2, max: 0.3, medianD: 1, p95D: 1 },
+    nn: { n: 12, min: 0.3, p5: 0.3, p25: 0.6, median: 1, p75: 1.5, p95: 3, medianD: 6, p25D: 4, p75D: 9, minD: 2 }, rows: [] };
+}
+const stdCase = () => {
+  const b = FX.fixtures.base, ins = s => s.slice(0, 150) + 'GACTGA' + s.slice(150), ts = s => s.slice(0, 300) + ({ A: 'G', G: 'A', C: 'T', T: 'C' }[s[300]]) + s.slice(301);
+  const a = ts(ins(b));
+  return { A: 'Pleurotus alpha', B: 'Pleurotus beta', seqs: [1, 2, 3].map(k => ({ label: 'a' + k, group: 'Pleurotus alpha', raw: a })).concat([1, 2, 3].map(k => ({ label: 'b' + k, group: 'Pleurotus beta', raw: b }))) };
+};
+async function pageWithCal(input, settings, cal, fn) {
+  return withPage(input, settings, async P => { P.w.__cal = cal; P.ev('state.cal={};state.cal[window.__cal.genus]=window.__cal;renderResults();'); P.t = P.ev('takeawayData()'); return fn(P); });
+}
+test('genus standard cutoff is applied to p-distance under the standard\'s rules, even when K2P is chosen', async () => {
+  // A–B: one substitution plus one 6-bp indel. K2P ≈ 0.16% (indel ignored); standard-rule p ≈ 0.31%. Cutoff 0.25%.
+  await pageWithCal(stdCase(), { setMetric: 'k2p', setMinFixed: 2, setThrMode: 'genus' }, calFixture(0.25), async P => {
+    assert.equal(P.t.thrE.std, true);
+    assert.ok(P.t.sX.min < 0.25, `K2P min ${P.t.sX.min}`);
+    assert.equal(P.t.rec.cls, 'distinct', P.t.rec.evidence.join(' | '));
+    assert.ok(P.t.rec.evidence.some(e => /under the standard's rules/.test(e)));
+    assert.ok(P.t.pair && P.t.pair.min > 0.25, 'standard comparison uses standard-rule p-distance');
+  });
+});
+test('genus standard is not used when trimming is off, and the page says why', async () => {
+  await pageWithCal(stdCase(), { setTrim: false, setThrMode: 'genus' }, calFixture(0.25), async P => {
+    assert.ok(!P.t.thrE.std); assert.match(P.t.thrE.src, /needs “Trim/);
+    assert.match(P.w.document.getElementById('takeaway').textContent, /measured over trimmed ITS/);
+  });
+});
+
+// ---------- evidence support rating (audit fix 5) ----------
+test('evidence support: a single-sequence group is Weak, with the reasons and next steps named', async () => {
+  await withPage(FX.page_cases.separation, {}, async P => {
+    const tr = P.t.trust;
+    assert.equal(tr.level, 'Weak');
+    const ids = tr.checks.map(c => c.id);
+    assert.ok(ids.includes(1) && ids.includes(8), ids.join(','));
+    assert.ok(tr.checks.every(c => c.weak && c.next));
+    assert.match(P.report, /Evidence support/); assert.ok(!/Heuristic confidence/.test(P.report));
+  });
+});
+test('evidence support: 3 vs 3 without type material is never Strong, and the rating is reproducible', async () => {
+  let first;
+  for (let k = 0; k < 2; k++) await withPage(FX.page_cases.homopolymer_fixed, {}, async P => {
+    assert.notEqual(P.t.trust.level, 'Strong');
+    assert.ok(P.t.trust.checks.some(c => c.id === 1) && P.t.trust.checks.some(c => c.id === 2));
+    const sig = JSON.stringify(P.t.trust.checks.map(c => [c.id, c.level, c.weak]));
+    if (first === undefined) first = sig; else assert.equal(sig, first);
   });
 });

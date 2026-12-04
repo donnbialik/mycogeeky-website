@@ -874,48 +874,72 @@ function buildMSA(items,getAln,center){
   });
   return{rows:strs,colRegion,colPos,center};
 }
-function variableSites(msa,groupsOf,A,B){
+// 2026-12-03 audit fixes 2 and 3: fixed sites follow the comparison settings and need every sequence of both groups.
+// A site is "fixed" only when every A sequence and every B sequence covers it (no '.', no N, no skipped ambiguity code), all
+// A share one state, all B share another, and, with "match if compatible", no ambiguity code in one group fits the other's base.
+// A site that would be fixed but is not covered by every sequence is class 'uncovered'.
+function variableSites(msa,groupsOf,A,B,opt){
+  const amb=(opt&&opt.ambMode)||'mismatch';
   const out=[],L=msa.rows[0].length;
+  const nA=groupsOf.filter(g=>g===A).length,nB=groupsOf.filter(g=>g===B).length;
+  const pure=e=>{if(!e)return null;
+    if(amb!=='compatible')return e.states.size===1&&e.amb===0?[...e.states.keys()][0]:null;
+    const d=[...e.states.keys()].filter(c=>isDef(c)||c==='-');if(d.length!==1)return null;
+    if(d[0]==='-')return e.amb?null:'-';
+    for(const c of e.states.keys())if(!isDef(c)&&c!=='-'&&!compat(c,d[0]))return null;return d[0];};
+  const fits=(e,base)=>{if(amb!=='compatible'||base==='-')return false;for(const c of e.states.keys())if(!isDef(c)&&c!=='-'&&compat(c,base))return true;return false;};
   for(let c=0;c<L;c++){
     const all=new Set(),by=new Map();
     for(let k=0;k<msa.rows.length;k++){
       const ch=msa.rows[k][c];if(ch==='.'||ch==='N')continue;
+      if(amb==='ignore'&&!isDef(ch)&&ch!=='-')continue;
       all.add(ch);
       const g=groupsOf[k];let e=by.get(g);if(!e){e={states:new Map(),amb:0,n:0};by.set(g,e);}
       e.n++;e.states.set(ch,(e.states.get(ch)||0)+1);if(!isDef(ch)&&ch!=='-')e.amb++;
     }
     let anyAmb=false;for(const ch of all)if(!isDef(ch)&&ch!=='-')anyAmb=true;
     if(all.size<2&&!anyAmb)continue;
-    const gA=by.get(A),gB=by.get(B);let cls='other';
+    const gA=by.get(A),gB=by.get(B);let cls='other',gapSide=null;
     if(gA&&gB){
-      const pA=gA.states.size===1&&gA.amb===0,pB=gB.states.size===1&&gB.amb===0;
-      const sA=[...gA.states.keys()][0],sB=[...gB.states.keys()][0];
-      if(pA&&pB)cls=sA!==sB?'fixed':'other';
-      else if(!pA&&!pB)cls='polyAB';else cls=pA?'polyB':'polyA';
+      const sA=pure(gA),sB=pure(gB);
+      if(sA!=null&&sB!=null){
+        if(sA===sB)cls='other';
+        else if(fits(gA,sB)||fits(gB,sA))cls='polyAB';
+        else if(gA.n<nA||gB.n<nB)cls='uncovered';
+        else{cls='fixed';gapSide=sA==='-'?'A':sB==='-'?'B':null;}
+      }
+      else if(sA==null&&sB==null)cls='polyAB';else cls=sA!=null?'polyB':'polyA';
     }else if(gA||gB){const e=gA||gB;cls=(e.states.size>1||e.amb)?(gA?'polyA':'polyB'):'other';}
     const isIndel=all.has('-');
-    out.push({col:c,pos:msa.colPos[c],region:msa.colRegion[c],cls,isIndel,by});
+    out.push({col:c,pos:msa.colPos[c],region:msa.colRegion[c],cls,isIndel,gapSide,by});
   }
   return out;
 }
-function summarizeFixed(sites){
-  const res={subs:0,indelEvents:0,byRegion:{}};let prev=-5;
+// 2026-12-03 audit fix 1 (and 2 for homopolymers): one fixed indel = fixed indel columns with the gap in the same group, where
+// that group stays gapped (or uncovered) across every column in between. Columns in between where only the other group varies
+// no longer split it. With "Ignore homopolymer indels" on, an indel inside a run of one base is skipped, as in the distances.
+function summarizeFixed(sites,ctx){
+  const res={subs:0,indelEvents:0,hpSkipped:0,byRegion:{}};
+  const rows=ctx&&ctx.msa?ctx.msa.rows:null,gi=ctx&&ctx.groupsOf;
+  const rowsOf=g=>gi?gi.map((x,k)=>x===g?k:-1).filter(k=>k>=0):[];
+  const kA=rowsOf(ctx&&ctx.A),kB=rowsOf(ctx&&ctx.B);
+  const stillGapped=(side,c1,c2)=>{if(!rows)return c2===c1+1;const ks=side==='A'?kA:kB;
+    for(let c=c1+1;c<c2;c++)for(const k of ks){const ch=rows[k][c];if(ch!=='-'&&ch!=='.')return false;}return true;};
+  const add=r=>{res.byRegion[r]=(res.byRegion[r]||0)+1;};
+  const events=[];let ev=null;
   for(const s of sites){
     if(s.cls!=='fixed')continue;
-    if(s.isIndel){if(s.col!==prev+1||!s._prevIndel){res.indelEvents++;res.byRegion[s.region]=(res.byRegion[s.region]||0)+1;}}
-    else{res.subs++;res.byRegion[s.region]=(res.byRegion[s.region]||0)+1;}
-    s._prevIndel=false;
-    prev=s.col;
+    if(!s.isIndel){res.subs++;add(s.region);continue;}
+    if(ev&&ev.side===s.gapSide&&stillGapped(s.gapSide,ev.last,s.col)){ev.last=s.col;}
+    else{ev={side:s.gapSide,first:s.col,last:s.col,region:s.region};events.push(ev);}
   }
-  // second pass for indel-run detection (consecutive fixed indel columns = one event)
-  res.indelEvents=0;let last=-5;
-  for(const s of sites){if(s.cls==='fixed'&&s.isIndel){if(s.col!==last+1)res.indelEvents++;last=s.col;}}
-  res.byRegion={};last=-5;
-  for(const s of sites){
-    if(s.cls!=='fixed')continue;
-    if(s.isIndel){if(s.col!==last+1)res.byRegion[s.region]=(res.byRegion[s.region]||0)+1;last=s.col;}
-    else res.byRegion[s.region]=(res.byRegion[s.region]||0)+1;
-  }
+  const hpOf=e=>{if(!rows)return false;const ks=e.side==='A'?kB:kA;if(!ks.length)return false;const r=rows[ks[0]];
+    let str='';for(let c=e.first;c<=e.last;c++)if(r[c]!=='-'&&r[c]!=='.')str+=r[c];if(!str)return false;
+    const ch=str[0];for(const x of str)if(x!==ch)return false;
+    let l=0;for(let c=e.first-1;c>=0;c--){const x=r[c];if(x==='-')continue;if(x===ch)l++;else break;}
+    let rr=0;for(let c=e.last+1;c<r.length;c++){const x=r[c];if(x==='-')continue;if(x===ch)rr++;else break;}
+    return(l+rr)>=1&&(l+rr+str.length)>=3;};
+  for(const e of events){if(ctx&&ctx.opt&&ctx.opt.ignoreHP&&hpOf(e)){res.hpSkipped++;continue;}res.indelEvents++;add(e.region);}
   res.total=res.subs+res.indelEvents;
   return res;
 }
@@ -924,16 +948,18 @@ function recommend(o){
   // o: nA,nB,intraA,intraB,inter,fixed,qcBadFrac,thr,minFixed
   const ev=[];const maxIntra=Math.max(o.intraA.n?o.intraA.max:0,o.intraB.n?o.intraB.max:0);
   const gap=o.inter.n?o.inter.min-maxIntra:NaN;
+  // 2026-12-03 audit fix 4: the cutoff is applied to o.thrMin when given (p-distance under the genus standard's rules)
+  const tm=Number.isFinite(o.thrMin)?o.thrMin:o.inter.min,tn=o.thrNote?` ${o.thrNote}`:'';
   let label,cls,conf;
   if(o.qcBadFrac>0.5){label='Data quality issue';cls='quality';conf='—';ev.push('More than half of the sequences in these groups lack detectable 5.8S anchors, so region calls and distances are unreliable.');}
   else if(!o.inter.n){label='Ambiguous: needs more data';cls='ambiguous';conf='low';ev.push('No A–B pairs could be compared.');}
   else if(o.fixed.total===0&&(o.inter.min<=maxIntra||o.inter.mean<0.5)){label='Limited ITS separation in this sample';cls='conspecific';ev.push('No fixed differences separate the groups.');ev.push(`Closest A–B pair (${o.inter.min.toFixed(2)}%) is within the variation seen inside the groups (max ${maxIntra.toFixed(2)}%).`);}
-  else if(gap>0&&o.fixed.total>=o.minFixed&&o.inter.min>=o.thr){label='ITS separates the sampled groups';cls='distinct';ev.push(`${o.fixed.total} fixed difference(s) (${o.fixed.subs} substitution, ${o.fixed.indelEvents} indel event).`);ev.push(`Barcode gap of ${gap.toFixed(2)} percentage points; closest A–B pair is ${o.inter.min.toFixed(2)}% apart, at or above the ${o.thr}% reference threshold.`);}
+  else if(gap>0&&o.fixed.total>=o.minFixed&&tm>=o.thr){label='ITS separates the sampled groups';cls='distinct';ev.push(`${o.fixed.total} fixed difference(s) (${o.fixed.subs} substitution, ${o.fixed.indelEvents} indel event).`);ev.push(`Barcode gap of ${gap.toFixed(2)} percentage points; closest A–B pair is ${tm.toFixed(2)}%${tn} apart, at or above the ${+o.thr.toFixed(2)}% cutoff.`);}
   else{label='Ambiguous: needs more data';cls='ambiguous';
     if(!o.fixed.total)ev.push('No fixed differences, but the groups do not overlap cleanly either.');
     else if(o.fixed.total<o.minFixed)ev.push(`${o.fixed.total} fixed difference(s), fewer than the ${o.minFixed} you set to call the groups distinct.`);
     else ev.push(`${o.fixed.total} fixed difference(s) separate the groups (${o.fixed.subs} substitution, ${o.fixed.indelEvents} indel event).`);
-    if(Number.isFinite(gap))ev.push(gap>0?`Barcode gap of ${gap.toFixed(2)} points, but the closest pair (${o.inter.min.toFixed(2)}%) is under the ${o.thr}% threshold.`:`No barcode gap: intra- and inter-group distances overlap by ${(-gap).toFixed(2)} points.`);
+    if(Number.isFinite(gap))ev.push(gap>0?`Barcode gap of ${gap.toFixed(2)} points, but the closest pair (${tm.toFixed(2)}%${tn}) is under the ${+o.thr.toFixed(2)}% cutoff.`:`No barcode gap: intra- and inter-group distances overlap by ${(-gap).toFixed(2)} points.`);
   }
   if(!conf){conf=(o.nA>=3&&o.nB>=3&&(cls!=='ambiguous'))?(Math.abs(gap)>0.5||o.fixed.total===0?'high':'medium'):(o.nA>=2&&o.nB>=2?'medium':'low');}
   if(o.nA<2||o.nB<2)ev.push('At least one group has a single sequence, so its internal variation is unknown and "fixed" differences may just be individual variation.');
@@ -1359,7 +1385,7 @@ async function gbFetch(){
       const org=r.organism||rec.header.split(/\s+/).slice(1,3).join(' ');
       const voucher=sub.specimen_voucher||sub.strain||sub.culture_collection||'';
       const ok=addSeq({source:'GenBank',key:'gb:'+acc,label:`${acc}${voucher?' · '+voucher:''}`,url:`https://www.ncbi.nlm.nih.gov/nuccore/${acc}`,raw:rec.seq,group:byTarget?target:org,
-        meta:{taxon:org,place:sub.country||'',gbStatus:status,gbStatusLabel:statusLabel,vouchers:voucher?[`voucher: ${voucher}`]:[],otherLoci:[],title:r.title||rec.header}});
+        meta:{taxon:org,place:sub.country||'',gbStatus:status,gbStatusLabel:statusLabel,...(status==='type'?{typeKind:(String(statusLabel).match(/holotype|isotype|paratype|epitype|neotype|lectotype|ex-type/i)||['type'])[0].toLowerCase(),typeEvidence:sub.type_material?'ncbi':'text'}:{}),vouchers:voucher?[`voucher: ${voucher}`]:[],otherLoci:[],title:r.title||rec.header}});
       if(ok)added++;
     }
     if(accs){const got=new Set(parseFasta(fa).map(r=>accBase(r.header.split(/\s+/)[0])));const miss=accs.filter(a=>!got.has(accBase(a)));
@@ -1506,11 +1532,14 @@ function buildReport(forExport){
   const itA=an.items.filter(s=>s.group===A),itB=an.items.filter(s=>s.group===B);
   if(!itA.length||!itB.length)return`<p class="muted">Group ${esc(!itA.length?A:B)} has no sequences in the last run. Run the analysis again.</p>`;
   const syntheticNotice=syntheticDataNotice([...itA,...itB]);
-  const sites=variableSites(an.msa,an.groupsOf,A,B),fx=summarizeFixed(sites);
+  const sites=variableSites(an.msa,an.groupsOf,A,B,opt),fx=summarizeFixed(sites,{msa:an.msa,groupsOf:an.groupsOf,A,B,opt});
+  const uncov=sites.filter(s=>s.cls==='uncovered').length;
   const polyA=sites.filter(s=>s.cls==='polyA'||s.cls==='polyAB').length,polyB=sites.filter(s=>s.cls==='polyB'||s.cls==='polyAB').length;
   const qcBad=[...itA,...itB].filter(s=>s.qc.bad).length;
   const thrE=effThr(A,B,opt);
-  const rec=recommend({nA:itA.length,nB:itB.length,intraA:sA,intraB:sB,inter:sX,fixed:fx,qcBadFrac:qcBad/(itA.length+itB.length),thr:thrE.pct,minFixed:opt.minFixed});
+  const sd=thrE.std?stdAB(an,A,B):null;
+  const rec=recommend({nA:itA.length,nB:itB.length,intraA:sA,intraB:sB,inter:sX,fixed:fx,qcBadFrac:qcBad/(itA.length+itB.length),thr:thrE.pct,minFixed:opt.minFixed,thrMin:sd&&sd.length?Math.min(...sd.map(x=>x.pct)):NaN,thrNote:sd&&sd.length?'p-distance under the standard\'s rules':''});
+  const tr=trustRating(an,A,B,thrE,rec);
   const excluded=state.seqs.filter(s=>(s.group===A||s.group===B)&&!s.include);
   const srcs=g=>{const c={};state.seqs.filter(s=>s.group===g&&s.include).forEach(s=>c[s.source]=(c[s.source]||0)+1);return Object.entries(c).map(([k,v])=>`${v} ${k}`).join(', ');};
   const types=[...itA,...itB].filter(s=>s.meta.gbStatus==='type');
@@ -1555,8 +1584,8 @@ function buildReport(forExport){
   return `
   <section><div class="card-head"><h2>${esc(A)} vs ${esc(B)}</h2><span class="small muted">ITS Bin Comparator build ${COMPARATOR_BUILD} · ${new Date().toLocaleDateString()} · ${metricName}</span></div>
   ${syntheticNotice?`<p class="banner"><strong>Synthetic example data.</strong> ${syntheticNotice}</p>`:''}
-  <div class="verdict ${rec.cls}"><span class="lab"><span class="tipped" data-tip="v_${rec.cls}">${esc(rec.label)}</span></span><span class="small"><span class="tipped" data-tip="confidence">Heuristic confidence</span>: <strong>${esc(rec.conf)}</strong></span>
-  <ul class="small">${rec.evidence.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>
+  <div class="verdict ${rec.cls}"><span class="lab"><span class="tipped" data-tip="v_${rec.cls}">${esc(rec.label)}</span></span><span class="small"><span class="tipped" data-tip="confidence">Evidence support</span>: <strong>${esc(tr.level)}</strong></span>
+  <ul class="small">${rec.evidence.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>${trustHTML(tr)}
   <span class="small muted">Decision support from ITS alone. It is not a taxonomic ruling; morphology, ecology and other loci decide.</span></div></section>
   <section><div class="stats">
     ${stat('Sequences',`${itA.length} / ${itB.length}`,'A / B, included','nSeq')}
@@ -1564,7 +1593,7 @@ function buildReport(forExport){
     ${stat(`Within B, ${mu} (min–max)`,rng(sB),sB.n?ctr(sB):'single sequence: not measurable','withinB')}
     ${stat(`A vs B, ${mu} (min–max)`,rng(sX),sX.n?ctr(sX):'','AvB')}
     ${stat('Barcode gap',Number.isFinite(rec.gap)?`${rec.gap>0?'+':''}${fmt(rec.gap)} pts`:'–',`closest A–B pair minus most different within-group pair, ${mu}, percentage points`,'gap')}
-    ${stat('Fixed differences',fx.total,`${fx.subs} substitutions, ${fx.indelEvents} indel events`,'fixed')}
+    ${stat('Fixed differences',fx.total,`${fx.subs} substitutions, ${fx.indelEvents} indel events${uncov?`; ${uncov} more where not every sequence has data`:''}${fx.hpSkipped?`; ${fx.hpSkipped} homopolymer indel${fx.hpSkipped===1?'':'s'} skipped`:''}`,'fixed')}
   </div><p class="small muted">Distance: ${esc(metricLong(opt))}. ${esc(countRule(opt))} Every percentage above is over all pairs in that set; the large figure is the lowest to highest pair.</p></section>
   <section><h3><span class="tipped" data-tip="histogram">Distance distribution</span></h3>${histogramSVG([...st.intraA,...st.intraB],st.inter,mu)}</section>
   ${techHTML}
@@ -1589,10 +1618,11 @@ function buildReport(forExport){
       ${types.length?`<li>Type-derived GenBank sequences in this comparison: ${types.map(s=>esc(s.label)).join(', ')}.</li>`:`<li>No type-derived sequences are in this comparison. Without one, the identity of the described species rests on how the B sequences were identified.</li>`}
     </ul>
   </section>
-  ${(()=>{const cal=calFor(genusForComparison(A,B,an));if(!cal)return'';const pp=an.pairs.filter(p=>{const gi=an.items[p.i].group,gj=an.items[p.j].group;return(gi===A&&gj===B)||(gi===B&&gj===A);}).map(p=>p.res).filter(r=>Number.isFinite(r.pct));if(!pp.length)return'';
+  ${(()=>{const cal=calFor(genusForComparison(A,B,an));if(!cal)return'';if(!opt.trim)return`<section><h3>Against the ${esc(cal.genus)} ITS standard</h3><p class="small">Turn on “Trim to ITS1–5.8S–ITS2” and run again to compare with the standard: it is measured over trimmed ITS only.</p></section>`;
+    const pp=stdAB(an,A,B);if(!pp||!pp.length)return'';
     const pair={min:Math.min(...pp.map(r=>r.pct)),max:Math.max(...pp.map(r=>r.pct)),med:median(pp.map(r=>r.pct)),L:median(pp.map(r=>r.L)),taxa:calTaxa(an.items.filter(s=>s.group===A||s.group===B),[A,B])},x=calSentences(cal,pair);
     const same=opt.trim&&opt.ambMode==='compatible'&&opt.indelMode==='events'&&opt.ignoreHP;
-    return`<section><h3>Against the ${esc(cal.genus)} ITS standard</h3>${calGaugeSVG(cal,pair)}<p><strong>${esc(x.verdict)}</strong></p><ul>${x.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><p class="small muted">Standard built ${new Date(cal.built).toLocaleDateString()} from GenBank${cal.opts.useINat?' and iNaturalist':''}; the standard's distances are p-distances over ITS1–5.8S–ITS2 with each gap counted once, homopolymer gaps skipped and ambiguity codes matched if compatible. This pair's figures are p-distances under your settings${same?', which match the standard\'s':', which differ from the standard\'s, so the two are not strictly comparable'}.</p></section>`;})()}
+    return`<section><h3>Against the ${esc(cal.genus)} ITS standard</h3>${calGaugeSVG(cal,pair)}<p><strong>${esc(x.verdict)}</strong></p><ul>${x.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><p class="small muted">Standard built ${new Date(cal.built).toLocaleDateString()} from GenBank${cal.opts.useINat?' and iNaturalist':''}; the standard's distances are p-distances over ITS1–5.8S–ITS2 with each gap counted once, homopolymer gaps skipped and ambiguity codes matched if compatible. This pair's figures here are measured the same way, whatever your settings${same?'':'; elsewhere in the report they follow your settings'}.</p></section>`;})()}
   <section><h3>Data used</h3>
     <p class="small">A: ${esc(srcs(A))}. B: ${esc(srcs(B))}. Excluded: ${excluded.length?excluded.map(s=>`${esc(s.label)}${s.reason?` (${esc(s.reason)})`:''}`).join(', '):'none'}. Sequences flagged for missing 5.8S: ${qcBad}. Settings: indels ${opt.indelMode==='events'?'one per event':opt.indelMode==='bases'?'one per base':'not counted'}, ${opt.trim?'trimmed to ITS1–5.8S–ITS2':'full length'}, cutoff ${fmt(thrE.pct,2)}% (from ${esc(thrE.src)}), ${opt.minFixed} fixed differences to call distinct.</p>
   </section>
@@ -1794,8 +1824,18 @@ function calFor(g){if(!g)return null;const k=Object.keys(state.cal||{}).find(x=>
 function effThr(A,B,opt){
   const mode=$('#setThrMode')?$('#setThrMode').value:'genus';
   const cal=calFor(genusForComparison(A,B,state.analysis));
-  if(mode==='genus'&&cal&&Number.isFinite(cal.thr.pct))return{pct:cal.thr.pct,src:`the ${cal.genus} standard`};
+  if(mode==='genus'&&cal&&Number.isFinite(cal.thr.pct)){
+    if(opt.trim)return{pct:cal.thr.pct,src:`the ${cal.genus} standard (applied to p-distance under the standard's rules)`,std:true,cal};
+    return{pct:opt.thr,src:`your fixed setting (the ${cal.genus} standard needs “Trim to ITS1–5.8S–ITS2” on)`};}
   return{pct:opt.thr,src:'your fixed setting'};
+}
+// 2026-12-03 audit fix 4: A–B p-distances under the genus standard's rules (STD_OPT, trimmed), reusing the run's alignments.
+// Only meaningful when the run was trimmed; returns null otherwise.
+function stdAB(an,A,B){
+  if(!an||!an.opt.trim)return null;an._std=an._std||{};const k=A+'\u0001'+B;if(an._std[k])return an._std[k];
+  const out=[];for(const p of an.pairs){const gi=an.items[p.i].group,gj=an.items[p.j].group;if(!((gi===A&&gj===B)||(gi===B&&gj===A)))continue;
+    const r=compareAln(p.al.a,p.al.b,an.items[p.i],an.items[p.j],STD_OPT);if(Number.isFinite(r.pct))out.push({pct:r.pct,L:r.L,d:r.d,i:p.i,j:p.j});}
+  return an._std[k]=out;
 }
 function calSet(msg,pct){$('#calStatus').textContent=msg;if(pct!=null)$('#calBar').style.width=pct+'%';}
 async function buildCalibration(){
@@ -2029,15 +2069,98 @@ function diffBarSVG(intra,inter){
   if(intra.length&&inter.length){const hiI=Math.max(...intra),loX=Math.min(...inter);if(loX>hiI)s+=`<text x="${(x(hiI)+x(loX))/2}" y="51" text-anchor="middle" style="fill:var(--ink);font-weight:600">gap</text>`;}
   return s+`<text x="${ml+pw/2}" y="${H}" text-anchor="middle">number of differences per pair (the dark line marks the typical pair)</text></svg>`;
 }
+/* ---------- evidence support rating (2026-12-03 audit fix 5) ----------
+   Eight rule-based checks; the weakest sets the level (Strong > Moderate > Weak; Not assessable for poor data). Each failed check
+   names its weakness and a step that would help. Thresholds marked "starting value" are not from the literature; see the audit
+   report (December 2026), Part 3. Bootstrap uses a fixed seed, so a rating is reproducible. */
+const TRUST_LEVELS=['Strong','Moderate','Weak','Not assessable'];
+function mulberry32(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+// The tool's call for groups A and B from a chosen set of sequence positions (indices into an.items, repeats allowed) and a
+// per-pair result getter. Used for leave-one-out, bootstrap and settings variants.
+function callFrom(an,A,B,opt,thrE,ia,ib,resOf,stdOf){
+  const pick=[...ia,...ib],grp=k=>an.items[k].group;
+  const d=(i,j)=>{if(i===j)return 0;const r=resOf(Math.min(i,j),Math.max(i,j));if(!r)return NaN;return dist(r,opt.metric);};
+  const intraA=[],intraB=[],inter=[];
+  const within=(list,out)=>{for(let u=0;u<list.length;u++)for(let v=u+1;v<list.length;v++){const x=d(list[u],list[v]);if(Number.isFinite(x))out.push(x);}};
+  within(ia,intraA);within(ib,intraB);
+  let thrMin=Infinity;
+  for(const i of ia)for(const j of ib){const x=d(i,j);if(Number.isFinite(x))inter.push(x);if(stdOf){const y=stdOf(Math.min(i,j),Math.max(i,j));if(Number.isFinite(y)&&y<thrMin)thrMin=y;}}
+  const keep=new Set(pick),gOf=an.groupsOf.map((g,k)=>keep.has(k)?g:null);
+  const sites=variableSites(an.msa,gOf,A,B,opt),fx=summarizeFixed(sites,{msa:an.msa,groupsOf:gOf,A,B,opt});
+  const bad=pick.filter(k=>an.items[k].qc.bad).length;
+  return recommend({nA:ia.length,nB:ib.length,intraA:summ(intraA),intraB:summ(intraB),inter:summ(inter),fixed:fx,qcBadFrac:bad/pick.length,thr:thrE.pct,minFixed:opt.minFixed,thrMin:stdOf&&Number.isFinite(thrMin)?thrMin:NaN});
+}
+function trustRating(an,A,B,thrE,rec){
+  an._trust=an._trust||{};const key=[A,B,thrE.pct,thrE.std?1:0].join('\u0001');if(an._trust[key])return an._trust[key];
+  const opt=an.opt,ia=[],ib=[];an.items.forEach((s,k)=>{if(s.group===A)ia.push(k);else if(s.group===B)ib.push(k);});
+  const resMap=new Map();for(const p of an.pairs)resMap.set(p.i+','+p.j,p);
+  const resOf=(i,j)=>{const p=resMap.get(i+','+j);return p?p.res:null;};
+  const std=thrE.std?stdAB(an,A,B):null,stdMap=std?new Map(std.map(x=>[Math.min(x.i,x.j)+','+Math.max(x.i,x.j),x.pct])):null;
+  const stdOf=stdMap?(i,j)=>stdMap.get(i+','+j):null;
+  const checks=[];const cap=(id,name,level,weak,next)=>checks.push({id,name,level,weak,next});
+  const nA=ia.length,nB=ib.length,lab=k=>an.items[k].label;
+  // 1. sequences per group (starting value: 5)
+  const small=[[A,nA],[B,nB]].filter(([,n])=>n<5);
+  if(small.some(([,n])=>n<2))cap(1,'Sequences per group','Weak',small.filter(([,n])=>n<2).map(([g])=>`${g} has one sequence, so its own variation is unknown`).join('; ')+'.',`Add sequences to ${small.filter(([,n])=>n<2).map(([g])=>g).join(' and ')}; 5 or more per group let within-group spread be estimated.`);
+  else if(small.length)cap(1,'Sequences per group','Moderate',small.map(([g,n])=>`${g} has ${n} sequences`).join('; ')+'.',`5 or more per group would let within-group spread be estimated.`);
+  // 2. reference anchoring: is there verified type material, else a voucher?
+  const AB=[...ia,...ib].map(k=>an.items[k]);
+  const typed=AB.filter(s=>s.meta.gbStatus==='type'&&['ncbi','voucher','curated'].includes(s.meta.typeEvidence));
+  if(!typed.length){const vouch=AB.some(s=>refStrength(s).anchor==='voucher'||refStrength(s).anchor==='claim');
+    cap(2,'Reference anchoring',vouch?'Moderate':'Weak',vouch?'No verified type sequence in either group; the named side rests on vouchered, non-type sequences.':'No verified type sequence and no vouchered specimen in either group.','Add a type sequence (holotype, epitype, neotype) of the described species; “Find type sequences” searches GenBank for one.');}
+  // 3. ITS coverage (starting value: every A–B pair compares at least 80% of the shorter sequence)
+  const qcBad=AB.filter(s=>s.qc.bad);
+  if(qcBad.length/AB.length>0.5)cap(3,'ITS coverage','Not assessable','More than half the sequences have no detectable 5.8S.','Untick sequences flagged red (5.8S not found) and run again.');
+  else{const low=[];for(const i of ia)for(const j of ib){const r=resOf(Math.min(i,j),Math.max(i,j));if(!r||!r.L)continue;const m=Math.min(an.items[i].work.length,an.items[j].work.length);if(r.L<0.8*m)low.push([i,j]);}
+    const short=[...new Set(low.flat())].filter(k=>low.filter(x=>x.includes(k)).length>=Math.max(1,low.length/2));
+    if(low.length||qcBad.length)cap(3,'ITS coverage','Moderate',[low.length?`${low.length} A–B pair${low.length===1?'':'s'} compare less than 80% of the shorter sequence${short.length?` (mostly involving ${short.slice(0,3).map(lab).join(', ')})`:''}`:'',qcBad.length?`${qcBad.length} sequence${qcBad.length===1?' has':'s have'} no detectable 5.8S`:''].filter(Boolean).join('; ')+'.','Use full ITS1–5.8S–ITS2 reads where possible, or exclude partial reads and compare again.');}
+  // 5. settings robustness (and 4: technology), on the run's own alignments
+  const variants=[['indelMode','bases','indels counted per base'],['indelMode','ignore','indels not counted'],['ambMode',opt.ambMode==='mismatch'?'compatible':'mismatch',opt.ambMode==='mismatch'?'ambiguity codes matched if compatible':'ambiguity codes counted as differences']].filter(([k,v])=>opt[k]!==v);
+  const flips=[];
+  for(const [k,v,txt] of variants){const o2=Object.assign({},opt,{[k]:v}),cache=new Map();
+    const r2=(i,j)=>{const kk=i+','+j;if(cache.has(kk))return cache.get(kk);const p=resMap.get(kk);const r=p?compareAln(p.al.a,p.al.b,an.items[i],an.items[j],o2):null;cache.set(kk,r);return r;};
+    const c2=callFrom(an,A,B,o2,thrE,ia,ib,r2,stdOf);if(c2.cls!==rec.cls)flips.push(`with ${txt} the call becomes “${c2.label}”`);}
+  const techSet=new Set(AB.map(s=>s.tech));
+  if(flips.length){const indelFlip=flips.some(f=>/indels/.test(f));
+    if(techSet.size>1&&indelFlip)cap(4,'Read technology','Moderate',`Sequences come from ${[...techSet].join(', ')}, and the call changes when indels are counted differently; mixed technologies often differ in indels.`,`Compare with one technology only (Settings, Sequencing technology), or get Sanger reads of the key sequences.`);
+    cap(5,'Settings robustness','Moderate',`The call depends on settings: ${flips.join('; ')}.`,'Look at the indels and ambiguity codes behind the call in the Variable sites tab before relying on it.');}
+  // 6. outliers: nearest neighbour in another genus, or one sequence that creates the overlap
+  const odd=AB.filter(s=>an.nearest[s.id]&&an.nearest[s.id].otherGenus);
+  const loo=[];const nIA=ia.length,nIB=ib.length;
+  for(const k of [...ia,...ib]){const a2=ia.filter(x=>x!==k),b2=ib.filter(x=>x!==k);if(!a2.length||!b2.length){loo.push(null);continue;}loo.push({k,c:callFrom(an,A,B,opt,thrE,a2,b2,resOf,stdOf)});}
+  const fullGap=rec.gap,overlapMakers=Number.isFinite(fullGap)&&fullGap<=0?loo.filter(x=>x&&Number.isFinite(x.c.gap)&&x.c.gap>0).map(x=>x.k):[];
+  if(odd.length||overlapMakers.length)cap(6,'Outliers','Moderate',[odd.length?`${odd.slice(0,3).map(s=>s.label).join(', ')} ${odd.length===1?'is':'are'} closest to a sequence of another genus`:'',overlapMakers.length?`dropping ${overlapMakers.slice(0,3).map(lab).join(' or ')} alone removes the overlap between the groups`:''].filter(Boolean).join('; ')+'.','Check the identification and trace of the sequences named.');
+  // 7. genus standard (starting value: at least 10 species, 3 with two or more sequences), for calls that rest on the cutoff
+  if(rec.cls==='distinct'){const cal=calFor(genusForComparison(A,B,an));
+    if(!cal)cap(7,'Genus standard','Moderate','The call rests on a fixed cutoff; no genus standard has been built.','Build the genus standard (Calibrate against known species).');
+    else if(cal.nSp<10||cal.gapOf<3)cap(7,'Genus standard','Moderate',`The ${cal.genus} standard rests on ${cal.nSp} species, ${cal.gapOf} with two or more sequences.`,'Rebuild the standard with more species or more sequences per species.');
+    else if(!thrE.std)cap(7,'Genus standard','Moderate','A genus standard exists but the fixed cutoff was used.','Choose “Genus standard” as the cutoff, with trimming on.');}
+  // 8. stability: leave-one-out and bootstrap (starting values: 95% and 80%)
+  if(nIA<2||nIB<2)cap(8,'Stability','Weak','Stability cannot be tested: a group has one sequence, so dropping or resampling it leaves nothing to compare.','Add sequences to the single-sequence group.');
+  else{const same=loo.filter(x=>x&&x.c.cls===rec.cls).length,looN=loo.filter(Boolean).length;
+    const rnd=mulberry32(20261203),R=(nIA+nIB)>150?100:200;let bs=0;
+    for(let r=0;r<R;r++){const a2=ia.map(()=>ia[Math.floor(rnd()*nIA)]),b2=ib.map(()=>ib[Math.floor(rnd()*nIB)]);if(callFrom(an,A,B,opt,thrE,a2,b2,resOf,stdOf).cls===rec.cls)bs++;}
+    const looF=same/looN,bsF=bs/R,f=Math.min(looF,bsF);
+    const flipBy=loo.filter(x=>x&&x.c.cls!==rec.cls).map(x=>lab(x.k));
+    if(f<0.95)cap(8,'Stability',f<0.8?'Weak':'Moderate',`The call holds in ${Math.round(100*looF)}% of leave-one-out runs and ${Math.round(100*bsF)}% of ${R} bootstrap resamples${flipBy.length?`; it changes when ${flipBy.slice(0,3).join(' or ')} is left out`:''}.`,'More sequences per group, from different places, would steady the call.');
+    checks.stable={looF,bsF,R};}
+  const rank=l=>TRUST_LEVELS.indexOf(l);let level='Strong';for(const c of checks)if(rank(c.level)>rank(level))level=c.level;
+  return an._trust[key]={level,checks:checks.sort((x,y)=>rank(y.level)-rank(x.level)||x.id-y.id),stable:checks.stable};
+}
+function trustHTML(tr){
+  if(!tr)return'';
+  return`<div class="small" style="margin-top:6px"><span class="tipped" data-tip="confidence">Evidence support</span>: <strong>${esc(tr.level)}</strong>${tr.checks.length?`<ul class="small" style="margin:4px 0 0">${tr.checks.map(c=>`<li><strong>${esc(c.name)}</strong> (${esc(c.level)}): ${esc(c.weak)} <em>${esc(c.next)}</em></li>`).join('')}</ul>`:' (all eight checks passed)'}</div>`;
+}
 function takeawayData(){
   const an=state.analysis,A=state.groupA,B=state.groupB;
   if(!an||!A||!B||A===B)return null;
   const itA=an.items.filter(s=>s.group===A),itB=an.items.filter(s=>s.group===B);if(!itA.length||!itB.length)return null;
   const opt=an.opt,st=groupStats(an,A,B,opt.metric),sA=summ(st.intraA),sB=summ(st.intraB),sX=summ(st.inter);
-  const sites=variableSites(an.msa,an.groupsOf,A,B),fx=summarizeFixed(sites);
+  const sites=variableSites(an.msa,an.groupsOf,A,B,opt),fx=summarizeFixed(sites,{msa:an.msa,groupsOf:an.groupsOf,A,B,opt});
   const qcBad=[...itA,...itB].filter(s=>s.qc.bad).length;
   const thrE=effThr(A,B,opt);
-  const rec=recommend({nA:itA.length,nB:itB.length,intraA:sA,intraB:sB,inter:sX,fixed:fx,qcBadFrac:qcBad/(itA.length+itB.length),thr:thrE.pct,minFixed:opt.minFixed});
+  const sd=thrE.std?stdAB(an,A,B):null;
+  const rec=recommend({nA:itA.length,nB:itB.length,intraA:sA,intraB:sB,inter:sX,fixed:fx,qcBadFrac:qcBad/(itA.length+itB.length),thr:thrE.pct,minFixed:opt.minFixed,thrMin:sd&&sd.length?Math.min(...sd.map(x=>x.pct)):NaN,thrNote:sd&&sd.length?'p-distance under the standard\'s rules':''});
   const dAB=[],LAB=[],dA=[],dB=[],subsAB=[],indAB=[];let mixed=0,mixedInd=[],sameInd=[];
   for(const p of an.pairs){const gi=an.items[p.i].group,gj=an.items[p.j].group,r=p.res;if(!r.L)continue;
     if(gi===gj){if(gi===A)dA.push(r.d);else if(gi===B)dB.push(r.d);}
@@ -2047,15 +2170,16 @@ function takeawayData(){
   const types=[...itA,...itB].filter(s=>s.meta.gbStatus==='type');
   const abRes=an.pairs.filter(p=>{const gi=an.items[p.i].group,gj=an.items[p.j].group;return(gi===A&&gj===B)||(gi===B&&gj===A);}).map(p=>p.res).filter(r=>r.L);
   const regMed={};for(const k of['ITS1','5.8S','ITS2'])regMed[k]=Math.round(median(abRes.map(r=>r.reg[k].d)));
-  const pp=abRes.map(r=>r.pct).filter(Number.isFinite);
-  const pair=pp.length?{min:Math.min(...pp),max:Math.max(...pp),med:median(pp),L:median(abRes.map(r=>r.L))}:null;
+  const ps=stdAB(an,A,B);
+  const pair=ps&&ps.length?{min:Math.min(...ps.map(x=>x.pct)),max:Math.max(...ps.map(x=>x.pct)),med:median(ps.map(x=>x.pct)),L:median(ps.map(x=>x.L))}:null;
   // 2026-12-03 audit: the headline uses the distance chosen in Settings (as the report and the verdict do), and says which statistic it is
   const pm=abRes.map(r=>dist(r,opt.metric)).filter(Number.isFinite);
   const pairM=pm.length?{min:Math.min(...pm),max:Math.max(...pm),med:median(pm),mean:pm.reduce((a,b)=>a+b,0)/pm.length,n:pm.length}:null;
   const ambAB=abRes.map(r=>r.ambD||0),indAB2=abRes.map(r=>r.indD||0);
   const genus=genusForComparison(A,B,an),cal=calFor(genus);
   if(pair)pair.taxa=calTaxa([...itA,...itB],[A,B]);
-  return{an,A,B,itA,itB,sA,sB,sX,fx,rec,dAB,LAB,dA,dB,subsAB,indAB,ambAB,indAB2,regs,types,mixed,mixedInd,sameInd,opt,regMed,pair,pairM,genus,cal,thrE};
+  const trust=trustRating(an,A,B,thrE,rec),uncov=sites.filter(s=>s.cls==='uncovered').length;
+  return{trust,uncov,an,A,B,itA,itB,sA,sB,sX,fx,rec,dAB,LAB,dA,dB,subsAB,indAB,ambAB,indAB2,regs,types,mixed,mixedInd,sameInd,opt,regMed,pair,pairM,genus,cal,thrE};
 }
 // 2026-12-03 audit: compares percentages, exactly as the barcode gap in the verdict does. It used raw difference counts, which
 // can disagree with the verdict when pairs cover different lengths (for example partial reads).
@@ -2093,8 +2217,9 @@ function takeawayText(t){
   const separation=sampleSeparation(t);
   if(separation)items.push(separation);
   const fxN=t.fx.total;
-  if(fxN)items.push(['key',`${fxN} of the differences ${fxN===1?'is':'are'} consistent: every A sequence has one base and every B sequence another. ${fxN>=t.opt.minFixed?'These distinguish the sequences compared under these settings.':'That is only a few, so treat it with caution.'}`]);
-  else items.push(['warn','None of the differences is consistent across every sequence in both groups.']);
+  const unc=t.uncov||0,unTxt=unc?` ${unc} more position${unc===1?' differs':'s differ'} between the groups where not every sequence has data, so ${unc===1?'it is':'they are'} not counted.`:'';
+  if(fxN)items.push(['key',`${fxN} of the differences ${fxN===1?'is':'are'} consistent: every A sequence has one base and every B sequence another. ${fxN>=t.opt.minFixed?'These distinguish the sequences compared under these settings.':'That is only a few, so treat it with caution.'}${unTxt}`]);
+  else items.push(['warn',`None of the differences is consistent across every sequence in both groups.${unTxt}`]);
   if(t.regs.length){const names={ITS1:'ITS1 (the most variable spacer)','5.8S':'5.8S (a highly conserved region, which is unusual)',ITS2:'ITS2 (a variable spacer)',unk:'regions the tool could not label',SSU:'the neighboring small-subunit gene',LSU:'the neighboring large-subunit gene'};
     items.push([t.regs[0][0]==='5.8S'?'warn':'',`Most consistent differences are in ${names[t.regs[0][0]]||t.regs[0][0]}${t.regs.length>1?`; the rest in ${t.regs.slice(1).map(r=>r[0]).join(' and ')}`:''}.`]);}
   if(t.dAB.length){const r1=x=>{const m=median(x);return Number.isInteger(m)?m:+m.toFixed(1);};const sm=r1(t.subsAB),im=r1(t.indAB2||[]),am=r1(t.ambAB||[]);
@@ -2125,10 +2250,11 @@ function renderTakeaway(){
     <p class="tk-head"><span class="tipped" data-tip="tkCount">${esc(x.head)}</span></p><p class="tk-sub">${esc(x.sub)}</p></div>
     ${diffBarSVG([...t.dA,...t.dB],t.dAB)}
     <ul class="tk-list">${x.items.map(([c,s])=>`<li class="${c}">${esc(s)}</li>`).join('')}</ul>
-    ${x.std?`<div class="tk-std"><h3><span class="tipped" data-tip="calStd">Against the ${esc(t.cal.genus)} standard</span></h3>${calGaugeSVG(t.cal,t.pair)}<p class="tk-std-v ${x.std.cls}">${esc(x.std.verdict)}</p><ul class="tk-list">${x.std.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul></div>`:
+    ${!x.std&&t.cal&&!t.opt.trim?`<div class="tk-std"><p class="small" style="margin:0">A ${esc(t.cal.genus)} standard is built, but it is measured over trimmed ITS. Turn on “Trim to ITS1–5.8S–ITS2” and run again to compare with it.</p></div>`:x.std?`<div class="tk-std"><h3><span class="tipped" data-tip="calStd">Against the ${esc(t.cal.genus)} standard</span></h3>${calGaugeSVG(t.cal,t.pair)}<p class="tk-std-v ${x.std.cls}">${esc(x.std.verdict)}</p><ul class="tk-list">${x.std.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul></div>`:
     `<div class="tk-std"><p class="small" style="margin:0;max-width:78ch"><strong><span class="tipped" data-tip="refPoints">Reference points.</span></strong> UNITE builds species hypotheses at 98.5% similarity (1.5% difference). A large study of filamentous fungi (Vu et al. 2019) found 99.6% ITS identity separated species best overall. A single cutoff fits many genera poorly, though. A standard built from the genus is a better yardstick, and the closest related species are better still: species within one genus vary unevenly.</p>${t.genus?`<div class="row" style="margin-top:8px"><button type="button" class="shrink" data-calbuild="${esc(t.genus)}">Build the ${esc(t.genus)} standard</button></div>`:''}</div>`}
-    <div class="tk-verdict ${t.rec.cls}"><span class="lab"><span class="tipped" data-tip="v_${t.rec.cls}">${esc(x.plain)}</span></span><span class="small muted">Tool's call: ${esc(t.rec.label)} · heuristic confidence ${esc(t.rec.conf)} · cutoff ${fmt(t.thrE.pct,2)}% from ${esc(t.thrE.src)}</span></div>
-    <p class="small muted">Confidence is heuristic, not a calibrated probability or validated identification. Interpret it with the settings and evidence limits.</p>
+    <div class="tk-verdict ${t.rec.cls}"><span class="lab"><span class="tipped" data-tip="v_${t.rec.cls}">${esc(x.plain)}</span></span><span class="small muted">Tool's call: ${esc(t.rec.label)} · evidence support ${esc(t.trust.level)} · cutoff ${fmt(t.thrE.pct,2)}% from ${esc(t.thrE.src)}</span></div>
+    ${trustHTML(t.trust)}
+    <p class="small muted">Evidence support rates how well these sequences support the tool's call, by eight stated rules. It is not a probability and not a ruling on species.</p>
     <p class="tk-next"><strong>Suggested next step:</strong> ${esc(x.next)}</p>
     <p class="small muted" style="margin:0">ITS differences alone cannot establish species boundaries. ${esc(countRule(t.opt))} The Report tab below has the full reasoning.</p>
   </div>`;
@@ -2137,7 +2263,7 @@ $('#takeaway').addEventListener('click',e=>{const g=e.target.dataset.calbuild;if
 $('#copyTake').addEventListener('click',async()=>{
   const t=takeawayData();if(!t||!t.dAB.length){log('Run the analysis and choose two groups first.','warn');return;}
   const x=takeawayText(t);
-  const txt=`${t.A} vs ${t.B}\n${x.head} ${x.sub}\n${x.items.map(i=>'- '+i[1]).join('\n')}${x.std?`\n${x.std.verdict}\n${x.std.lines.map(l=>'- '+l).join('\n')}`:''}\n${x.plain} (${t.rec.label}; heuristic confidence ${t.rec.conf}; cutoff ${fmt(t.thrE.pct,2)}% from ${t.thrE.src})\nConfidence is heuristic, not a calibrated probability or independent validation.\nNext step: ${x.next}`;
+  const txt=`${t.A} vs ${t.B}\n${x.head} ${x.sub}\n${x.items.map(i=>'- '+i[1]).join('\n')}${x.std?`\n${x.std.verdict}\n${x.std.lines.map(l=>'- '+l).join('\n')}`:''}\n${x.plain} (${t.rec.label}; evidence support ${t.trust.level}; cutoff ${fmt(t.thrE.pct,2)}% from ${t.thrE.src})\n${t.trust.checks.map(c=>`- ${c.name} (${c.level}): ${c.weak} ${c.next}`).join('\n')}\nEvidence support follows eight stated rules; it is not a probability or a species ruling.\nNext step: ${x.next}`;
   try{await navigator.clipboard.writeText(txt);$('#copyTake').textContent='Copied';setTimeout(()=>$('#copyTake').textContent='Copy summary',1500);}
   catch(e){log('Your browser blocked copying. Select the takeaway text and copy it by hand.','warn');}
 });
@@ -2204,9 +2330,9 @@ function renderMatrix(){
 
 function renderSites(){
   const an=state.analysis;if(!an){$('#siteTable').innerHTML='<tbody><tr><td class="muted">Run the analysis first.</td></tr></tbody>';return;}
-  const A=state.groupA,B=state.groupB,sites=variableSites(an.msa,an.groupsOf,A,B),f=$('#siteClass').value;
-  const show=sites.filter(s=>!f||(f==='fixed'&&s.cls==='fixed')||(f==='poly'&&/^poly/.test(s.cls))||(f==='other'&&s.cls==='other'));
-  const cl={fixed:'Fixed A–B',polyA:'Polymorphic in A',polyB:'Polymorphic in B',polyAB:'Polymorphic in both',other:'Other groups only'};
+  const A=state.groupA,B=state.groupB,sites=variableSites(an.msa,an.groupsOf,A,B,an.opt),f=$('#siteClass').value;
+  const show=sites.filter(s=>!f||(f==='fixed'&&s.cls==='fixed')||(f==='poly'&&/^poly/.test(s.cls))||(f==='other'&&(s.cls==='other'||s.cls==='uncovered')));
+  const cl={fixed:'Fixed A–B',polyA:'Polymorphic in A',polyB:'Polymorphic in B',polyAB:'Polymorphic in both',other:'Other groups only',uncovered:'Differs, but not every sequence covers it'};
   const fmtStates=e=>e?[...e.states.entries()].map(([c,n])=>`${c==='-'?'gap':c}×${n}`).join(' '):'<span class="muted">no coverage</span>';
   $('#siteTable').innerHTML=`<thead><tr>${TH('Alignment col.','alnCol',1)}${TH('Position in '+esc(an.items[an.msa.center].label),'centerPos',1)}${TH('Region','region')}${TH('Type','siteType')}${TH('Class','siteClass')}${TH(esc(A),'statesCol')}${TH(esc(B),'statesCol')}${TH('Other groups','statesCol')}</tr></thead><tbody>`+
   show.map(s=>{const others=[...s.by.entries()].filter(([g])=>g!==A&&g!==B).map(([g,e])=>`${esc(g)}: ${fmtStates(e)}`).join('; ');
@@ -2219,7 +2345,7 @@ let alnCols=[],alnRows=[],selCol=null;
 function renderAln(){
   alnDirty=false;const an=state.analysis;
   if(!an){$('#aln').innerHTML='<div class="r" style="padding:12px" ><span class="muted">Run the analysis first.</span></div>';return;}
-  const A=state.groupA,B=state.groupB,sites=variableSites(an.msa,an.groupsOf,A,B),siteMap=new Map(sites.map(s=>[s.col,s]));
+  const A=state.groupA,B=state.groupB,sites=variableSites(an.msa,an.groupsOf,A,B,an.opt),siteMap=new Map(sites.map(s=>[s.col,s]));
   const L=an.msa.rows[0].length;
   alnCols=$('#alnVarOnly').checked?sites.map(s=>s.col):Array.from({length:L},(_,i)=>i);
   alnRows=an.items.map((s,k)=>({k,s})).filter(r=>!$('#alnABOnly').checked||r.s.group===A||r.s.group===B);
@@ -2284,14 +2410,14 @@ $('#panel-export').addEventListener('click',e=>{
   if(k==='obs')download(`its_sequences_${stamp}.csv`,csv([['id','label','group','source','sequencing_technology','sequencing_technology_raw','url','included','exclusion_note','taxon','observer_taxon','place','lat','lng','date','observer','length','ITS1_len','5.8S_len','ITS2_len','N_pct','ambiguity_codes','reverse_complemented','qc_flags','other_loci','vouchers','genbank_status'],...state.seqs.map(s=>{const r=s.regions,m=s.meta;return[s.key||s.id,s.label,s.group,s.source,s.tech,m.seqTech||'',s.url,s.include,s.reason,m.taxon,m.observerTaxon,m.place,m.lat,m.lng,m.date,m.observer,s.qc.len,rlen(r,'its1Start','s58Start'),rlen(r,'s58Start','its2Start'),rlen(r,'its2Start','its2End'),s.qc.npct.toFixed(2),s.qc.amb,s.rc,s.qc.flags.map(f=>f[1]).join('; '),(m.otherLoci||[]).join('; '),(m.vouchers||[]).join('; '),m.gbStatusLabel||''];})]),'text/csv');
   if(k==='pairs'&&need())download(`its_pairs_${stamp}.csv`,csv([['seq1','group1','tech1','seq2','group2','tech2','relation','pct_difference','pct_identity','k2p_pct','substitutions','transitions','transversions','indel_events','indel_bases','homopolymer_indels','ambiguous_positions','compared_positions','ITS1_pct','5.8S_pct','ITS2_pct'],...an.pairs.map(p=>{const a=an.items[p.i],b=an.items[p.j],R=p.res,rp=r=>R.reg[r].L?(100*R.reg[r].d/R.reg[r].L).toFixed(3):'';return[a.label,a.group,a.tech,b.label,b.group,b.tech,REL_LABEL[pairRel(an,p)],fmt(R.pct,3),fmt(100-R.pct,3),fmt(R.k2p,3),R.subs,R.ts,R.tv,R.indelEvents,R.indelLen,R.hp,R.amb,R.L,rp('ITS1'),rp('5.8S'),rp('ITS2')];})]),'text/csv');
   if(k==='matrix'&&need()){const M=distMatrix();download(`its_distance_matrix_${stamp}.csv`,csv([[`${metricShort(an.opt)} % (${an.opt.indelMode} indels, ambiguity ${an.opt.ambMode}${an.opt.ignoreHP?', homopolymer indels skipped':''}${an.opt.trim?', trimmed':''})`,...an.items.map(s=>`${s.label} [${s.group}]`)],...an.items.map((s,i)=>[`${s.label} [${s.group}]`,...M[i].map((v,j)=>i===j?0:fmt(v,3))])]),'text/csv');}
-  if(k==='sites'&&need()){const A=state.groupA,B=state.groupB,ss=variableSites(an.msa,an.groupsOf,A,B),fs=e=>e?[...e.states.entries()].map(([c,n])=>`${c}x${n}`).join(' '):'';download(`its_variable_sites_${stamp}.csv`,csv([['alignment_col','center_pos','region','type','class',`${A}`,`${B}`,'other_groups'],...ss.map(s=>[s.col+1,s.pos??'ins',s.region,s.isIndel?'indel':'substitution',s.cls,fs(s.by.get(A)),fs(s.by.get(B)),[...s.by.entries()].filter(([g])=>g!==A&&g!==B).map(([g,e])=>`${g}: ${fs(e)}`).join('; ')])]),'text/csv');}
+  if(k==='sites'&&need()){const A=state.groupA,B=state.groupB,ss=variableSites(an.msa,an.groupsOf,A,B,an.opt),fs=e=>e?[...e.states.entries()].map(([c,n])=>`${c}x${n}`).join(' '):'';download(`its_variable_sites_${stamp}.csv`,csv([['alignment_col','center_pos','region','type','class',`${A}`,`${B}`,'other_groups'],...ss.map(s=>[s.col+1,s.pos??'ins',s.region,s.isIndel?'indel':'substitution',s.cls,fs(s.by.get(A)),fs(s.by.get(B)),[...s.by.entries()].filter(([g])=>g!==A&&g!==B).map(([g,e])=>`${g}: ${fs(e)}`).join('; ')])]),'text/csv');}
   if(k==='fasta')download(`its_unaligned_${stamp}.fasta`,state.seqs.filter(s=>s.include).map(s=>`>${fastaName(s)}\n${s.seq.match(/.{1,70}/g).join('\n')}`).join('\n')+'\n');
   if(k==='afasta'&&need())download(`its_aligned_${stamp}.fasta`,an.items.map((s,i)=>`>${fastaName(s)}\n${an.msa.rows[i].replace(/\./g,'-').match(/.{1,70}/g).join('\n')}`).join('\n')+'\n');
   if(k==='report'&&need()){const css=document.querySelector('style').outerHTML;download(`its_report_${safe(state.groupA)}_vs_${safe(state.groupB)}.html`,`<!doctype html><html><head><meta charset="utf-8"><title>ITS report: ${esc(state.groupA)} vs ${esc(state.groupB)}</title>${css}</head><body style="padding:24px"><div class="report">${buildReport(true)}</div></body></html>`,'text/html');}
 });
 $('#printBtn').addEventListener('click',()=>{$('#resTabs button[data-tab=report]').click();setTimeout(()=>window.print(),100);});
 // Update this ID when releasing changes to the comparator. Session format version is separate.
-const COMPARATOR_BUILD='2026-12-03.1';
+const COMPARATOR_BUILD='2026-12-03.2';
 $('#saveSession').addEventListener('click',()=>{
   const data={version:1,comparatorBuild:COMPARATOR_BUILD,saved:new Date().toISOString(),settings:readSettings(),groupA:state.groupA,groupB:state.groupB,notes:state.notes,cal:state.cal,
     seqs:state.seqs.map(s=>({key:s.key,source:s.source,label:s.label,url:s.url,group:s.group,baseGroup:s.baseGroup,hapBase:s.hapBase,hap:s.hap,hapN:s.hapN,pick:s.pick,pickBase:s.pickBase,trimTag:s.trimTag,prevReason:s.prevReason,meta:s.meta,include:s.include,reason:s.reason,seq:s.seq}))};
@@ -2511,7 +2637,7 @@ function inatComment(fmtMd,full){
     for(const p of an.pairs){const a=an.items[p.i],c=an.items[p.j],r=p.res;if(!r.L)continue;
       const ty=tid.has(a.id)?a:tid.has(c.id)?c:null,ot=ty===a?c:a;if(!ty||tid.has(ot.id)||ot.group===ty.group)continue;
       if(!best||r.d<best.d)best={d:r.d,pct:r.pct,ty,ot};}
-    if(best)li(`Closest type sequence: ${best.ty.label} is ${best.d===0?'identical to':`${nBases(best.d)} (${fmt(best.pct,1)}%) from`} ${best.ot.label}.`);
+    if(best)li(`Closest type sequence: ${best.ty.label} is ${best.d===0?'identical to':`${nDiff(best.d)} (${fmt(best.pct,1)}% p-distance) from`} ${best.ot.label}.`);
   }else li('No type sequence was included, so the name on side B is not anchored to its type.');
   const cav=x.items.filter(k=>k[0]==='warn'&&!/type sequence|groups overlap|None of the differences/i.test(k[1])).map(k=>k[1]);if(cav.length&&!one)cav.slice(0,2).forEach(c=>li(`Caution: ${c}`));
   L.push('');L.push(`${b('Suggested next step:')} ${x.next}`);
@@ -2519,9 +2645,9 @@ function inatComment(fmtMd,full){
   L.push('');L.push(b('Sequences compared'));li(listSide('A',t.itA));li(listSide('B',t.itB));
   if(full){const o=t.opt;L.push('');L.push(b('Methods'));
     li(`Pairwise alignment (affine gaps, free end gaps), ${o.metric==='k2p'?'K2P distance':'p-distance'}; indels counted ${o.indelMode==='events'?'once per event':o.indelMode==='bases'?'once per base':'not at all'}; ${o.ignoreHP?'homopolymer-length indels ignored':'homopolymer indels counted'}; ambiguity codes ${o.ambMode==='compatible'?'matched where compatible':o.ambMode==='mismatch'?'counted as differences':'ignored'}; ${o.trim?'trimmed to ITS1–5.8S–ITS2':'whole reads'}.`);
-    li(`Recommendation: ${t.rec.label} (heuristic confidence ${t.rec.conf}; cutoff ${fmt(t.thrE.pct,2)}% from ${t.thrE.src}).`);
+    li(`Recommendation: ${t.rec.label} (evidence support ${t.trust.level}; cutoff ${fmt(t.thrE.pct,2)}% from ${t.thrE.src}).`);
     const techA=[...new Set(t.itA.map(s=>s.tech))].join(', '),techB=[...new Set(t.itB.map(s=>s.tech))].join(', ');li(`Sequencing: A ${techA}; B ${techB}.`);}
-  L.push('Confidence is heuristic, not a calibrated probability or independent scientific validation.');
+  L.push(`Evidence support: ${t.trust.level}${t.trust.checks.length?` (${t.trust.checks.slice(0,2).map(c=>c.name.toLowerCase()).join(', ')})`:''}. It follows stated rules; it is not a probability.`);
   L.push('');L.push(i(`ITS similarity alone does not establish species identity. Compared with the MycoView ITS Bin Comparator, ${(d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`)(new Date())}: ${TOOL_URL}`));
   return L.join('\n');
 }
@@ -2985,7 +3111,7 @@ const TIPS={
  withinB:'Distances between pairs of sequences inside group B, using the distance chosen in Settings. The large figure is the lowest to highest pair; below it the mean and median over all those pairs.',
  AvB:'Distances between every A sequence and every B sequence, using the distance chosen in Settings. The large figure is the closest to the farthest pair; below it the mean and median over all A–B pairs.',
  gap:'The closest A–B pair minus the most different pair inside either group, in percentage points of the chosen distance. Positive means no A–B pair is as close as the most different pair within a group; negative means they overlap. A group with one sequence contributes no within-group pairs.',
- fixed:'Positions where every A sequence has one base and every B sequence has a different one. These are the strongest ITS evidence that two groups are separate.',
+ fixed:'Positions where every A sequence has one base and every B sequence a different one, counted under your settings: each indel counts once, homopolymer indels are skipped when you skip them, and a position counts only if every sequence in both groups has data there. The strongest ITS evidence that two groups differ.',
  polymorphic:'Positions that vary inside a group. They show normal variation, so they count for less than fixed differences.',
  variable:'A position where not all sequences agree, but it does not cleanly separate A from B.',
  histogram:'Each bar counts pairs whose distance (the one chosen in Settings) falls in that bin; a bin includes its lower edge and runs up to, but not including, its upper edge. Green bars are pairs within a group, brown bars are A vs B pairs. A clear space between them is a barcode gap.',
@@ -2993,7 +3119,7 @@ const TIPS={
  histBetween:'Pairs with one sequence from A and one from B.',
  techPair:'Which methods were used to read the two sequences in each pair.',
  indelPerPair:'Average (mean) number of indel events per pair, counting every event, including homopolymer indels that the distance may skip. If mixed-method pairs have more, the method may be adding false gaps.',
- confidence:'A heuristic description based on sample size and separation under the selected settings. It is not a calibrated probability or independent scientific validation.',
+ confidence:'How well these sequences support the tool\'s call, set by the weakest of eight rules: sequences per group, verified type material, ITS coverage, read technology, sensitivity to settings, outliers, the genus standard, and whether the call holds when sequences are left out or resampled. Strong, Moderate, Weak, or Not assessable. Each weakness comes with a step that would raise it. Not a probability and not a ruling on species.',
  v_conspecific:'ITS gives no sign the groups differ more than individuals within one species do. Merging is worth considering.',
  v_distinct:'The sampled groups show a barcode gap and meet the selected distance and fixed-difference thresholds.',
  v_ambiguous:'ITS alone does not settle it. More sequences, type material, or a second gene (TEF1, RPB2) would help.',

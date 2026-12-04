@@ -2116,8 +2116,10 @@ function resolveCall(an,A,B,opt,thrE,rec){
   const std=thrE.std?stdAB(an,A,B):null,stdMap=std?new Map(std.map(x=>[Math.min(x.i,x.j)+','+Math.max(x.i,x.j),x.pct])):null,stdOf=stdMap?(i,j)=>stdMap.get(i+','+j):null;
   let out=applyCoverageRule(an,ia,ib,resOf,rec);
   const bad=k=>an.items[k].qc.bad,ga=ia.filter(k=>!bad(k)),gb=ib.filter(k=>!bad(k));
-  if(out.cls==='conspecific'&&(!ga.length||!gb.length)){const g=!ga.length?A:B;
-    return Object.assign({},out,{label:'Ambiguous: needs more data',cls:'ambiguous',evidence:[...out.evidence,`Every sequence in ${g} is a partial read (no 5.8S found), so ITS not separating the groups may come from the missing region; the call is left open. Add a full-length ITS sequence for ${g}.`]});}
+  if(out.cls==='conspecific'&&(!ga.length||!gb.length)){const g=!ga.length?A:B,gi=!ga.length?ia:ib,ks=gi.map(k=>partialKind(an.items[k].regions)),sp=ks.every(x=>x==='ITS1')?'ITS1':ks.every(x=>x==='ITS2')?'ITS2':'';
+    // 2026-12-04 (Donn): a single spacer can delimit species, so the call stands; but no difference in one spacer says nothing about the other, so the label says which spacer it rests on.
+    if(sp)return Object.assign({},out,{label:`ITS does not separate the sampled groups (over ${sp} only)`,spacerOnly:sp,evidence:[...out.evidence,`Every sequence in ${g} covers ${sp} only, so this call rests on ${sp}. ${sp==='ITS1'?'ITS2':'ITS1'} was not compared and may differ; add a full-length ITS sequence for ${g} to check.`]});
+    return Object.assign({},out,{label:'Ambiguous: needs more data',cls:'ambiguous',evidence:[...out.evidence,`No sequence in ${g} has a recognisable ITS region (no 5.8S found), so the call is left open.`]});}
   if(out.cls!=='quality'&&out.cls!=='ambiguous'&&(ga.length<ia.length||gb.length<ib.length)&&ga.length&&gb.length){
     const c2=callFrom(an,A,B,opt,thrE,ga,gb,resOf,stdOf);
     if(c2.cls!==out.cls){const n=ia.length+ib.length-ga.length-gb.length;
@@ -2183,10 +2185,10 @@ function trustRating(an,A,B,thrE,rec){
     if(!cal)cap(7,'Genus standard','Moderate','The call rests on a fixed cutoff; no genus standard has been built.','Build the genus standard (Calibrate against known species).');
     else if(cal.nSp<10||cal.gapOf<3)cap(7,'Genus standard','Moderate',`The ${cal.genus} standard rests on ${cal.nSp} species, ${cal.gapOf} with two or more sequences.`,'Rebuild the standard with more species or more sequences per species.');
     else if(!thrE.std)cap(7,'Genus standard','Moderate','A genus standard exists but the fixed cutoff was used.','Choose “Genus standard” as the cutoff, with trimming on.');}
-  // 9 (2026-12-04, approved): a 'does not separate' call is Weak unless a genus standard shows >= 80% of its species with a
-  // barcode gap. In the benchmark (Hebeloma, Russula, Laetiporus) such calls were right 39 of 64 times whatever the other checks said.
-  if(rec.cls==='conspecific'){const cal=calFor(genusForComparison(A,B,an)),gf=cal&&cal.gapOf?cal.gapN/cal.gapOf:NaN;
-    if(!(gf>=0.8))cap(9,'ITS resolution in the genus','Weak',cal?`Only ${cal.gapN} of ${cal.gapOf} species in the ${cal.genus} standard show a barcode gap, so ITS often fails to separate accepted species in this genus.`:'No genus standard shows whether ITS separates species in this genus; in some genera accepted species share identical ITS.',cal?'Check a second gene (TEF1, RPB2) before treating the groups as one species.':'Build the genus standard, and check a second gene (TEF1, RPB2) before treating the groups as one species.');}
+  // 9 (2026-12-04, Donn): a 'does not separate' call is never rated above Weak. In the benchmark (Hebeloma, Russula, Laetiporus) such calls were
+  // right about half the time whatever the other checks said, and a genus-wide standard cannot show that ITS resolves a given section or clade.
+  if(rec.cls==='conspecific'){const cal=calFor(genusForComparison(A,B,an));
+    cap(9,'ITS resolution','Weak',`ITS not separating two groups is weak evidence that they are one species: in some genera and sections accepted species share identical ITS.${cal&&cal.gapOf?` In the ${cal.genus} standard, ${cal.gapN} of ${cal.gapOf} species show a barcode gap; that is a genus-wide figure and says little about a single section or clade.`:''}`,'Check morphology and a second gene (TEF1, RPB2) before treating the groups as one species.');}
   // 8. stability: leave-one-out and bootstrap (starting values: 95% and 80%)
   if(nIA<2||nIB<2)cap(8,'Stability','Weak','Stability cannot be tested: a group has one sequence, so dropping or resampling it leaves nothing to compare.','Add sequences to the single-sequence group.');
   else{const same=loo.filter(x=>x&&x.c.cls===rec.cls).length,looN=loo.filter(Boolean).length;
@@ -3177,7 +3179,7 @@ const TIPS={
  histBetween:'Pairs with one sequence from A and one from B.',
  techPair:'Which methods were used to read the two sequences in each pair.',
  indelPerPair:'Average (mean) number of indel events per pair, counting every event, including homopolymer indels that the distance may skip. If mixed-method pairs have more, the method may be adding false gaps.',
- confidence:'How well these sequences support the tool\'s call, set by the weakest of nine rules: sequences per group, verified name-bearing type material, ITS coverage, read technology, sensitivity to settings, outliers, the genus standard, whether the call holds when sequences are left out or resampled, and, for a \'does not separate\' call, whether ITS separates species in this genus at all (a genus standard with at least 80% of species showing a barcode gap). Strong, Moderate, Weak, or Not assessable. Each weakness comes with a step that would raise it. It measures sampling and robustness, not whether ITS can tell species apart in this genus: a Strong rating does not make a \'does not separate\' call more likely to be right. Not a probability and not a ruling on species.',
+ confidence:'How well these sequences support the tool\'s call, set by the weakest of nine rules: sequences per group, verified name-bearing type material, ITS coverage, read technology, sensitivity to settings, outliers, the genus standard, whether the call holds when sequences are left out or resampled, and, for a \'does not separate\' call, a fixed cap at Weak, because ITS cannot show that two groups are one species. Strong, Moderate, Weak, or Not assessable. Each weakness comes with a step that would raise it. It measures sampling and robustness, not whether ITS can tell species apart in this genus: a Strong rating does not make a \'does not separate\' call more likely to be right. Not a probability and not a ruling on species.',
  v_conspecific:'In this sample, ITS does not tell these groups apart. That fits one species, but in some genera accepted species share identical ITS, so this is not evidence that the groups are the same species. Check morphology and a second gene before merging anything.',
  v_distinct:'The sampled groups show a barcode gap and meet the selected distance and fixed-difference thresholds.',
  v_ambiguous:'ITS alone does not settle it. More sequences, type material, or a second gene (TEF1, RPB2) would help.',

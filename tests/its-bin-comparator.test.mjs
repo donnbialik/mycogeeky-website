@@ -247,11 +247,13 @@ test('a partial read is never the centre of the alignment', async () => {
     assert.notEqual(P.ev(`state.analysis.items[${c}].work.length`), F4.partial.length);
   });
 });
-test('"does not separate" is left open when one group is all partial reads, and is never above Weak without a genus standard', async () => {
+test('"does not separate" from a group of ITS2-only reads says it rests on ITS2, and "does not separate" is never above Weak', async () => {
   await withPage({ A: 'x', B: 'y', seqs: [...seqsOf('x', ['partial', 'partial']), ...seqsOf('y', ['base', 'ts1'])] }, {}, async P => {
     assert.equal(P.ev("partialKind(state.analysis.items[0].regions)"), 'ITS2');
-    assert.equal(P.t.rec.cls, 'ambiguous');
-    assert.ok(P.t.rec.evidence.some(e => /partial read/.test(e)));
+    assert.equal(P.t.rec.cls, 'conspecific');
+    assert.match(P.t.rec.label, /over ITS2 only/);
+    assert.ok(P.t.rec.evidence.some(e => /ITS1 was not compared/.test(e)));
+    assert.equal(P.t.trust.level, 'Weak');
   });
   await withPage({ A: 'x', B: 'y', seqs: [...seqsOf('x', ['base', 'ts1', 'hp1']), ...seqsOf('y', ['base', 'tv1', 'ambY'])] }, {}, async P => {
     assert.equal(P.t.rec.cls, 'conspecific');

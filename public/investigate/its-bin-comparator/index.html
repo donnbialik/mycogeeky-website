@@ -795,7 +795,7 @@ function compareAln(ra,rb,A,B,opt){
   const len=ra.length;let fa=-1,fb=-1,la=-1,lb=-1;
   for(let c=0;c<len;c++){if(ra[c]!=='-'){if(fa<0)fa=c;la=c;}if(rb[c]!=='-'){if(fb<0)fb=c;lb=c;}}
   const st=Math.max(fa,fb),en=Math.min(la,lb),reg=emptyReg();
-  const out={L:0,d:0,subs:0,ts:0,tv:0,Lsub:0,amb:0,nCols:0,indelEvents:0,indelLen:0,hp:0,overlap:Math.max(0,en-st+1),reg};
+  const out={L:0,d:0,subs:0,ts:0,tv:0,Lsub:0,amb:0,ambD:0,indD:0,nCols:0,indelEvents:0,indelLen:0,hp:0,overlap:Math.max(0,en-st+1),reg};
   if(fa<0||fb<0||en<st){out.pct=NaN;out.k2p=NaN;return out;}
   let pa=0,pb=0;for(let c=0;c<st;c++){if(ra[c]!=='-')pa++;if(rb[c]!=='-')pb++;}
   let run=null;
@@ -809,7 +809,7 @@ function compareAln(ra,rb,A,B,opt){
     const g=reg[run.region];
     if(!(hp&&opt.ignoreHP)){
       const add=opt.indelMode==='events'?1:opt.indelMode==='bases'?str.length:0;
-      out.d+=add;out.L+=add;g.d+=add;g.L+=add;
+      out.d+=add;out.L+=add;out.indD+=add;g.d+=add;g.L+=add;
     }
     g.indels++;
     run=null;
@@ -834,7 +834,7 @@ function compareAln(ra,rb,A,B,opt){
       if(opt.ambMode==='ignore')continue;
       out.L++;g.L++;
       const diff=opt.ambMode==='compatible'?!compat(x,y):x!==y;
-      if(diff){out.d++;g.d++;}
+      if(diff){out.d++;out.ambD++;g.d++;}
     }
   }
   closeRun();
@@ -979,9 +979,10 @@ function qc(s){
 /* Type sequences GenBank does not flag as type, documented in the literature. Applied wherever the accession enters the tool
    (GenBank fetch, pasted FASTA, type finder). Add entries as they are confirmed: accession without version. */
 const CURATED_TYPES={
-  AY450349:{kind:'neotype',taxon:'Pleurotus pulmonarius',specimen:'TENN-F-050539 (TENN 50539), Sweden',
-    ref:'Petersen & Hughes (1993) Sydowia 45: 139–152',
-    note:'Neotype of Pleurotus pulmonarius (Petersen & Hughes 1993), TENN-F-050539 from Sweden. GenBank does not label it as type. The record also spans part of 18S and 28S, so BLAST ranks it low against ITS-only reads.'},
+  // 2026-12-03 audit: AY450349 (TENN 50539, culture 4203, Sweden) was listed here as the neotype of Pleurotus pulmonarius. It is not one.
+  // Petersen & Hughes (1993, Sydowia 45: 147) say the collection "cannot serve as a neotype, but is designated as a 'representative
+  // specimen'", because it grew on Fraxinus rather than Betula. A representative specimen has no standing as type material, so the
+  // entry is removed. It remains a well-documented vouchered reference (TENN 50539) and is treated like any vouchered sequence.
 };
 const accBase=a=>String(a||'').split('.')[0].toUpperCase();
 function curatedFor(text){
@@ -1472,7 +1473,7 @@ function renderResults(){
 }
 let alnDirty=true;
 
-function histogramSVG(intra,inter){
+function histogramSVG(intra,inter,mu){
   if(!intra.length&&!inter.length)return'';
   const all=[...intra,...inter],mx=Math.max(1,Math.ceil(Math.max(...all)*2)/2+0.5),bw=mx>8?0.5:0.25,nb=Math.ceil(mx/bw);
   const hi=new Array(nb).fill(0),he=new Array(nb).fill(0);
@@ -1482,12 +1483,12 @@ function histogramSVG(intra,inter){
   let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" role="img" aria-label="Barcode gap histogram">`;
   for(let t=0;t<=ymax;t+=Math.max(1,Math.ceil(ymax/4))){s+=`<line x1="${ml}" x2="${W-mr}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${ml-6}" y="${y(t)+4}" text-anchor="end">${t}</text>`;}
   for(let b=0;b<nb;b++){
-    if(hi[b])s+=`<rect x="${ml+b*cw+1}" y="${y(hi[b])}" width="${cw/2-1}" height="${ph*hi[b]/ymax}" fill="var(--accent)"><title>Within groups ${(b*bw).toFixed(2)}–${((b+1)*bw).toFixed(2)}%: ${hi[b]} pairs</title></rect>`;
-    if(he[b])s+=`<rect x="${ml+b*cw+cw/2}" y="${y(he[b])}" width="${cw/2-1}" height="${ph*he[b]/ymax}" fill="var(--spore)"><title>A vs B ${(b*bw).toFixed(2)}–${((b+1)*bw).toFixed(2)}%: ${he[b]} pairs</title></rect>`;
+    if(hi[b])s+=`<rect x="${ml+b*cw+1}" y="${y(hi[b])}" width="${cw/2-1}" height="${ph*hi[b]/ymax}" fill="var(--accent)"><title>Within groups ${(b*bw).toFixed(2)}% to under ${((b+1)*bw).toFixed(2)}%: ${hi[b]} pairs</title></rect>`;
+    if(he[b])s+=`<rect x="${ml+b*cw+cw/2}" y="${y(he[b])}" width="${cw/2-1}" height="${ph*he[b]/ymax}" fill="var(--spore)"><title>A vs B ${(b*bw).toFixed(2)}% to under ${((b+1)*bw).toFixed(2)}%: ${he[b]} pairs</title></rect>`;
   }
   const step=mx>8?2:mx>4?1:0.5;
   for(let t=0;t<=mx+1e-9;t+=step)s+=`<text x="${x(t)}" y="${H-12}" text-anchor="middle">${t}</text>`;
-  s+=`<line x1="${ml}" x2="${W-mr}" y1="${mt+ph}" y2="${mt+ph}" stroke="var(--muted)"/><text x="${ml+pw/2}" y="${H}" text-anchor="middle">% distance</text></svg>`;
+  s+=`<line x1="${ml}" x2="${W-mr}" y1="${mt+ph}" y2="${mt+ph}" stroke="var(--muted)"/><text x="${ml+pw/2}" y="${H}" text-anchor="middle">${mu||'p-distance'}, % (pairs per bin)</text></svg>`;
   return s+`<div class="legend"><span data-tip="histWithin"><span class="sw" style="background:var(--accent)"></span>Within A and within B</span><span data-tip="histBetween"><span class="sw" style="background:var(--spore)"></span>A vs B</span></div>`;
 }
 
@@ -1525,6 +1526,8 @@ function buildReport(forExport){
   else calibHTML=`<p class="muted">Load ITS for several other described species in the genus (GenBank, genus-wide search) to compare this distance with distances between accepted species.</p>`;
   const stat=(k,v,s,t)=>`<div class="stat"><span class="k"${t?` data-tip="${t}"`:''}><span class="${t?'tipped':''}">${k}</span></span><span class="v">${v}</span><span class="s">${s||''}</span></div>`;
   const rng=x=>x.n?`${fmt(x.min)}–${fmt(x.max)}%`:'–';
+  const mu=metricShort(opt),ctr=x=>`mean ${fmt(x.mean)}%, median ${fmt(median(x.vals))}%, ${x.n} pair${x.n===1?'':'s'}`;
+  sA.vals=st.intraA;sB.vals=st.intraB;sX.vals=st.inter;
   // sequencing technology breakdown
   const techCount=g=>{const c={};an.items.filter(s=>s.group===g).forEach(s=>c[s.tech]=(c[s.tech]||0)+1);return Object.entries(c).map(([k,v])=>`${v} ${k}`).join(', ');};
   const combos={};
@@ -1547,7 +1550,7 @@ function buildReport(forExport){
     <div class="tablewrap" style="max-height:none"><table><thead><tr>${TH('Technology pair','techPair')}${TH('Within A','withinA',1)}${TH('Within B','withinB',1)}${TH('A vs B','AvB',1)}${TH('Indel events per pair','indelPerPair',1)}${TH('Homopolymer indels per pair','hp',1)}</tr></thead><tbody>
     ${techKeys.map(k=>{const c=combos[k];return`<tr><td>${esc(k)}</td><td class="num">${cellD(c.AA)}</td><td class="num">${cellD(c.BB)}</td><td class="num">${cellD(c.AB)}</td><td class="num">${fmt(mean(c.ind),1)}</td><td class="num">${fmt(mean(c.hp),1)}</td></tr>`;}).join('')}
     </tbody></table></div>
-    <p class="small">Mean distance, with the number of pairs in brackets.${Number.isFinite(sameInd)&&Number.isFinite(mixInd)?` Pairs sequenced the same way average ${fmt(sameInd,1)} indel events (${fmt(sameHP,1)} in homopolymers). Mixed pairs average ${fmt(mixInd,1)} (${fmt(mixHP,1)} in homopolymers).${mixInd>sameInd+0.5?' Mixed pairs carry noticeably more indels, so some of the A–B difference may come from the sequencing method rather than the fungi. Try the comparison with one technology only.':''}`:''}</p></section>`;
+    <p class="small">Mean ${mu} (%), with the number of pairs in brackets.${Number.isFinite(sameInd)&&Number.isFinite(mixInd)?` Pairs sequenced the same way average ${fmt(sameInd,1)} indel events (${fmt(sameHP,1)} in homopolymers). Mixed pairs average ${fmt(mixInd,1)} (${fmt(mixHP,1)} in homopolymers).${mixInd>sameInd+0.5?' Mixed pairs carry noticeably more indels, so some of the A–B difference may come from the sequencing method rather than the fungi. Try the comparison with one technology only.':''}`:''}</p></section>`;
   }
   return `
   <section><div class="card-head"><h2>${esc(A)} vs ${esc(B)}</h2><span class="small muted">ITS Bin Comparator build ${COMPARATOR_BUILD} · ${new Date().toLocaleDateString()} · ${metricName}</span></div>
@@ -1557,13 +1560,13 @@ function buildReport(forExport){
   <span class="small muted">Decision support from ITS alone. It is not a taxonomic ruling; morphology, ecology and other loci decide.</span></div></section>
   <section><div class="stats">
     ${stat('Sequences',`${itA.length} / ${itB.length}`,'A / B, included','nSeq')}
-    ${stat('Within A',rng(sA),sA.n?`mean ${fmt(sA.mean)}%, ${sA.n} pairs`:'single sequence','withinA')}
-    ${stat('Within B',rng(sB),sB.n?`mean ${fmt(sB.mean)}%, ${sB.n} pairs`:'single sequence','withinB')}
-    ${stat('A vs B',rng(sX),sX.n?`mean ${fmt(sX.mean)}%, ${sX.n} pairs`:'','AvB')}
-    ${stat('Barcode gap',Number.isFinite(rec.gap)?`${rec.gap>0?'+':''}${fmt(rec.gap)} pts`:'–','closest A–B minus widest within-group','gap')}
+    ${stat(`Within A, ${mu} (min–max)`,rng(sA),sA.n?ctr(sA):'single sequence: not measurable','withinA')}
+    ${stat(`Within B, ${mu} (min–max)`,rng(sB),sB.n?ctr(sB):'single sequence: not measurable','withinB')}
+    ${stat(`A vs B, ${mu} (min–max)`,rng(sX),sX.n?ctr(sX):'','AvB')}
+    ${stat('Barcode gap',Number.isFinite(rec.gap)?`${rec.gap>0?'+':''}${fmt(rec.gap)} pts`:'–',`closest A–B pair minus most different within-group pair, ${mu}, percentage points`,'gap')}
     ${stat('Fixed differences',fx.total,`${fx.subs} substitutions, ${fx.indelEvents} indel events`,'fixed')}
-  </div></section>
-  <section><h3><span class="tipped" data-tip="histogram">Distance distribution</span></h3>${histogramSVG([...st.intraA,...st.intraB],st.inter)}</section>
+  </div><p class="small muted">Distance: ${esc(metricLong(opt))}. ${esc(countRule(opt))} Every percentage above is over all pairs in that set; the large figure is the lowest to highest pair.</p></section>
+  <section><h3><span class="tipped" data-tip="histogram">Distance distribution</span></h3>${histogramSVG([...st.intraA,...st.intraB],st.inter,mu)}</section>
   ${techHTML}
   <section><h3>Where the differences fall</h3>
     <div class="tablewrap" style="max-height:none"><table><thead><tr>${TH('Region','region')}${TH('Fixed A–B differences','fixed',1)}<th>What it means</th></tr></thead><tbody>
@@ -1588,7 +1591,8 @@ function buildReport(forExport){
   </section>
   ${(()=>{const cal=calFor(genusForComparison(A,B,an));if(!cal)return'';const pp=an.pairs.filter(p=>{const gi=an.items[p.i].group,gj=an.items[p.j].group;return(gi===A&&gj===B)||(gi===B&&gj===A);}).map(p=>p.res).filter(r=>Number.isFinite(r.pct));if(!pp.length)return'';
     const pair={min:Math.min(...pp.map(r=>r.pct)),max:Math.max(...pp.map(r=>r.pct)),med:median(pp.map(r=>r.pct)),L:median(pp.map(r=>r.L)),taxa:calTaxa(an.items.filter(s=>s.group===A||s.group===B),[A,B])},x=calSentences(cal,pair);
-    return`<section><h3>Against the ${esc(cal.genus)} ITS standard</h3>${calGaugeSVG(cal,pair)}<p><strong>${esc(x.verdict)}</strong></p><ul>${x.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><p class="small muted">Standard built ${new Date(cal.built).toLocaleDateString()} from GenBank${cal.opts.useINat?' and iNaturalist':''}; distances use p-distance over ITS1–5.8S–ITS2 with each gap counted once and homopolymer gaps skipped.</p></section>`;})()}
+    const same=opt.trim&&opt.ambMode==='compatible'&&opt.indelMode==='events'&&opt.ignoreHP;
+    return`<section><h3>Against the ${esc(cal.genus)} ITS standard</h3>${calGaugeSVG(cal,pair)}<p><strong>${esc(x.verdict)}</strong></p><ul>${x.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><p class="small muted">Standard built ${new Date(cal.built).toLocaleDateString()} from GenBank${cal.opts.useINat?' and iNaturalist':''}; the standard's distances are p-distances over ITS1–5.8S–ITS2 with each gap counted once, homopolymer gaps skipped and ambiguity codes matched if compatible. This pair's figures are p-distances under your settings${same?', which match the standard\'s':', which differ from the standard\'s, so the two are not strictly comparable'}.</p></section>`;})()}
   <section><h3>Data used</h3>
     <p class="small">A: ${esc(srcs(A))}. B: ${esc(srcs(B))}. Excluded: ${excluded.length?excluded.map(s=>`${esc(s.label)}${s.reason?` (${esc(s.reason)})`:''}`).join(', '):'none'}. Sequences flagged for missing 5.8S: ${qcBad}. Settings: indels ${opt.indelMode==='events'?'one per event':opt.indelMode==='bases'?'one per base':'not counted'}, ${opt.trim?'trimmed to ITS1–5.8S–ITS2':'full length'}, cutoff ${fmt(thrE.pct,2)}% (from ${esc(thrE.src)}), ${opt.minFixed} fixed differences to call distinct.</p>
   </section>
@@ -1944,7 +1948,7 @@ function calSentences(cal,pair){
   else if(cal.intra.n&&pair.max<=cal.intra.p95){cls='conspecific';verdict=`Against the ${cal.genus} standard this is within the differences seen inside most sequenced ${cal.genus} species.`;}
   else{cls='ambiguous';verdict=`Against the ${cal.genus} standard this sits in the grey zone between within-species and between-species differences.`;}
   out.splice(0,0,...calOwnLines(cal,pair));out.push(note);
-  out.unshift(`This pair differs by about ${fmt(pair.med,2)}% (~${Math.round(pair.med*pair.L/100)} bases). ${below===0?`That is smaller than the closest-relative distance of every ${cal.genus} species measured.`:below>=100?`That is larger than the closest-relative distance of every ${cal.genus} species measured.`:`${below}% of ${cal.genus} species are closer than this to their nearest relative.`}`);
+  out.unshift(`This pair's median A–B p-distance is ${fmt(pair.med,2)}% (about ${Math.round(pair.med*pair.L/100)} differences over a median of ${Math.round(pair.L)} compared positions). ${below===0?`That is smaller than the closest-relative distance of every ${cal.genus} species measured.`:below>=100?`That is larger than the closest-relative distance of every ${cal.genus} species measured.`:`${below}% of ${cal.genus} species are closer than this to their nearest relative.`}`);
   return{lines:out,cls,verdict};
 }
 /* 2026-11-23: how unevenly species vary, and the figures of the species actually being compared */
@@ -2045,29 +2049,47 @@ function takeawayData(){
   const regMed={};for(const k of['ITS1','5.8S','ITS2'])regMed[k]=Math.round(median(abRes.map(r=>r.reg[k].d)));
   const pp=abRes.map(r=>r.pct).filter(Number.isFinite);
   const pair=pp.length?{min:Math.min(...pp),max:Math.max(...pp),med:median(pp),L:median(abRes.map(r=>r.L))}:null;
+  // 2026-12-03 audit: the headline uses the distance chosen in Settings (as the report and the verdict do), and says which statistic it is
+  const pm=abRes.map(r=>dist(r,opt.metric)).filter(Number.isFinite);
+  const pairM=pm.length?{min:Math.min(...pm),max:Math.max(...pm),med:median(pm),mean:pm.reduce((a,b)=>a+b,0)/pm.length,n:pm.length}:null;
+  const ambAB=abRes.map(r=>r.ambD||0),indAB2=abRes.map(r=>r.indD||0);
   const genus=genusForComparison(A,B,an),cal=calFor(genus);
   if(pair)pair.taxa=calTaxa([...itA,...itB],[A,B]);
-  return{an,A,B,itA,itB,sA,sB,sX,fx,rec,dAB,LAB,dA,dB,subsAB,indAB,regs,types,mixed,mixedInd,sameInd,opt,regMed,pair,genus,cal,thrE};
+  return{an,A,B,itA,itB,sA,sB,sX,fx,rec,dAB,LAB,dA,dB,subsAB,indAB,ambAB,indAB2,regs,types,mixed,mixedInd,sameInd,opt,regMed,pair,pairM,genus,cal,thrE};
 }
+// 2026-12-03 audit: compares percentages, exactly as the barcode gap in the verdict does. It used raw difference counts, which
+// can disagree with the verdict when pairs cover different lengths (for example partial reads).
 function sampleSeparation(t){
-  if(!t.dAB.length)return null;
-  const within=[...t.dA,...t.dB];
-  if(!within.length)return ['warn','No within-group ITS comparisons are available for these sequences.'];
-  const smallestBetween=Math.min(...t.dAB),largestWithin=Math.max(...within);
-  return smallestBetween>largestWithin
-    ? ['good',`For the sequences compared, the smallest between-group ITS difference (${smallestBetween}) exceeded the largest observed within-group difference (${largestWithin}).`]
-    : ['warn',`For the sequences compared, the smallest between-group ITS difference (${smallestBetween}) was at or below the largest observed within-group difference (${largestWithin}).`];
+  if(!t.sX||!t.sX.n)return null;
+  const wi=[t.sA,t.sB].filter(x=>x&&x.n);
+  if(!wi.length)return ['warn','Neither group has two or more sequences, so variation within a group cannot be measured.'];
+  const lo=t.sX.min,hi=Math.max(...wi.map(x=>x.max)),u=metricShort(t.opt);
+  return lo>hi
+    ? ['good',`The closest A–B pair (${fmt(lo)}% ${u}) is further apart than the most different pair within a group (${fmt(hi)}%).`]
+    : ['warn',`The closest A–B pair (${fmt(lo)}% ${u}) is no further apart than the most different pair within a group (${fmt(hi)}%), so the groups overlap.`];
+}
+const metricShort=o=>o&&o.metric==='k2p'?'K2P':'p-distance';
+const metricLong=o=>o&&o.metric==='k2p'?'K2P distance (substitutions only; indels and ambiguity codes not used)':'p-distance (differences ÷ compared positions)';
+const nDiff=n=>`${n} difference${n===1?'':'s'}`;
+// What one "difference" is under the current settings. Shown wherever counts or p-distances appear.
+function countRule(o){
+  const ind=o.indelMode==='events'?'each indel counts once however long it is':o.indelMode==='bases'?'each indel counts once per base':'indels are not counted';
+  const hp=o.indelMode==='ignore'?'':o.ignoreHP?', except indels in runs of one base (homopolymers), which are skipped':', homopolymer indels included';
+  const amb=o.ambMode==='compatible'?'an ambiguity code (Y, R…) matches any base it stands for':o.ambMode==='mismatch'?'an ambiguity code counts as a difference unless both sequences have the same code':'positions with ambiguity codes are skipped';
+  const pos=o.metric==='k2p'?'K2P uses only positions where both sequences have A, C, G or T, and substitutions only.':`Compared positions = aligned positions both sequences cover${o.indelMode==='ignore'?'':o.indelMode==='events'?', plus one per counted indel':', plus one per counted indel base'}; overhanging ends and N are left out.`;
+  return `What counts: each substitution counts once; ${ind}${hp}; ${amb}; N is skipped. ${pos}`;
 }
 function takeawayText(t){
   const lines=[];
-  const md=Math.round(median(t.dAB)),lo=Math.min(...t.dAB),hi=Math.max(...t.dAB),L=Math.round(median(t.LAB));
-  const head=lo===hi?`These two groups differ by ${nBases(md)}.`:`These two groups mostly differ by about ${nBases(md)}.`;
-  const sim=t.pair?100-t.pair.med:100-100*md/L;
-  const sub=`That is about ${fmt(100-sim,1)}% (${fmt(sim,1)}% similar) across ~${L} bp of ITS1–5.8S–ITS2${lo===hi?'':`; individual pairs range from ${lo} to ${hi}`}.`;
+  const mdRaw=median(t.dAB),md=Number.isInteger(mdRaw)?mdRaw:+mdRaw.toFixed(1),lo=Math.min(...t.dAB),hi=Math.max(...t.dAB),L=Math.round(median(t.LAB));
+  const head=lo===hi?`Every A–B pair has ${nDiff(lo)}.`:`The median A–B pair has ${nDiff(md)} (range ${lo}–${hi}).`;
+  const M=t.pairM,isP=t.opt.metric!=='k2p';
+  const sub=M?`Median ${metricShort(t.opt)} ${fmt(M.med)}%${isP?` (${fmt(100-M.med)}% identity)`:''}; mean ${fmt(M.mean)}%; range ${fmt(M.min)}–${fmt(M.max)}% over ${M.n} A–B pair${M.n===1?'':'s'}. A median of ${L} compared positions per pair, ${t.opt.trim?'trimmed to ITS1–5.8S–ITS2 where its ends were found':'not trimmed, so neighbouring 18S/28S bases count where both sequences have them'}.`:'';
   const items=[];
-  const rm=t.regMed;if(rm)items.push(['',`Where they differ, on a typical pair: ITS1 ${rm.ITS1}, 5.8S ${rm['5.8S']}, ITS2 ${rm.ITS2}.`]);
+  items.push(['',countRule(t.opt)]);
+  const rm=t.regMed;if(rm)items.push(['',`Differences by region, median over A–B pairs: ITS1 ${rm.ITS1}, 5.8S ${rm['5.8S']}, ITS2 ${rm.ITS2}. Each region's median is taken on its own, so they need not add up to the total.`]);
   const iA=t.dA.length?rangeTxt(Math.min(...t.dA),Math.max(...t.dA)):null,iB=t.dB.length?rangeTxt(Math.min(...t.dB),Math.max(...t.dB)):null;
-  if(iA||iB)items.push(['',`Inside each group, sequences differ by ${iA!==null?`${iA} (A)`:'– (A has one sequence)'} and ${iB!==null?`${iB} (B)`:'– (B has one sequence)'}.`]);
+  if(iA||iB)items.push(['',`Within groups, pairs have ${iA!==null?`${iA} differences (A)`:'– (A has one sequence)'} and ${iB!==null?`${iB} differences (B)`:'– (B has one sequence)'}.`]);
   const separation=sampleSeparation(t);
   if(separation)items.push(separation);
   const fxN=t.fx.total;
@@ -2075,8 +2097,9 @@ function takeawayText(t){
   else items.push(['warn','None of the differences is consistent across every sequence in both groups.']);
   if(t.regs.length){const names={ITS1:'ITS1 (the most variable spacer)','5.8S':'5.8S (a highly conserved region, which is unusual)',ITS2:'ITS2 (a variable spacer)',unk:'regions the tool could not label',SSU:'the neighboring small-subunit gene',LSU:'the neighboring large-subunit gene'};
     items.push([t.regs[0][0]==='5.8S'?'warn':'',`Most consistent differences are in ${names[t.regs[0][0]]||t.regs[0][0]}${t.regs.length>1?`; the rest in ${t.regs.slice(1).map(r=>r[0]).join(' and ')}`:''}.`]);}
-  const sTot=t.subsAB.length?Math.round(median(t.subsAB)):0;
-  if(t.dAB.length)items.push(['',`A typical A–B pair has ${nBases(sTot)} swapped and ${median(t.indAB)>0?`${Math.round(median(t.indAB))} gap${Math.round(median(t.indAB))===1?'':'s'}`:'no gaps'} (one sequence missing bases the other has).`]);
+  if(t.dAB.length){const r1=x=>{const m=median(x);return Number.isInteger(m)?m:+m.toFixed(1);};const sm=r1(t.subsAB),im=r1(t.indAB2||[]),am=r1(t.ambAB||[]);
+    const indTxt=t.opt.indelMode==='ignore'?'indels not counted':t.opt.indelMode==='bases'?`${im} indel base${im===1?'':'s'} counted`:`${im} indel event${im===1?'':'s'} counted`;
+    items.push(['',`Composition, median over A–B pairs (each figure a separate median): ${sm} substitution${sm===1?'':'s'}, ${indTxt}${am?`, ${am} ambiguity-code difference${am===1?'':'s'}`:''}.`]);}
   if(t.itA.length<3||t.itB.length<3)items.push(['warn',`Small sample: ${t.itA.length} sequence${t.itA.length===1?'':'s'} in A and ${t.itB.length} in B. Three or more per group make this much more reliable.`]);
   if(t.mixed&&t.sameInd.length&&median(t.mixedInd)>median(t.sameInd))items.push(['warn','Pairs read with different sequencing methods show more gaps than same-method pairs. Some differences may be technical.']);
   if(!t.types.length)items.push(['warn','No type sequence is included, so it is not confirmed that group B truly represents the described name.']);
@@ -2107,7 +2130,7 @@ function renderTakeaway(){
     <div class="tk-verdict ${t.rec.cls}"><span class="lab"><span class="tipped" data-tip="v_${t.rec.cls}">${esc(x.plain)}</span></span><span class="small muted">Tool's call: ${esc(t.rec.label)} · heuristic confidence ${esc(t.rec.conf)} · cutoff ${fmt(t.thrE.pct,2)}% from ${esc(t.thrE.src)}</span></div>
     <p class="small muted">Confidence is heuristic, not a calibrated probability or validated identification. Interpret it with the settings and evidence limits.</p>
     <p class="tk-next"><strong>Suggested next step:</strong> ${esc(x.next)}</p>
-    <p class="small muted" style="margin:0">ITS differences alone cannot establish species boundaries. Counts follow your settings (a gap counts once however long it is; homopolymer gaps ${t.opt.ignoreHP?'are skipped':'are counted'}). The Report tab below has the full reasoning.</p>
+    <p class="small muted" style="margin:0">ITS differences alone cannot establish species boundaries. ${esc(countRule(t.opt))} The Report tab below has the full reasoning.</p>
   </div>`;
 }
 $('#takeaway').addEventListener('click',e=>{const g=e.target.dataset.calbuild;if(!g)return;$('#calGenus').value=g;$('#calCard').open=true;$('#calCard').scrollIntoView({behavior:'smooth'});renderCal();buildCalibration();});
@@ -2152,8 +2175,8 @@ function renderPairs(){
   const rows=pairRows(),reg=$('#pReg').value;
   const th=(k,l,num,t)=>`<th class="sort${num?' num':''}" data-k="${k}"${t?` data-tip="${t}"`:''}><span class="${t?'tl':''}">${l}</span>${state.pairSort.k===k?(state.pairSort.d>0?' ↑':' ↓'):''}</th>`;
   const lim=rows.slice(0,1500);
-  $('#pairTable').innerHTML=`<thead><tr>${th('a','Sequence 1')}${th('b','Sequence 2')}${th('r','Pair',0,'pairRel')}${th('t','Sequencing technology',0,'seqTech')}${th('pct','% difference',1,'pct')}${TH('% identity','pid',1)}${reg?'':TH('K2P %','k2p',1)}${th('subs','Substitutions',1,'subs')}${reg?'':TH('ts / tv','tstv',1)}${th('ind','Indel events',1,'indel')}${reg?'':TH('Homopolymer indels','hp',1)+TH('Ambiguous positions','amb',1)}${th('L','Compared positions',1,'L')}</tr></thead><tbody>`+
-  lim.map(x=>`<tr><td><span class="gdot" style="background:${gColor(x.a.group)}"></span>${esc(x.a.label)}</td><td><span class="gdot" style="background:${gColor(x.b.group)}"></span>${esc(x.b.label)}</td><td>${REL_LABEL[x.r]}</td><td>${esc(x.tech)}</td><td class="num">${fmt(x.pct)}</td><td class="num">${fmt(100-x.pct)}</td>${reg?'':`<td class="num">${fmt(x.p.res.k2p)}</td>`}<td class="num">${x.subs}</td>${reg?'':`<td class="num">${x.p.res.ts} / ${x.p.res.tv}</td>`}<td class="num">${x.ind}${reg?'':` <span class="muted">(${x.p.res.indelLen} bp)</span>`}</td>${reg?'':`<td class="num">${x.p.res.hp}</td><td class="num">${x.p.res.amb}</td>`}<td class="num">${x.L}</td></tr>`).join('')+
+  $('#pairTable').innerHTML=`<thead><tr>${th('a','Sequence 1')}${th('b','Sequence 2')}${th('r','Pair',0,'pairRel')}${th('t','Sequencing technology',0,'seqTech')}${th('pct',reg?`${reg} p-distance %`:an.opt.metric==='k2p'?'K2P %':'p-distance %',1,an.opt.metric==='k2p'&&!reg?'k2p':'pct')}${TH('% identity (p)','pid',1)}${reg?'':an.opt.metric==='k2p'?TH('p-distance %','pct',1):TH('K2P %','k2p',1)}${th('subs','Substitutions',1,'subs')}${reg?'':TH('ts / tv','tstv',1)}${th('ind','Indel events',1,'indel')}${reg?'':TH('Homopolymer indels','hp',1)+TH('Ambiguous positions','amb',1)}${th('L','Compared positions',1,'L')}</tr></thead><tbody>`+
+  lim.map(x=>`<tr><td><span class="gdot" style="background:${gColor(x.a.group)}"></span>${esc(x.a.label)}</td><td><span class="gdot" style="background:${gColor(x.b.group)}"></span>${esc(x.b.label)}</td><td>${REL_LABEL[x.r]}</td><td>${esc(x.tech)}</td><td class="num">${fmt(x.pct)}</td><td class="num">${fmt(100-(reg?x.pct:x.p.res.pct))}</td>${reg?'':`<td class="num">${fmt(an.opt.metric==='k2p'?x.p.res.pct:x.p.res.k2p)}</td>`}<td class="num">${x.subs}</td>${reg?'':`<td class="num">${x.p.res.ts} / ${x.p.res.tv}</td>`}<td class="num">${x.ind}${reg?'':` <span class="muted">(${x.p.res.indelLen} bp)</span>`}</td>${reg?'':`<td class="num">${x.p.res.hp}</td><td class="num">${x.p.res.amb}</td>`}<td class="num">${x.L}</td></tr>`).join('')+
   (rows.length>lim.length?`<tr><td colspan="13" class="muted">Showing 1,500 of ${rows.length} pairs. Narrow the filters or export the CSV for all.</td></tr>`:'')+(rows.length?'':'<tr><td colspan="13" class="muted">No pairs match these filters.</td></tr>')+'</tbody>';
 }
 $('#pairTable').addEventListener('click',e=>{const t=e.target.closest('th.sort');if(!t)return;const k=t.dataset.k;state.pairSort=state.pairSort.k===k?{k,d:-state.pairSort.d}:{k,d:1};renderPairs();});
@@ -2260,7 +2283,7 @@ $('#panel-export').addEventListener('click',e=>{
   const need=()=>{if(!an){log('Run the analysis first.','bad');return false;}return true;};
   if(k==='obs')download(`its_sequences_${stamp}.csv`,csv([['id','label','group','source','sequencing_technology','sequencing_technology_raw','url','included','exclusion_note','taxon','observer_taxon','place','lat','lng','date','observer','length','ITS1_len','5.8S_len','ITS2_len','N_pct','ambiguity_codes','reverse_complemented','qc_flags','other_loci','vouchers','genbank_status'],...state.seqs.map(s=>{const r=s.regions,m=s.meta;return[s.key||s.id,s.label,s.group,s.source,s.tech,m.seqTech||'',s.url,s.include,s.reason,m.taxon,m.observerTaxon,m.place,m.lat,m.lng,m.date,m.observer,s.qc.len,rlen(r,'its1Start','s58Start'),rlen(r,'s58Start','its2Start'),rlen(r,'its2Start','its2End'),s.qc.npct.toFixed(2),s.qc.amb,s.rc,s.qc.flags.map(f=>f[1]).join('; '),(m.otherLoci||[]).join('; '),(m.vouchers||[]).join('; '),m.gbStatusLabel||''];})]),'text/csv');
   if(k==='pairs'&&need())download(`its_pairs_${stamp}.csv`,csv([['seq1','group1','tech1','seq2','group2','tech2','relation','pct_difference','pct_identity','k2p_pct','substitutions','transitions','transversions','indel_events','indel_bases','homopolymer_indels','ambiguous_positions','compared_positions','ITS1_pct','5.8S_pct','ITS2_pct'],...an.pairs.map(p=>{const a=an.items[p.i],b=an.items[p.j],R=p.res,rp=r=>R.reg[r].L?(100*R.reg[r].d/R.reg[r].L).toFixed(3):'';return[a.label,a.group,a.tech,b.label,b.group,b.tech,REL_LABEL[pairRel(an,p)],fmt(R.pct,3),fmt(100-R.pct,3),fmt(R.k2p,3),R.subs,R.ts,R.tv,R.indelEvents,R.indelLen,R.hp,R.amb,R.L,rp('ITS1'),rp('5.8S'),rp('ITS2')];})]),'text/csv');
-  if(k==='matrix'&&need()){const M=distMatrix();download(`its_distance_matrix_${stamp}.csv`,csv([['',...an.items.map(s=>`${s.label} [${s.group}]`)],...an.items.map((s,i)=>[`${s.label} [${s.group}]`,...M[i].map((v,j)=>i===j?0:fmt(v,3))])]),'text/csv');}
+  if(k==='matrix'&&need()){const M=distMatrix();download(`its_distance_matrix_${stamp}.csv`,csv([[`${metricShort(an.opt)} % (${an.opt.indelMode} indels, ambiguity ${an.opt.ambMode}${an.opt.ignoreHP?', homopolymer indels skipped':''}${an.opt.trim?', trimmed':''})`,...an.items.map(s=>`${s.label} [${s.group}]`)],...an.items.map((s,i)=>[`${s.label} [${s.group}]`,...M[i].map((v,j)=>i===j?0:fmt(v,3))])]),'text/csv');}
   if(k==='sites'&&need()){const A=state.groupA,B=state.groupB,ss=variableSites(an.msa,an.groupsOf,A,B),fs=e=>e?[...e.states.entries()].map(([c,n])=>`${c}x${n}`).join(' '):'';download(`its_variable_sites_${stamp}.csv`,csv([['alignment_col','center_pos','region','type','class',`${A}`,`${B}`,'other_groups'],...ss.map(s=>[s.col+1,s.pos??'ins',s.region,s.isIndel?'indel':'substitution',s.cls,fs(s.by.get(A)),fs(s.by.get(B)),[...s.by.entries()].filter(([g])=>g!==A&&g!==B).map(([g,e])=>`${g}: ${fs(e)}`).join('; ')])]),'text/csv');}
   if(k==='fasta')download(`its_unaligned_${stamp}.fasta`,state.seqs.filter(s=>s.include).map(s=>`>${fastaName(s)}\n${s.seq.match(/.{1,70}/g).join('\n')}`).join('\n')+'\n');
   if(k==='afasta'&&need())download(`its_aligned_${stamp}.fasta`,an.items.map((s,i)=>`>${fastaName(s)}\n${an.msa.rows[i].replace(/\./g,'-').match(/.{1,70}/g).join('\n')}`).join('\n')+'\n');
@@ -2268,7 +2291,7 @@ $('#panel-export').addEventListener('click',e=>{
 });
 $('#printBtn').addEventListener('click',()=>{$('#resTabs button[data-tab=report]').click();setTimeout(()=>window.print(),100);});
 // Update this ID when releasing changes to the comparator. Session format version is separate.
-const COMPARATOR_BUILD='2026-11-23.5';
+const COMPARATOR_BUILD='2026-12-03.1';
 $('#saveSession').addEventListener('click',()=>{
   const data={version:1,comparatorBuild:COMPARATOR_BUILD,saved:new Date().toISOString(),settings:readSettings(),groupA:state.groupA,groupB:state.groupB,notes:state.notes,cal:state.cal,
     seqs:state.seqs.map(s=>({key:s.key,source:s.source,label:s.label,url:s.url,group:s.group,baseGroup:s.baseGroup,hapBase:s.hapBase,hap:s.hap,hapN:s.hapN,pick:s.pick,pickBase:s.pickBase,trimTag:s.trimTag,prevReason:s.prevReason,meta:s.meta,include:s.include,reason:s.reason,seq:s.seq}))};
@@ -2873,7 +2896,7 @@ const TIPS={
  hapStrict:'Ticked: only perfect matches count, so a mixed-base code (like Y) or a one-base difference in a repeat run makes two sequences different. Unticked: those are treated as matches.',
  hapMode:'"Main haplotype vs the rest" makes two groups. "Each shared haplotype separately" makes one group per shared haplotype, plus one group for all unique sequences.',
  inatHap:'After the fetch, finds identical sequences in each new provisional (3 or more sequences) and compares the main haplotype with the rest automatically.',
- tkCount:'A count of positions where the two sequences disagree: a swapped base counts once, and a gap counts once however long it is. "Mostly" means the typical (median) A–B pair.',
+ tkCount:'A count of differences between two sequences under your settings: each substitution counts once, and how indels, homopolymer indels and ambiguity codes count is stated under the summary. The headline is the median A–B pair, not the average.',
  srcGbif:'GBIF: the Global Biodiversity Information Facility. Gathers herbarium records worldwide, including where type specimens are kept.',
  tfFromGroups:'Fill the box with the species names of your loaded groups. Provisional names are skipped because they have no type.',
  typeKind:'The kind of type specimen. Hover over a value for what it means.',
@@ -2948,28 +2971,28 @@ const TIPS={
  gb_env:'From environmental DNA or an unidentified clone. No specimen to check; use with care.',
  gb_none:'No specimen or culture is listed for this record.',
  pairRel:'Whether both sequences are in the same group (within A, within B) or one in each (A vs B).',
- pct:'Out of the positions compared, the share that differ. 1% is about 1 difference per 100 bases.',
- pid:'The reverse of % difference: the share of compared positions that match.',
- k2p:'Kimura 2-parameter distance. Adjusts for mutations hidden by repeat changes at the same spot. Counts base swaps only, not gaps.',
+ pct:'p-distance: differences ÷ compared positions × 100, for one pair. Differences and compared positions both follow your settings (see “What counts” under the summary): with the default, an indel adds one difference and one compared position however long it is, ambiguity codes match bases they include, and N and overhanging ends are left out.',
+ pid:'100 minus the p-distance: the share of compared positions that match. Always from p-distance, whichever distance you chose.',
+ k2p:'Kimura 2-parameter distance, for one pair. Uses only positions where both sequences have A, C, G or T, and substitutions only: indels and ambiguity codes are left out, so K2P can be lower than the p-distance when the sequences differ by indels.',
  subs:'Positions where one base is swapped for another, e.g. A in one sequence and G in the other.',
  tstv:'Transitions vs transversions. A transition swaps look-alike bases (A↔G or C↔T) and is the more common mutation. A transversion swaps unlike bases (e.g. A↔C) and is rarer.',
  indel:'Places where one sequence has extra bases the other lacks. One gap counts as one event however long it is; the bp in brackets is the total gap length.',
  hp:'Gaps inside runs of one repeated base, like AAAAA vs AAAA. Machines often miscount these, so they may be errors rather than real differences.',
  amb:'Positions where one sequence has a mixed-base code (e.g. Y = C or T).',
- L:'How many aligned positions went into the calculation. Overhanging ends, where only one sequence has data, are left out.',
+ L:'Compared positions: the denominator of the p-distance. Aligned positions that both sequences cover, plus one per counted indel (or per indel base, with “one difference per base”); N positions, positions skipped by your ambiguity setting, and overhanging ends are left out. Not the same as sequence length or alignment columns.',
  nSeq:'How many included sequences are in each group.',
- withinA:'How different the sequences inside group A are from each other: lowest to highest, with the average.',
- withinB:'How different the sequences inside group B are from each other.',
- AvB:'How different A sequences are from B sequences: closest pair to farthest pair.',
- gap:'The closest A–B pair minus the most different pair inside either group. Positive means the groups do not overlap, which suggests separate species. Negative means they blend together.',
+ withinA:'Distances between pairs of sequences inside group A, using the distance chosen in Settings. The large figure is the lowest to highest pair; below it the mean and median over all those pairs.',
+ withinB:'Distances between pairs of sequences inside group B, using the distance chosen in Settings. The large figure is the lowest to highest pair; below it the mean and median over all those pairs.',
+ AvB:'Distances between every A sequence and every B sequence, using the distance chosen in Settings. The large figure is the closest to the farthest pair; below it the mean and median over all A–B pairs.',
+ gap:'The closest A–B pair minus the most different pair inside either group, in percentage points of the chosen distance. Positive means no A–B pair is as close as the most different pair within a group; negative means they overlap. A group with one sequence contributes no within-group pairs.',
  fixed:'Positions where every A sequence has one base and every B sequence has a different one. These are the strongest ITS evidence that two groups are separate.',
  polymorphic:'Positions that vary inside a group. They show normal variation, so they count for less than fixed differences.',
  variable:'A position where not all sequences agree, but it does not cleanly separate A from B.',
- histogram:'Each bar counts pairs of sequences at a given distance. Green bars are pairs within a group, brown bars are A vs B pairs. A clear space between the green and brown bars is a barcode gap.',
+ histogram:'Each bar counts pairs whose distance (the one chosen in Settings) falls in that bin; a bin includes its lower edge and runs up to, but not including, its upper edge. Green bars are pairs within a group, brown bars are A vs B pairs. A clear space between them is a barcode gap.',
  histWithin:'Pairs where both sequences are in the same group.',
  histBetween:'Pairs with one sequence from A and one from B.',
  techPair:'Which methods were used to read the two sequences in each pair.',
- indelPerPair:'Average number of gap events per pair. If mixed-method pairs have more, the method may be adding false gaps.',
+ indelPerPair:'Average (mean) number of indel events per pair, counting every event, including homopolymer indels that the distance may skip. If mixed-method pairs have more, the method may be adding false gaps.',
  confidence:'A heuristic description based on sample size and separation under the selected settings. It is not a calibrated probability or independent scientific validation.',
  v_conspecific:'ITS gives no sign the groups differ more than individuals within one species do. Merging is worth considering.',
  v_distinct:'The sampled groups show a barcode gap and meet the selected distance and fixed-difference thresholds.',
@@ -3304,7 +3327,7 @@ async function profITS(P,p0,p1){
   const same=Array.from({length:use.length},()=>new Array(use.length).fill(false));
   for(let i=0;i<use.length&&!profCancelFlag;i++)for(let j=i+1;j<use.length;j++){
     const al=align(use[i].work,use[j].work),r=compareAln(al.a,al.b,use[i],use[j],STD_OPT),rs=compareAln(al.a,al.b,use[i],use[j],STRICT);
-    if(Number.isFinite(r.pct))pairs.push({d:r.d,pct:r.pct,subs:r.subs,ind:r.d-r.subs});
+    if(Number.isFinite(r.pct))pairs.push({d:r.d,pct:r.pct,subs:r.subs,ind:r.indD||0,amb:r.ambD||0});
     same[i][j]=same[j][i]=r.d===0&&r.L>=0.9*Math.min(use[i].work.length,use[j].work.length);
     if(++k%10===0){profSet(`Comparing ITS sequences of ${P.name} (${k} of ${tot})…`,p0+(p1-p0)*k/Math.max(1,tot));await sleep(0);}
   }
@@ -3337,10 +3360,10 @@ function buildProfReport(items,incCmp,len){
     if(I.used>=2){
       const mx=I.max&&I.max.d>0?I.max:null,limit=cal&&cal.intra.n?cal.intra.p95:1.5;
       verdict=!mx?'coherent':mx.pct>limit?'mixed':'coherent';
-      itsShort=mx?`sequences differ by at most ${mx.d} bp (${fmt(mx.pct,1)}%)${verdict==='mixed'?`, more than ${cal&&cal.intra.n?`usual within a ${cal.genus} species (${fmt(limit,1)}%)`:'the common 1.5% species yardstick'}`:cal&&cal.intra.n?`, within the differences seen inside most sequenced ${cal.genus} species (up to ${fmt(limit,1)}%)`:', consistent with one species'}`:'all sequences identical';
-      const br=mx?[mx.subs?`${mx.subs} substitution${mx.subs===1?'':'s'}`:'',mx.ind?`${mx.ind} indel${mx.ind===1?'':'s'}`:''].filter(Boolean).join(', '):'';
+      itsShort=mx?`sequences differ by at most ${mx.d} difference${mx.d===1?'':'s'} (${fmt(mx.pct,1)}% p-distance)${verdict==='mixed'?`, more than ${cal&&cal.intra.n?`usual within a ${cal.genus} species (${fmt(limit,1)}%)`:'the common 1.5% species yardstick'}`:cal&&cal.intra.n?`, within the differences seen inside most sequenced ${cal.genus} species (up to ${fmt(limit,1)}%)`:', consistent with one species'}`:'all sequences identical';
+      const br=mx?[mx.subs?`${mx.subs} substitution${mx.subs===1?'':'s'}`:'',mx.ind?`${mx.ind} indel${mx.ind===1?'':'s'}`:'',mx.amb?`${mx.amb} ambiguity-code difference${mx.amb===1?'':'s'}`:''].filter(Boolean).join(', '):'';
       itsDetail=`${I.n} sequence${I.n===1?'':'s'} (${techs}), ${I.lenMin===I.lenMax?I.lenMin:`${I.lenMin}–${I.lenMax}`} bp over ITS1–5.8S–ITS2.`;
-      if(mx){const shared=I.haps.filter(x=>x>1);itsDetail+=` Most different pair ${mx.d} bp${br?` (${br})`:''}, typical pair ${Math.round(I.medD)} bp; ${shared.length?`${I.haps.length} haplotypes, the largest shared by ${I.haps[0]}`:'no two identical'} (ambiguity codes counted as matches, homopolymer length ignored).`;}
+      if(mx){const shared=I.haps.filter(x=>x>1);itsDetail+=` Most different pair (highest p-distance) ${mx.d} difference${mx.d===1?'':'s'}${br?` (${br})`:''}, median pair ${Math.round(I.medD)}, each indel counted once; ${shared.length?`${I.haps.length} haplotypes, the largest shared by ${I.haps[0]}`:'no two identical'} (ambiguity codes counted as matches, homopolymer length ignored).`;}
       const ex=[];if(I.excluded.no58.length)ex.push(`${ids(I.excluded.no58)} (no detectable 5.8S; check read quality, or whether it covers ITS)`);if(I.excluded.ns.length)ex.push(`${ids(I.excluded.ns)} (many Ns)`);if(I.excluded.cap)ex.push(`${I.excluded.cap} over the 40-sequence limit`);
       if(ex.length)itsDetail+=` Left out: ${ex.join('; ')}.`;
     }else{itsShort='only one usable sequence, so variation is unknown';itsDetail=`${I.n} sequence${I.n===1?'':'s'} (${techs}); only one usable.`;}

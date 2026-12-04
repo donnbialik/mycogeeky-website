@@ -1,7 +1,9 @@
 # Shared list of type sequences
 
-Type sequences that GenBank does not label as type: for example AY450349, the neotype of *Pleurotus pulmonarius*
-(TENN-F-050539, Petersen & Hughes 1993). The ITS Bin Comparator marks these as type material wherever they appear:
+Type sequences that GenBank does not label as type, each backed by the publication that designates the type. Check the
+designation wording before adding one: AY450349 (TENN 50539) was once listed as the neotype of *Pleurotus pulmonarius*, but
+Petersen & Hughes (1993, Sydowia 45: 147) designated it a "representative specimen" and say it "cannot serve as a neotype",
+so it was removed (December 2026 audit). If it is on the shared list at /admin/types/, remove it there too. The ITS Bin Comparator marks these as type material wherever they appear:
 a GenBank fetch, pasted FASTA, **Find type sequences** and **Genus type coverage**.
 
 * **Built-in entries:** `CURATED_TYPES` in `public/investigate/its-bin-comparator/index.html`. They always apply, even

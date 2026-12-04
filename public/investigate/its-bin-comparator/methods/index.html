@@ -45,6 +45,7 @@ nav.toc li{break-inside:avoid}
 <p class="meta">Methods and validation for build <strong id="methods-build">2026-12-04.5</strong>, written 4 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
 
 <p class="lede">The tool compares two groups of fungal ITS sequences, usually an iNaturalist provisional name and a described species, and reports how far apart they are on ITS, which positions differ consistently, and whether ITS separates the groups in the sequences supplied. It is a transparent calculator with a stated decision rule. It does not delimit species, and it does not replace morphology, a second gene or phylogenetic analysis.</p>
+<p>It also offers descriptive views, none of which changes the verdict: haplotypes and an indel catalogue (§5a), a test of whether haplotypes differ by place or season using iNaturalist sequences placed by sequence (§5b), and a genus picture that describes ITS variation across a genus, including barcode gaps compared over all and over nearby sequences (§8).</p>
 
 <nav class="toc" aria-label="Contents"><strong>Contents</strong><ol>
 <li><a href="#sources">Sequences and sources</a></li>
@@ -62,6 +63,7 @@ nav.toc li{break-inside:avoid}
 <li><a href="#limits">Known limits</a></li>
 <li><a href="#repro">Reproducing a result</a></li>
 <li><a href="#refs">References</a></li>
+<li><a href="#history">Change history</a></li>
 </ol></nav>
 
 <h2 id="sources">1. Sequences and sources</h2>
@@ -293,7 +295,7 @@ nav.toc li{break-inside:avoid}
 <h2 id="validation">10. Validation</h2>
 <p>An independent evaluation was made on 4 December 2026, against the previous build and then against this one. Its data, scripts and results are in the MycoView project files.</p>
 <h3>Arithmetic</h3>
-<p>Alignment scores for 63 random pairs under 6 settings matched Biopython's aligner with the same scores in every case. Every per-pair count matched an independent implementation: compared positions, substitutions, transitions, transversions, indel events, homopolymer indels, p-distance and K2P. Barcode gaps for 680 comparisons agreed in 677 cases; the other 3 were pairs 7–15% apart where the two aligners chose different alignments of equal score, and no verdict changed. The automated test suite (22 tests) checks these counts against stored independent values on every change.</p>
+<p>Alignment scores for 63 random pairs under 6 settings matched Biopython's aligner with the same scores in every case. Every per-pair count matched an independent implementation: compared positions, substitutions, transitions, transversions, indel events, homopolymer indels, p-distance and K2P. Barcode gaps for 680 comparisons agreed in 677 cases; the other 3 were pairs 7–15% apart where the two aligners chose different alignments of equal score, and no verdict changed. The automated test suite (30 tests at this build) checks these counts against stored independent values on every change. It also checks the descriptive views on constructed cases, and that the constants stated on this page match the code.</p>
 <h3>Region boundaries</h3>
 <p>Against ITSx 1.1.3 on 357 sequences: all 160 ITS1 starts, 355 5.8S starts, 356 ITS2 starts and 172 ITS2 ends that both called are identical.</p>
 <h3>Benchmark against multilocus revisions</h3>
@@ -327,7 +329,16 @@ nav.toc li{break-inside:avoid}
 <li><strong>ITS only.</strong> ITS fails to separate accepted species in some genera and sections; Vu et al. (2019) could not tell 17% of their species apart by ITS. A protein-coding gene such as TEF1 or RPB2 often can.</li>
 <li><strong>No universal cutoff.</strong> No single ITS distance works across the fungi (Nilsson et al. 2008). UNITE clusters at several levels between 97% and 100% similarity (Nilsson et al. 2019), and Vu et al. (2019) found 99.6% best for culture-collection strains, mostly ascomycetes. The 1.5% default is a reference point.</li>
 <li><strong>Names as filed.</strong> GenBank and iNaturalist names are used as filed, and misidentified records occur. Only sequences from name-bearing types tie a sequence to a name.</li>
-<li><strong>Thresholds are starting values.</strong> The rating thresholds (5 sequences, 80% coverage, 95% and 80% stability) and the genus picture's 3-point and 10-neighbour settings are starting values tested on three genera plus Psilocybe.</li>
+<li><strong>Thresholds are starting values.</strong> These settings are starting values tested on three genera plus Psilocybe:
+<ul>
+<li>the rating thresholds: 5 sequences, 80% coverage, 95% and 80% stability</li>
+<li>the genus picture's 3-point and 10-neighbour settings</li>
+<li>the place-and-season settings: 3 clean reads, 3 sites, 1 km and 30 km site merging</li>
+<li>the 500 km used for “nearby”</li>
+</ul></li>
+<li><strong>Sampling, not populations.</strong> Place and season results describe where and when sequences were collected, which follows where people sequence: clubs, surveys and herbaria. Sites are not a random sample. A significant test is a pattern worth following up, not evidence of population structure. Many iNaturalist observations have obscured coordinates (often in Psilocybe), and GenBank records usually give only a country, so distance tests rest on fewer records than the totals suggest.</li>
+<li><strong>Several tests, no correction.</strong> Place and season runs three tests, and the gap-and-geography view two. Their p-values are not corrected for multiple testing, so a single p near 0.05 should be read with that in mind.</li>
+<li><strong>iNaturalist sequence quality.</strong> iNaturalist sequences vary in quality and technology. Placement uses the run's counting settings, so with homopolymer indels counted, Nanopore reads may fail to match their haplotype. Unplaced observations are listed so they can be checked.</li>
 <li><strong>Alignment.</strong> Fixed-difference counts depend on the centre-star alignment; report them with the method.</li>
 <li><strong>Approximate groups.</strong> Groups without names use each sequence's 10 most similar sequences, not all pairs, so a link can be missed.</li>
 <li><strong>No phylogeny.</strong> The tool builds no tree and does not use multispecies coalescent or other delimitation models.</li>
@@ -356,6 +367,39 @@ nav.toc li{break-inside:avoid}
 <li>Vu D, Groenewald M, de Vries M, et al. (2019) Large-scale generation and analysis of filamentous fungal DNA barcodes boosts coverage for kingdom fungi and reveals thresholds for fungal species and higher taxon delimitation. Studies in Mycology 92: 135–154. <a href="https://doi.org/10.1016/j.simyco.2018.05.001">doi:10.1016/j.simyco.2018.05.001</a></li>
 </ul>
 <p class="meta">ITSx and MAFFT were used only in the evaluation, not by the tool.</p>
+
+<h2 id="history">14. Change history</h2>
+<p>Results depend on the build. These are the builds that changed what the tool reports; the build string is in every export and saved session.</p>
+<table>
+<thead><tr><th>Build</th><th>What changed</th></tr></thead>
+<tbody>
+<tr><td>2026-12-03.2</td><td>Build evaluated independently on 4 December 2026 (§10).</td></tr>
+<tr><td>2026-12-04.1</td><td>
+<ul>
+<li>Wording of verdicts, tooltips and type terms (ICN Art. 9).</li>
+<li>Only name-bearing types count as verified.</li>
+<li>Partial reads are named, and a call that depends on them is left open.</li>
+<li>The alignment centre is never a partial read.</li>
+<li>“Does not separate” is left open below 80% coverage and is rated no higher than Weak.</li>
+<li>GBIF synonymy is shown, not applied.</li>
+<li>Region offsets were matched to ITSx.</li>
+<li>Groups of single-spacer reads are labelled by spacer.</li>
+</ul></td></tr>
+<tr><td>2026-12-04.2</td><td>
+<ul>
+<li>The genus standard no longer sets the verdict's cutoff, and became the genus picture (type-only or all-data, with labelled sources).</li>
+<li>Ambiguous verdicts are not rated.</li>
+<li>This page was added.</li>
+</ul></td></tr>
+<tr><td>2026-12-04.3</td><td>
+<ul>
+<li>Haplotypes and indel catalogue; the variable-site table can be sorted and filtered.</li>
+<li>GenBank collection date and coordinates are kept.</li>
+</ul></td></tr>
+<tr><td>2026-12-04.4</td><td>Place and season: well-defined haplotypes, iNaturalist sequences placed by sequence, and permutation tests by region, distance and month.</td></tr>
+<tr><td>2026-12-04.5</td><td>Barcode gaps and geography in the genus picture.</td></tr>
+</tbody></table>
+<p>From build 2026-12-04.2 onward, the verdict's rules (§6) and the evidence-support rules (§7) are as described here; later builds added descriptive views only. On the benchmark at default settings, the verdict changed between 2026-12-03.2 and 2026-12-04.1 (wrong calls 25 → 18). It has not changed since.</p>
 
 <script type="application/json" id="methods-constants">{"build":"2026-12-04.5","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9,"geo":{"minClean":3,"minSites":3,"siteKm":1,"fuzzKm":30,"perms":999,"latBand":5,"maxAccM":10000},"gapLocalKm":500,"gapMinPairs":10,"gapMinSpecies":3}</script>
 </main>

@@ -43,3 +43,14 @@ Uncertainty: 95% intervals from a week-block bootstrap (resample ISO weeks with 
 
 ## Not in scope
 NASA soil (not available for the new regions; the earlier review found it adds nothing beyond rain at the regional scale), park-scale indexes, per-collector outcomes, anything about 2027.
+
+## Amendment 1 (2026-12-04, made after a synthetic self-test and BEFORE any real region was analysed)
+`python3 analyze.py --selftest` builds regions with a planted rain effect and with none. With the protocol as first written (centring within year x month only), the no-effect region showed r = 0.33 and "replicated", because within-month seasonal drift in dew point and rain anomalies lines up with seasonal drift in fungi share. The shuffle control does not catch this (it shuffles within month, so it removes real timing but keeps nothing of the drift).
+Change: before the year x month and day-of-week centring, subtract from the target AND every feature a smooth day-of-year climatology: the weighted mean over development years (2018-2025) for that day of year, smoothed with a 31-day circular moving average. With this, the self-test gives r = 0.006 for the no-effect region (does not replicate) and recovers the planted effect.
+The review's NE Ohio regional result used year x month centring only, so its r = 0.38 may be partly inflated by the same drift; the cross-region results here are the cleaner estimate and NE Ohio is re-estimated the same way.
+
+## Choices made while coding, before results
+- Birders-and-botanists variant: a day needs at least 10 group records (the region still needs at least 50).
+- Pooled model: each region's weights are scaled to sum to 1 so large regions do not dominate.
+- Week blocks are ISO weeks. Quintiles are formed within region x year x month by predicted value; months with fewer than 10 eligible days are skipped for the odds ratio.
+- Climatology comes from development years only and is applied unchanged to 2026.

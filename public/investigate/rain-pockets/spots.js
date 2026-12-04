@@ -305,6 +305,18 @@ function conditionsCard(c) {
     c.pct != null ? `Soil moisture: ${ordinal(c.pct)} percentile of normal for the month (NASA SPoRT-LIS)` : 'NASA soil moisture isn’t available here'];
   return `<div class="olk">${head}<p class="olhead cnd ${CND[c.k][0]}">${esc(CND[c.k][2])}</p><p class="hs" style="margin:0 0 6px">${facts.map(esc).join('<br>')}</p><p class="note" style="margin:6px 0 0">${esc(COND_NOTE)}</p></div>`;
 }
+// Experimental mushroom outlook (model v3, frozen 2026-12-04, tested against iNaturalist 2018-2025 in 17 US regions; real test is 2027, see
+// scripts/rain-pockets-model/v3/PREREG.md). Whole-area label for the region the spot is in. It is about mushroom REPORTS, not this spot.
+const OLK = { below: ['Below usual', 'fewer mushroom reports than usual', 'a smaller'], usual: ['Usual', 'about the usual number of mushroom reports', 'a typical'], above: ['Above usual', 'more mushroom reports than usual', 'a larger'] };
+const outlookFor = sp => RP.outlook3 ? RP.outlook3.forSpot(sp).catch(() => ({ state: 'unavailable' })) : Promise.resolve({ state: 'outside' });
+function outlookCard(o) {
+  const head = `<div class="olh"><b>Mushroom outlook</b> <span class="sub2" style="display:inline">· Experimental</span>${helpBtn('olk3', 'How the mushroom outlook works')}</div>`;
+  if (!o || o.state === 'outside') return `<div class="olk">${head}<p class="hs">Not available here yet. It is being tested in 17 US regions, and this spot isn’t in one.</p></div>`;
+  if (o.state !== 'ok') return `<div class="olk">${head}<p class="hs">There wasn’t enough recent weather data to work this out just now. Try again later.</p></div>`;
+  const t = OLK[o.label];
+  return `<div class="olk">${head}<p class="olhead">${esc(t[0])}</p><p class="hs" style="margin:0 0 6px">Weather over the past few weeks in the ${esc(o.name)} area points to ${esc(t[1])} for this time of year.</p>`
+    + `<p class="note" style="margin:6px 0 0">Experimental, being tested in 2027. In iNaturalist records 2018–2025 across 17 US regions, weather like this went with ${t[2]} share of fleshy-mushroom reports. It describes the whole area, not this spot, and doesn’t say which day to go.</p></div>`;
+}
 const conditionsCell = (c, sm) => !c ? '…' : `<span class="olt ${CND[c.k][0]}">${esc(CND[c.k][1])}</span><span class="sub2">${[c.ratio != null ? `30 d: ${Math.round(100 * c.ratio)}% of normal` : '', c.pct != null ? `soil ${ordinal(c.pct)} pct` : ''].filter(Boolean).join(' · ')}</span>`;
 // iPhone app only: an earlier version scheduled "looks prime" morning reminders on the phone. They were removed (not supported by the
 // review), so clear any that are still scheduled from that version. Nothing is scheduled any more.
@@ -468,7 +480,7 @@ async function renderSpot(sp) {
     <div class="shead"><div class="stitle"><h2>${esc(sp.name)}</h2>${sp.group ? `<span class="tag">${esc(sp.group)}</span>` : ''}<span id="qBadge"></span></div>
       <details class="more"><summary aria-label="More options for this spot">⋯</summary><div class="menu"><button type="button" id="spMap">Rain map around here</button><a href="/investigate/plan-a-visit/?lat=${sp.lat}&lng=${sp.lon}&label=${encodeURIComponent(sp.name)}" target="_blank" rel="noopener">Plan a Visit</a><a href="https://www.inaturalist.org/observations?lat=${sp.lat}&lng=${sp.lon}&radius=1&taxon_id=${FUNGI}" target="_blank" rel="noopener">Fungi found here (iNaturalist)</a><hr><button type="button" class="cp" data-v="${ll}">Copy coordinates</button><button type="button" id="spGauge">Enter my gauge reading</button><button type="button" id="spEdit">Rename or regroup</button><button type="button" id="spDel">Delete spot</button></div></details></div>
     <div class="hero" id="spHero" role="button" tabindex="0" aria-label="Open the rain map around ${esc(sp.name)}"><div class="hmap" id="heroMap"></div><div class="nowchips" id="nowChips"></div><span class="hcoord">${ll}</span></div>
-    <div id="spFlags"></div><div id="spCond"></div><div id="spMine"></div></section>
+    <div id="spFlags"></div><div id="spCond"></div><div id="spOutlook"></div><div id="spMine"></div></section>
   <nav class="stabs" role="tablist" aria-label="Spot details">${[['rain', 'Rain', '<path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/>'], ['weather', 'Weather', '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>'], ['soil', 'Soil', '<path d="M3 10h18M3 15h18M3 20h18M8 10V4M16 10V6"/>'], ['insights', 'Insights', '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>']].map(([k, l, ic]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === spotTab}" aria-controls="tab-${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg>${l}</button>`).join('')}</nav>
 
   <div class="tabp" id="tab-rain" role="tabpanel">
@@ -536,6 +548,7 @@ async function renderSpot(sp) {
   $('#qBadge').innerHTML = qBadge(q);
   $('#spFlags').innerHTML = sm ? flagHtml(flagsFor(sm, f)) : '';
   conditionsFor(sp, sm).then(c => { if (run === spotRun) $('#spCond').innerHTML = conditionsCard(c); }).catch(() => {});
+  outlookFor(sp).then(o => { if (run === spotRun) $('#spOutlook').innerHTML = outlookCard(o); }).catch(() => {});
   if (sm) {
     $('#cSoak').innerHTML = sm.lastSoak ? `<div class="hv">${fIn(sm.lastSoak.total)}</div><p class="hs">${sm.lastSoak.days > 1 ? `${dShort(sm.lastSoak.start)}–` : ''}${dShort(sm.lastSoak.end)} · ended ${ago(sm.soakAgo)}</p>` : `<div class="hv">—</div><p class="hs">No storm of ${fIn(set.soak)} or more in 90 days.</p>`;
     stormDetail(sp, sm.lastRain, run);
@@ -882,6 +895,7 @@ MVHelp.init({
   split: '<b>Rain, sleet or snow</b> is worked out from the wet-bulb temperature in each hour it fell (air temperature and dew point from IEM’s hourly analysis): 31.5°F or below counts as snow, up to 33°F as sleet or a mix, warmer as rain. It’s an estimate; no free source reports what actually fell at a spot. Amounts are melted water; snow depth uses a typical 10:1 ratio. In the calendar and charts, days with a high of 34°F or less count as snow or sleet.',
   bars: '<b>Rain over time.</b> Days shows the last 60 days with the daily normal as a dashed line; Months the last 14 months; Years each year since 2019. Purple is snow or sleet (melted), on days with a high of 34°F or less; the grey tick is the normal.',
   quality: '<b>Radar coverage</b> grades how high the nearest NEXRAD radar’s lowest beam passes over this spot, from the radar list IEM publishes. The further from the radar, the higher the beam, and the more low rain and snow it misses. Mountains that block the beam aren’t included.',
+  olk3: '<b>Mushroom outlook (experimental).</b> Compares the weather of the past ~30 days in your area (rain against normal, dew point, and recent highs and lows, from the same IEM daily analysis as the rest of this page) with what is usual for the date, then puts the area in the bottom, middle or top third of what happened in 2018–2025. The model was fitted once on NE Ohio and 16 other US regions of iNaturalist records and checked by leaving each region and each year out in turn; it was right in direction in every region, but it mostly captures the seasonal swing: warm, humid, wet weeks go with a bigger share of fleshy-mushroom reports. It measures reports (mushrooms found and posted), not mushrooms on the ground, and it describes the whole area rather than this spot or day. NEO Myco is testing it in 2027 against mushrooms found on fixed walks, and the model and rules were written down before that test. Until then, treat it as a rough guide, not a prediction.',
   cond: '<b>Conditions for this time of year.</b> A plain read of how wet the ground has been, from two measured things: the last 30 days of rain against IEM’s climate normal for the same days (under 80% of normal is low, over 120% high; these split NE Ohio summers and falls into roughly equal thirds) and NASA soil moisture at 10–40 cm as a percentile of normal for the month (below the 33rd is low, above the 67th high). Dry means both are low and wet means both are high (if only one is available, that one decides); anything mixed or in between is about normal. It is not a forecast, and it can’t tell you which spot or day to go: an independent test in December 2026 found no reliable way to pick the better day from weather alone.',
   finds: '<b>Your finds and the rain before them.</b> For each day you recorded fungi near this spot: the rain in the 14 days before and how many days since the last soaking ended. Over enough trips it shows how soon after rain this spot tends to produce for you.',
 });

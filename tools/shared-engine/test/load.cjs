@@ -1,7 +1,7 @@
 // Loads the browser modules into Node's global scope (same files that are inlined into the HTML).
 // Set FHX_DISK_CACHE=path to persist the cache between test runs (Node only).
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const files = ['data/evt_lookup.js', 'data/presets_oh.js', 'src/core.js', 'src/geo.js', 'src/sources.js', 'src/atlas.js', 'src/analysis.js', 'src/pipeline.js'];
+const files = require('../modules.cjs').ENGINE_MODULES;
 for (const f of files) vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), { filename: f });
 const FHX = globalThis.FHX;
 const disk = process.env.FHX_DISK_CACHE;

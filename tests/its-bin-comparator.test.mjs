@@ -308,6 +308,7 @@ test('methods page states the same build, scores, anchors, defaults and portrait
   assert.equal(+html.match(/const HAP_MIN_COVER=([\d.]+)/)[1], K.hapMinCover, 'haplotype coverage');
   const gm = html.match(/const GEO_MIN_CLEAN=(\d+),GEO_MIN_SITES=(\d+),GEO_SITE_KM=(\d+),GEO_FUZZ_KM=(\d+),GEO_PERMS=(\d+),GEO_LATBAND=(\d+),GEO_MAX_ACC_M=(\d+)/).slice(1).map(Number);
   assert.deepEqual(gm, [K.geo.minClean, K.geo.minSites, K.geo.siteKm, K.geo.fuzzKm, K.geo.perms, K.geo.latBand, K.geo.maxAccM], 'place and season settings');
+  assert.deepEqual(html.match(/const GAP_LOCAL_KM=(\d+),GAP_MIN_PAIRS=(\d+),GAP_MIN_SPECIES=(\d+)/).slice(1).map(Number), [K.gapLocalKm, K.gapMinPairs, K.gapMinSpecies], 'gap and geography settings');
   assert.match(html, /href="\/investigate\/its-bin-comparator\/methods\/"/, 'tool links to the methods page');
 });
 
@@ -411,5 +412,38 @@ test('place and season: an iNaturalist sequence is placed into a haplotype by it
     assert.equal(r.res.dup.length, 1);
     assert.equal(r.res.skipped.length, 1);
     assert.deepEqual(r.def, [true, true]);
+  });
+});
+
+// ---------- 2026-12-04 step 4: barcode gaps and geography ----------
+test('gap and geography: a species with two distant lineages has no gap overall but a gap among nearby sequences; tests need enough pairs', async () => {
+  await withPage({ A: 'x', B: 'y', seqs: [{ label: 'a', group: 'x', raw: FX.fixtures.base }, { label: 'b', group: 'y', raw: FX.fixtures.ts1 }] }, {}, async P => {
+    // X: two sequences in Ohio (identical) and two in Oregon (identical), Ohio vs Oregon 2.0% apart. Y: in Ohio, 1.0% from X's Ohio sequences.
+    const g = (lat, lng, region) => ({ lat, lng, precise: true, region, month: 9 });
+    const items = [
+      { sp: 'X', geo: g(41.1, -81.5, 'OH, US') }, { sp: 'X', geo: g(41.2, -81.6, 'OH, US') },
+      { sp: 'X', geo: g(44.0, -123.0, 'OR, US') }, { sp: 'X', geo: g(44.1, -123.1, 'OR, US') },
+      { sp: 'Y', geo: g(41.3, -81.4, 'OH, US') }, { sp: 'Y', geo: g(41.0, -81.7, 'OH, US') }];
+    const within = [[0, 1, 0], [2, 3, 0], [0, 2, 2], [0, 3, 2], [1, 2, 2], [1, 3, 2], [4, 5, 0]].map(([i, j, pct]) => ({ i, j, pct }));
+    const cross = [[0, 4, 1], [1, 5, 1], [2, 4, 2.6], [3, 5, 2.6]].map(([i, j, pct]) => ({ i, j, pct }));
+    const r = JSON.parse(P.ev(`JSON.stringify(geoGapStats(${JSON.stringify(items)},${JSON.stringify(within)},${JSON.stringify(cross)}))`));
+    const X = r.species.find(s => s.sp === 'X');
+    assert.ok(Math.abs(X.gGap - (-1)) < 1e-9, 'no gap over all sequences: closest other species 1.0%, X varies 2.0%');
+    assert.ok(Math.abs(X.lGap - 1) < 1e-9, 'gap among nearby sequences: 1.0% vs 0%');
+    assert.ok(X.kmMax > 3000, 'the most different X pair is Ohio vs Oregon');
+    assert.equal(r.summary.noGap, 1); assert.equal(r.summary.rescued, 1);
+    assert.equal(r.ibd.ok, false, 'too few pairs for the pooled test');
+  });
+});
+test('gap and geography: pooled distance test finds distance-linked variation and ignores unlinked variation', async () => {
+  await withPage({ A: 'x', B: 'y', seqs: [{ label: 'a', group: 'x', raw: FX.fixtures.base }, { label: 'b', group: 'y', raw: FX.fixtures.ts1 }] }, {}, async P => {
+    const items = [], within = [];
+    for (let s = 0; s < 4; s++) { const base = items.length; for (let k = 0; k < 6; k++) items.push({ sp: 'S' + s, geo: { lat: 35 + k * 2, lng: -90 + s, precise: true, region: '', month: 6 } });
+      for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) within.push({ i: base + a, j: base + b, pct: (b - a) * 0.3 }); }
+    const linked = JSON.parse(P.ev(`JSON.stringify(geoGapStats(${JSON.stringify(items)},${JSON.stringify(within)},[]).ibd)`));
+    assert.ok(linked.ok && linked.rho > 0.9 && linked.p < 0.01, JSON.stringify(linked));
+    const unl = within.map((p, q) => ({ ...p, pct: [0.3, 1.2, 0.6, 0.9, 0.0, 1.5][q % 6] }));
+    const un = JSON.parse(P.ev(`JSON.stringify(geoGapStats(${JSON.stringify(items)},${JSON.stringify(unl)},[]).ibd)`));
+    assert.ok(un.p > 0.05, JSON.stringify(un));
   });
 });

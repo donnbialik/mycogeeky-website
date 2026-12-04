@@ -42,7 +42,7 @@ nav.toc li{break-inside:avoid}
 <main>
 <a class="back" href="/investigate/its-bin-comparator/">← Back to the ITS Bin Comparator</a>
 <h1>How the ITS Bin Comparator works</h1>
-<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-04.4</strong>, written 4 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
+<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-04.5</strong>, written 4 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
 
 <p class="lede">The tool compares two groups of fungal ITS sequences, usually an iNaturalist provisional name and a described species, and reports how far apart they are on ITS, which positions differ consistently, and whether ITS separates the groups in the sequences supplied. It is a transparent calculator with a stated decision rule. It does not delimit species, and it does not replace morphology, a second gene or phylogenetic analysis.</p>
 
@@ -265,6 +265,25 @@ nav.toc li{break-inside:avoid}
 <li><strong>Groups without names:</strong> each sequence is aligned with its 10 most similar sequences by 8-base word overlap, and sequences are joined by single linkage at 0.5, 1, 1.5, 2 and 3%. For each threshold the picture lists groups holding more than one name and names split across groups. Groups are ITS clusters, not species.</li>
 <li><strong>Isolated sequences:</strong> those with no other sequence within 3%.</li>
 </ul>
+<h3>Barcode gaps and geography</h3>
+<p>This asks whether a species without a barcode gap lacks one only because its specimens were collected far apart. Each genus-picture record keeps its location:</p>
+<ul>
+<li><strong>iNaturalist:</strong> its coordinates, precise unless obscured or less accurate than 10 km.</li>
+<li><strong>GenBank:</strong> its <code>lat_lon</code>, or its country and first subdivision.</li>
+</ul>
+<p>Two sequences are <em>nearby</em> when both have precise coordinates within 500 km, or both are in the same US state or Canadian province. A country alone is not used.</p>
+<p>For each species, the gap is computed twice:</p>
+<ul>
+<li><strong>Over all sequences:</strong> closest other-species distance minus the largest within-species distance.</li>
+<li><strong>Over nearby sequences only:</strong> the same, using only nearby pairs. Between-species pairs come from each sequence's 10 most similar sequences.</li>
+</ul>
+<p>The picture reports how many species without a gap over all sequences have a gap among nearby ones.</p>
+<p>Two pooled tests ask whether distance within a species rises with geographic distance and with difference in month (circular, 0–6). Each uses a Spearman correlation over same-species pairs and runs with at least 10 pairs from at least 3 species.</p>
+<ul>
+<li><strong>Distance:</strong> locations are shuffled 999 times among each species' own sequences, with a fixed seed.</li>
+<li><strong>Month:</strong> only pairs in the same 5° latitude band are used, and months are shuffled among a species' sequences within its band.</li>
+</ul>
+<p>In a Psilocybe picture (429 sequences, 10 per species), 10 species without a gap had nearby sequences on both sides. One regained a gap locally (<em>P. subtropicalis</em>, whose gap over all sequences was exactly 0); the other 9 overlapped among nearby sequences too. Within species, ITS distance rose modestly with distance (ρ = 0.26, p = 0.025, 115 pairs) but not with month (p = 0.35).</p>
 
 <h2 id="types">9. Type material</h2>
 <p><strong>Name-bearing types</strong> are those that fix or interpret a name under the ICN (Art. 9): holotype, isotype, lectotype, isolectotype, neotype, isoneotype, epitype, isoepitype, ex-type cultures, and NCBI type material of unstated kind. Only these count as verified type material for the rating and the genus picture. Paratypes and syntypes are shown as type material that does not fix the name and are treated like vouchers.</p>
@@ -338,7 +357,7 @@ nav.toc li{break-inside:avoid}
 </ul>
 <p class="meta">ITSx and MAFFT were used only in the evaluation, not by the tool.</p>
 
-<script type="application/json" id="methods-constants">{"build":"2026-12-04.4","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9,"geo":{"minClean":3,"minSites":3,"siteKm":1,"fuzzKm":30,"perms":999,"latBand":5,"maxAccM":10000}}</script>
+<script type="application/json" id="methods-constants">{"build":"2026-12-04.5","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9,"geo":{"minClean":3,"minSites":3,"siteKm":1,"fuzzKm":30,"perms":999,"latBand":5,"maxAccM":10000},"gapLocalKm":500,"gapMinPairs":10,"gapMinSpecies":3}</script>
 </main>
 </body>
 </html>

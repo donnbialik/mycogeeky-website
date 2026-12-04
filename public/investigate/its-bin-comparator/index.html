@@ -292,6 +292,7 @@ details.trim>summary h3{display:inline;margin:0}
     <a class="site-home" href="/investigate/#workbench">← MycoView Research Workbench</a>
     <h1>ITS Bin Comparator</h1>
     <p>Compare ITS sequences across iNaturalist provisional bins and described species.</p>
+    <p class="small" style="margin:2px 0 0"><a href="/investigate/its-bin-comparator/methods/" target="_blank" rel="noopener" style="font-weight:600">How this tool works: methods and validation</a> <span class="muted">· build <span id="buildTag"></span></span></p>
   </div>
   <div class="sources" id="sources">
     <span class="chip" id="src-inat" data-tip="srcLive"><span class="dot"></span>iNaturalist <span class="st">checking…</span></span>
@@ -2578,7 +2579,8 @@ $('#panel-export').addEventListener('click',e=>{
 });
 $('#printBtn').addEventListener('click',()=>{$('#resTabs button[data-tab=report]').click();setTimeout(()=>window.print(),100);});
 // Update this ID when releasing changes to the comparator. Session format version is separate.
-const COMPARATOR_BUILD='2026-12-04.1';
+const COMPARATOR_BUILD='2026-12-04.2';
+try{const bt=document.getElementById('buildTag');if(bt)bt.textContent=COMPARATOR_BUILD;}catch(e){}
 $('#saveSession').addEventListener('click',()=>{
   const data={version:1,comparatorBuild:COMPARATOR_BUILD,saved:new Date().toISOString(),settings:readSettings(),groupA:state.groupA,groupB:state.groupB,notes:state.notes,cal:state.cal,
     seqs:state.seqs.map(s=>({key:s.key,source:s.source,label:s.label,url:s.url,group:s.group,baseGroup:s.baseGroup,hapBase:s.hapBase,hap:s.hap,hapN:s.hapN,pick:s.pick,pickBase:s.pickBase,trimTag:s.trimTag,prevReason:s.prevReason,meta:s.meta,include:s.include,reason:s.reason,seq:s.seq}))};

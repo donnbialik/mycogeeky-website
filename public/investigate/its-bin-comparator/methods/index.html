@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>How the ITS Bin Comparator works: methods and validation · MycoView</title>
+<meta name="description" content="Methods and validation of the MycoView ITS Bin Comparator: alignment, what counts as a difference, the verdict rules, the evidence-support rating, the genus picture, type-material handling, and benchmark results.">
+<link rel="canonical" href="https://mycoview.com/investigate/its-bin-comparator/methods/">
+<link rel="stylesheet" href="/fonts/mycoview.css" />
+<style>
+:root{--bg:#F2F5F3;--surface:#FFFFFF;--surface-2:#E8EFEB;--ink:#15201B;--muted:#56655E;--line:#D2DCD7;--accent:#1D6B55;--spore:#8A5A2B;
+  --f-display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;--f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0E1412;--surface:#151D1A;--surface-2:#1C2622;--ink:#E2EAE6;--muted:#93A39B;--line:#2A3631;--accent:#5CC3A2;--spore:#D39B63;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.6 var(--f-body)}
+main{max-width:860px;margin:0 auto;padding:28px 22px 80px}
+h1,h2,h3{font-family:var(--f-display);font-weight:600;line-height:1.25;letter-spacing:.01em}
+h1{font-size:30px;margin:6px 0 4px}h2{font-size:22px;margin:40px 0 8px;padding-top:12px;border-top:1px solid var(--line)}h3{font-size:17px;margin:22px 0 6px}
+a{color:var(--accent)}
+p,li{max-width:76ch}
+code,.mono{font-family:var(--f-mono);font-size:13.5px}
+code{background:var(--surface-2);padding:1px 4px;border-radius:3px}
+table{border-collapse:collapse;margin:10px 0 14px;font-size:14px;width:100%;background:var(--surface)}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--surface-2);font-weight:600}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.lede{font-size:17px;color:var(--ink)}
+.meta{color:var(--muted);font-size:13.5px}
+.box{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:12px 16px;margin:14px 0}
+.warnbox{border-left-color:var(--spore)}
+nav.toc{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px 16px;margin:18px 0}
+nav.toc ol{margin:4px 0;padding-left:22px;columns:2;column-gap:28px}
+nav.toc li{break-inside:avoid}
+.back{font-size:13px;font-weight:600;text-decoration:none}
+.eq{font-family:var(--f-mono);font-size:14px;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:8px 12px;display:block;margin:8px 0;overflow-x:auto}
+@media print{body{background:#fff;color:#000}nav.toc{display:none}a{color:#000}h2{break-after:avoid}}
+@media (max-width:640px){nav.toc ol{columns:1}}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="/investigate/its-bin-comparator/">← Back to the ITS Bin Comparator</a>
+<h1>How the ITS Bin Comparator works</h1>
+<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-04.2</strong>, written 4 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
+
+<p class="lede">The tool compares two groups of fungal ITS sequences, usually an iNaturalist provisional name and a described species, and reports how far apart they are on ITS, which positions differ consistently, and whether ITS separates the groups in the sequences supplied. It is a transparent calculator with a stated decision rule. It does not delimit species, and it does not replace morphology, a second gene or phylogenetic analysis.</p>
+
+<nav class="toc" aria-label="Contents"><strong>Contents</strong><ol>
+<li><a href="#sources">Sequences and sources</a></li>
+<li><a href="#prep">Preparing each sequence</a></li>
+<li><a href="#align">Pairwise alignment</a></li>
+<li><a href="#count">What counts as a difference</a></li>
+<li><a href="#groups">Group statistics and fixed differences</a></li>
+<li><a href="#verdict">The verdict</a></li>
+<li><a href="#support">Evidence support rating</a></li>
+<li><a href="#genus">The genus picture</a></li>
+<li><a href="#types">Type material</a></li>
+<li><a href="#validation">Validation</a></li>
+<li><a href="#limits">Known limits</a></li>
+<li><a href="#repro">Reproducing a result</a></li>
+<li><a href="#refs">References</a></li>
+</ol></nav>
+
+<h2 id="sources">1. Sequences and sources</h2>
+<ul>
+<li><strong>iNaturalist:</strong> the observation field <em>DNA Barcode ITS</em>, with the observation's taxon, the field <em>Provisional Species Name</em> where present, sequencing technology fields, place, date and observer.</li>
+<li><strong>GenBank (NCBI):</strong> records found by accession, name or the query <code>(ITS[All Fields] OR "internal transcribed spacer"[All Fields] OR 5.8S[All Fields]) AND 250:5000[SLEN]</code>, with organism, voucher, culture or strain, and the <code>type_material</code> qualifier.</li>
+<li><strong>GBIF:</strong> species lists, name status and synonyms, and specimen and type-specimen records, used by the genus survey and the type finder. GBIF data never enter the verdict.</li>
+<li><strong>Pasted FASTA:</strong> any sequences, including exports from UNITE, MyCoMap or BOLD.</li>
+</ul>
+<p>Each sequence keeps its source and record link through every table and export. A single run takes at most 400 sequences.</p>
+
+<h2 id="prep">2. Preparing each sequence</h2>
+<h3>Cleaning and orientation</h3>
+<p>Text is upper-cased, U becomes T, and everything except the IUPAC nucleotide codes is removed; ambiguity codes and N are kept. The tool looks for four conserved anchors (below). If fewer than two are found, it tries the reverse complement and keeps whichever orientation finds more.</p>
+<h3>Region boundaries</h3>
+<table>
+<thead><tr><th>Boundary</th><th>Anchor motif</th><th class="num">Mismatches allowed</th><th>Boundary placed at</th></tr></thead>
+<tbody>
+<tr><td>Start of 5.8S</td><td class="mono">CAACGGATCTCTTGG</td><td class="num">2</td><td>10 bases before the motif</td></tr>
+<tr><td>Start of ITS1 (end of SSU)</td><td class="mono">GAAGGATCATTA</td><td class="num">1</td><td>immediately after the motif</td></tr>
+<tr><td>Start of ITS2 (end of 5.8S)</td><td class="mono">TTTGAGTGTCAT</td><td class="num">2</td><td>14 bases after the motif start; searched from 100 bases past the 5.8S anchor, and accepted only if within 220 bases of the 5.8S start</td></tr>
+<tr><td>End of ITS2 (start of LSU)</td><td class="mono">GACCTCAAATCAGG</td><td class="num">2</td><td>4 bases before the motif</td></tr>
+</tbody></table>
+<p>An ambiguity code counts as a match to a motif base it can stand for; N never does. The offsets were set so that boundaries match ITSx 1.1.3 exactly on 357 sequences from three genera (§10).</p>
+<h3>Trimming</h3>
+<p>With <em>Trim to ITS1–5.8S–ITS2</em> on (the default), each sequence is cut from the ITS1 start to the ITS2 end where those anchors are found; otherwise it is kept to its read ends. All distances are measured on the trimmed sequence.</p>
+<h3>Quality flags</h3>
+<table>
+<thead><tr><th>Flag</th><th>Rule</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td>ITS1 only / ITS2 only / 5.8S not found</td><td>5.8S start or ITS2 start not found; classed as ITS1-only when ITS2 is missing but ITS1 or 5.8S is present, ITS2-only when the reverse</td><td>Marked as a partial read; used in distances; affects the verdict as in §6</td></tr>
+<tr><td>Short</td><td>under 350 bases</td><td>warning only</td></tr>
+<tr><td>Long</td><td>over 1500 bases (shown as information when ITS is found inside it)</td><td>warning only</td></tr>
+<tr><td>N</td><td>more than 1% N</td><td>warning only</td></tr>
+<tr><td>Ambiguity codes</td><td>any; three or more noted as possible intragenomic variation</td><td>information only</td></tr>
+</tbody></table>
+
+<h2 id="align">3. Pairwise alignment</h2>
+<p>Every pair of sequences in a run is aligned with Gotoh's affine-gap dynamic programming (Gotoh 1982) as an overlap alignment: gaps at either end of either sequence cost nothing, so reads of different lengths are not penalised for their overhangs.</p>
+<table>
+<thead><tr><th>Event</th><th class="num">Score</th></tr></thead>
+<tbody>
+<tr><td>Identical bases (A, C, G or T)</td><td class="num">+2</td></tr>
+<tr><td>Different bases</td><td class="num">−3</td></tr>
+<tr><td>Ambiguity code that can stand for the other base</td><td class="num">+1</td></tr>
+<tr><td>Ambiguity code that cannot</td><td class="num">−3</td></tr>
+<tr><td>N against anything</td><td class="num">0</td></tr>
+<tr><td>Opening a gap</td><td class="num">−6</td></tr>
+<tr><td>Extending a gap, per base</td><td class="num">−1</td></tr>
+</tbody></table>
+<p>The alignment returned is one optimal alignment. Where several alignments have the same score, a different aligner can return another, which can change the counts slightly (§10).</p>
+
+<h2 id="count">4. What counts as a difference</h2>
+<p>Counting starts at the first position both sequences cover and stops at the last; overhanging ends are not compared. Within that stretch:</p>
+<ul>
+<li><strong>N</strong> positions are skipped.</li>
+<li><strong>Substitutions</strong> between A, C, G and T count one each, and are classed as transitions or transversions.</li>
+<li><strong>Ambiguity codes</strong> follow the setting: <em>match if compatible</em> (default; a difference only if the code cannot stand for the other base), <em>count as a difference</em>, or <em>ignore those positions</em>.</li>
+<li><strong>Indels</strong> follow the setting: <em>one difference per event</em> (default; a run of consecutive gap columns in one sequence is one event), <em>one difference per base</em>, or <em>not counted</em>.</li>
+<li><strong>Homopolymer indels</strong> are skipped when <em>Ignore homopolymer indels</em> is on (default). An indel is a homopolymer indel when every inserted base is the same base and, counting the run it sits in, the run is at least three bases long. These are the commonest sequencing errors, especially in Nanopore reads.</li>
+</ul>
+<p><strong>Compared positions</strong> (L) = aligned positions both sequences cover, plus the counted indels. <strong>Differences</strong> (d) = counted substitutions + counted ambiguity differences + counted indels.</p>
+<span class="eq">p-distance (%) = 100 × d / L</span>
+<p>The K2P distance (Kimura 1980) uses substitutions only, over positions where both bases are A, C, G or T, with P the proportion of transitions and Q of transversions; it ignores indels and ambiguity codes.</p>
+<span class="eq">K2P (%) = 100 × [ −½ ln(1 − 2P − Q) − ¼ ln(1 − 2Q) ]</span>
+<p>Differences are also tallied by region (ITS1, 5.8S, ITS2 and any flanking SSU or LSU) using the boundaries in §2.</p>
+
+<h2 id="groups">5. Group statistics and fixed differences</h2>
+<p>For groups A and B the tool collects every within-A, within-B and A–B distance under the chosen metric (p-distance by default).</p>
+<span class="eq">barcode gap = (smallest A–B distance) − (largest distance within A or within B)</span>
+<p>A positive gap means the closest pair across the groups is further apart than any two sequences inside either group.</p>
+<h3>Multiple alignment</h3>
+<p>Fixed differences need all sequences in one alignment. The tool builds a centre-star alignment from the pairwise alignments already made. The centre is the sequence with the smallest summed p-distance to all others, chosen among sequences that span 5.8S and are at least 80% as long as the longest; if none qualifies, among those that are long enough. A partial read is never the centre, because its short overlaps make its distances small and would leave the other reads' ITS1 unaligned. This alignment is for counting; it is not suitable for phylogenetic analysis without realignment.</p>
+<h3>Fixed differences</h3>
+<p>A column is a <strong>fixed difference</strong> only when all of the following hold:</p>
+<ul>
+<li>every sequence in A and every sequence in B covers it: no read end, no N, and no ambiguity code where those positions are ignored;</li>
+<li>all A sequences share one state and all B sequences share another, where a gap is a state;</li>
+<li>with <em>match if compatible</em>, no ambiguity code in either group can stand for the other group's base.</li>
+</ul>
+<p>Adjacent fixed gap columns, with the gap in the same group and that group gapped across every column between them, form one indel event. With <em>Ignore homopolymer indels</em> on, a fixed indel inside a homopolymer is skipped, as in the distances. Columns that would be fixed but are not covered by every sequence are reported separately as uncovered.</p>
+
+<h2 id="verdict">6. The verdict</h2>
+<p>The default settings are a 1.5% cutoff, at least 3 fixed differences, p-distance, ambiguity codes matched if compatible, indels counted once per event, homopolymer indels skipped, and trimming on. The rules are applied in this order, and the first that applies gives the verdict:</p>
+<table>
+<thead><tr><th>#</th><th>Condition</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>More than half the sequences are partial reads, and they are not all of one spacer</td><td>Data quality issue</td></tr>
+<tr><td>2</td><td>No A–B pair could be compared</td><td>Ambiguous: needs more data</td></tr>
+<tr><td>3</td><td>No fixed differences, and either the closest A–B pair is within the largest within-group distance or the mean A–B distance is under 0.5%</td><td>ITS does not separate the sampled groups</td></tr>
+<tr><td>4</td><td>Barcode gap &gt; 0, fixed differences ≥ the minimum (3), and the closest A–B distance ≥ the cutoff (1.5%)</td><td>ITS separates the sampled groups</td></tr>
+<tr><td>5</td><td>Anything else</td><td>Ambiguous: needs more data</td></tr>
+</tbody></table>
+<p>Three further rules are then applied to a <em>does not separate</em> call:</p>
+<ul>
+<li><strong>Coverage:</strong> if any A–B pair compares less than 80% of the shorter sequence, the call becomes Ambiguous. Missing data can look like no difference.</li>
+<li><strong>Partial reads:</strong> if the call changes when the partial reads are left out, it becomes Ambiguous. This also applies to a <em>separates</em> call.</li>
+<li><strong>A group of single-spacer reads:</strong> if every sequence in one group covers only ITS1, or only ITS2, the call stands but is labelled “(over ITS1 only)” or “(over ITS2 only)”, with a note that the other spacer was not compared. One spacer can separate species; no difference in one spacer says nothing about the other.</li>
+</ul>
+<div class="box">The cutoff is always the fixed value (default 1.5%). The genus picture (§8) describes the genus beside the verdict but never sets the cutoff. In a Psilocybe test its best-splitting distance came out at 0.075%, which would have let close pairs be called separate on fixed differences alone.</div>
+<p>The verdict reads as a statement about ITS in the sequences compared. <em>Does not separate</em> is not evidence that the groups are one species: in some genera and sections, accepted species share identical ITS (§10).</p>
+
+<h2 id="support">7. Evidence support rating</h2>
+<p>Each call is rated Strong, Moderate or Weak, or Not assessable. The rating is the weakest level any of the rules below assigns. Each weakness is shown with a step that would raise it. The thresholds are starting values, not calibrated probabilities. An Ambiguous verdict makes no call, so it is not rated.</p>
+<table>
+<thead><tr><th>Rule</th><th>Lowers the rating to</th></tr></thead>
+<tbody>
+<tr><td>Sequences per group</td><td>Weak if a group has one sequence; Moderate if either has fewer than 5</td></tr>
+<tr><td>Reference anchoring</td><td>Moderate if there is no verified name-bearing type sequence but there is a vouchered sequence, a type claimed only in the record's wording, or a type that does not fix the name; Weak if none of these</td></tr>
+<tr><td>ITS coverage</td><td>Not assessable if more than half the sequences lack 5.8S; Moderate if any A–B pair compares under 80% of the shorter sequence, or any sequence lacks 5.8S</td></tr>
+<tr><td>Read technology</td><td>Moderate if the sequences come from more than one technology and the call changes when indels are counted differently</td></tr>
+<tr><td>Settings robustness</td><td>Moderate if the call changes with indels counted per base, indels not counted, or the other ambiguity setting</td></tr>
+<tr><td>Outliers</td><td>Moderate if a sequence's nearest neighbour belongs to another genus, or dropping one sequence removes the overlap between the groups</td></tr>
+<tr><td>Stability</td><td>Weak if a group has one sequence. Otherwise the call is repeated with each sequence left out in turn, and on 200 bootstrap resamples (100 above 150 sequences, fixed seed). Moderate if it holds in under 95% of either; Weak if under 80%</td></tr>
+<tr><td>ITS resolution</td><td>Every <em>does not separate</em> call is Weak, because ITS cannot show that two groups are one species</td></tr>
+</tbody></table>
+
+<h2 id="genus">8. The genus picture</h2>
+<p>The genus picture describes ITS in one genus. It does not change the verdict.</p>
+<h3>Data</h3>
+<ul>
+<li><strong>Type sequences only:</strong> GenBank records whose type qualifier or wording names a name-bearing type (§9).</li>
+<li><strong>All data:</strong> those plus whichever sources are ticked: GenBank vouchered (specimen, culture or strain recorded), GenBank with no voucher, iNaturalist research-grade observations with ITS (accepted names), and iNaturalist observations with a provisional name and ITS (kept under the provisional name, labelled as provisional).</li>
+<li>GenBank records described as uncultured, environmental or clone are excluded, and so are records outside 400–3000 bases. Names are used as filed.</li>
+<li>Up to the chosen number of sequences per species (default 5; type sequences first) and of species (default 80). Species named in the loaded comparison are always kept; when GenBank returns its 10,000-record maximum, the picture says it covers only part of the genus.</li>
+<li>Sequences enter only if 5.8S and ITS2 are found, at least 350 bases remain after trimming, N is at most 1%, and there are at most 3 ambiguity codes.</li>
+</ul>
+<h3>Figures</h3>
+<p>All distances use p-distance, trimmed, with indels per event, homopolymer indels skipped and ambiguity codes matched if compatible.</p>
+<ul>
+<li><strong>Within a species:</strong> every pair of its sequences.</li>
+<li><strong>Closest species:</strong> for each species, the 5 species whose representative sequence (a type if present) shares the most 8-base words; then every sequence pair between the species and the 2 nearest of those. The smallest distance is its closest-species distance.</li>
+<li><strong>Barcode gap per species:</strong> closest-species distance minus the largest within-species distance; prevalence = species with a positive gap out of species with two or more sequences. Below 15 species the figure is marked as rough.</li>
+<li><strong>Best-splitting distance:</strong> the distance, in 0.05% steps, that minimises the share of within-species pairs above it plus the share of closest-species pairs at or below it, with its error rate. Species whose own records differ by more than 3 points beyond their closest-species distance are left out of this figure and listed as having likely mixed records. It is shown as a description only.</li>
+<li><strong>Identical named taxa:</strong> pairs of differently named taxa with a sequence pair showing 0 differences over at least 300 compared positions. Pairs where both sequences come from name-bearing types are flagged; they are the clearest evidence that ITS does not separate two species, since other pairs can come from misidentified records.</li>
+<li><strong>Groups without names:</strong> each sequence is aligned with its 10 most similar sequences by 8-base word overlap, and sequences are joined by single linkage at 0.5, 1, 1.5, 2 and 3%. For each threshold the picture lists groups holding more than one name and names split across groups. Groups are ITS clusters, not species.</li>
+<li><strong>Isolated sequences:</strong> those with no other sequence within 3%.</li>
+</ul>
+
+<h2 id="types">9. Type material</h2>
+<p><strong>Name-bearing types</strong> are those that fix or interpret a name under the ICN (Art. 9): holotype, isotype, lectotype, isolectotype, neotype, isoneotype, epitype, isoepitype, ex-type cultures, and NCBI type material of unstated kind. Only these count as verified type material for the rating and the genus picture. Paratypes and syntypes are shown as type material that does not fix the name and are treated like vouchers.</p>
+<p>The kind is read from the GenBank <code>type_material</code> qualifier, or from the record's wording where there is none; wording alone is shown as a claim, not as verified. Paratype is checked first, so a “culture from paratype” stays a paratype. Then come iso- forms before their base term, and cultures (ex-holotype and similar) as ex-type.</p>
+<p>When GBIF treats a searched name as a synonym, the type finder says so and does not search the accepted name unless the user adds it.</p>
+
+<h2 id="validation">10. Validation</h2>
+<p>An independent evaluation was made on 4 December 2026, against the previous build and then against this one. Its data, scripts and results are in the MycoView project files.</p>
+<h3>Arithmetic</h3>
+<p>Alignment scores for 63 random pairs under 6 settings matched Biopython's aligner with the same scores in every case. Every per-pair count matched an independent implementation: compared positions, substitutions, transitions, transversions, indel events, homopolymer indels, p-distance and K2P. Barcode gaps for 680 comparisons agreed in 677 cases; the other 3 were pairs 7–15% apart where the two aligners chose different alignments of equal score, and no verdict changed. The automated test suite (22 tests) checks these counts against stored independent values on every change.</p>
+<h3>Region boundaries</h3>
+<p>Against ITSx 1.1.3 on 357 sequences: all 160 ITS1 starts, 355 5.8S starts, 356 ITS2 starts and 172 ITS2 ends that both called are identical.</p>
+<h3>Benchmark against multilocus revisions</h3>
+<p>Every species pair was taken from three revisions that used several loci: Hebeloma (Eberhardt et al. 2015), Russula subgen. Compactae (De Lange et al. 2021) and Laetiporus (Song et al. 2018). That gives 662 between-species comparisons from 357 sequences, plus 18 controls that split one species into two random halves. The expected answer is the revision's species. Results at default settings:</p>
+<table>
+<thead><tr><th>Genus</th><th class="num">Comparisons</th><th class="num">Correct</th><th class="num">Ambiguous</th><th class="num">Wrong</th></tr></thead>
+<tbody>
+<tr><td>Hebeloma</td><td class="num">133</td><td class="num">37</td><td class="num">80</td><td class="num">16</td></tr>
+<tr><td>Laetiporus</td><td class="num">139</td><td class="num">98</td><td class="num">39</td><td class="num">2</td></tr>
+<tr><td>Russula</td><td class="num">408</td><td class="num">401</td><td class="num">7</td><td class="num">0</td></tr>
+<tr><th>All</th><th class="num">680</th><th class="num">536</th><th class="num">126</th><th class="num">18</th></tr>
+</tbody></table>
+<ul>
+<li><strong>Separates:</strong> 517 of 517 correct. No same-species control was called separate, among 18 random halves and 10 geographic splits.</li>
+<li><strong>Does not separate:</strong> 37 calls, 19 of them correct. All 18 wrong calls are pairs of accepted species whose ITS sequences overlap: identical or nearly identical sequences across the two species. Sixteen are in Hebeloma, a genus whose revisers say ITS fails, and 2 in Laetiporus, one of which may be a misidentified record. They are all rated Weak.</li>
+<li><strong>Ambiguous:</strong> close species, mostly under 2% apart, are often Ambiguous. In the Russula albonigra complex, species 0.85–1.0% apart, with several fixed differences and a positive gap, are Ambiguous at the 1.5% cutoff.</li>
+</ul>
+<h3>Psilocybe</h3>
+<p>105 species pairs were built from 63 GenBank records linked to sect. Zapotecorum and its close ITS matches.</p>
+<ul>
+<li>No pair closer than 2.8% was called separate.</li>
+<li>All 23 <em>does not separate</em> calls were rated Weak.</li>
+<li>The holotypes of <em>P. ingeli</em> (OR147193) and <em>P. keralensis</em> (PQ315831) are identical over 584 compared positions.</li>
+</ul>
+<p>This agrees with Miller et al. (2024), who found ITS too invariable to tell members of the section apart.</p>
+<h3>Alignment method</h3>
+<p>Against MAFFT alignments of the same sequences, fixed-difference totals were identical in 88 of 211 comparisons. The centre-star alignment usually found fewer fixed substitutions and more fixed indels. The two methods never disagreed on zero versus non-zero, or on the 3-difference minimum, so no verdict changed.</p>
+
+<h2 id="limits">11. Known limits</h2>
+<ul>
+<li><strong>ITS only.</strong> ITS fails to separate accepted species in some genera and sections; Vu et al. (2019) could not tell 17% of their species apart by ITS. A protein-coding gene such as TEF1 or RPB2 often can.</li>
+<li><strong>No universal cutoff.</strong> No single ITS distance works across the fungi (Nilsson et al. 2008). UNITE clusters at several levels between 97% and 100% similarity (Nilsson et al. 2019), and Vu et al. (2019) found 99.6% best for culture-collection strains, mostly ascomycetes. The 1.5% default is a reference point.</li>
+<li><strong>Names as filed.</strong> GenBank and iNaturalist names are used as filed, and misidentified records occur. Only sequences from name-bearing types tie a sequence to a name.</li>
+<li><strong>Thresholds are starting values.</strong> The rating thresholds (5 sequences, 80% coverage, 95% and 80% stability) and the genus picture's 3-point and 10-neighbour settings are starting values tested on three genera plus Psilocybe.</li>
+<li><strong>Alignment.</strong> Fixed-difference counts depend on the centre-star alignment; report them with the method.</li>
+<li><strong>Approximate groups.</strong> Groups without names use each sequence's 10 most similar sequences, not all pairs, so a link can be missed.</li>
+<li><strong>No phylogeny.</strong> The tool builds no tree and does not use multispecies coalescent or other delimitation models.</li>
+</ul>
+
+<h2 id="repro">12. Reproducing a result</h2>
+<ul>
+<li><strong>Build string:</strong> shown beside the methods link at the top of the tool, at the top of the report, on the first line of the pairs CSV (with the counting rules), and in saved sessions.</li>
+<li><strong>Settings:</strong> each export records its settings. The aligned FASTA is named as a centre-star alignment.</li>
+<li><strong>Sessions:</strong> a saved session (JSON) holds every sequence, group, exclusion, note and setting.</li>
+<li><strong>Code:</strong> the tool runs entirely in the browser. Its code is the page itself, and the test suite is in the site's repository (<code>npm run test:comparator</code>).</li>
+<li><strong>Citing:</strong> cite this page with the build string and access date, and report the settings, the accessions compared and the counts. The verdict and rating describe these sequences under these rules; they are not a species ruling.</li>
+</ul>
+
+<h2 id="refs">13. References</h2>
+<ul>
+<li>De Lange R, Adamčík S, Adamčíková K, et al. (2021) Enlightening the black and white: species delimitation and UNITE species hypothesis testing in the <em>Russula albonigra</em> species complex. IMA Fungus 12: 20. <a href="https://doi.org/10.1186/s43008-021-00064-0">doi:10.1186/s43008-021-00064-0</a></li>
+<li>Eberhardt U, Beker HJ, Vesterholt J (2015) Decrypting the <em>Hebeloma crustuliniforme</em> complex: European species of <em>Hebeloma</em> section <em>Denudata</em> subsection <em>Denudata</em> (Agaricales). Persoonia 35: 101–147. <a href="https://doi.org/10.3767/003158515X687704">doi:10.3767/003158515X687704</a></li>
+<li>Gotoh O (1982) An improved algorithm for matching biological sequences. Journal of Molecular Biology 162: 705–708. <a href="https://doi.org/10.1016/0022-2836(82)90398-9">doi:10.1016/0022-2836(82)90398-9</a></li>
+<li>Kimura M (1980) A simple method for estimating evolutionary rates of base substitutions through comparative studies of nucleotide sequences. Journal of Molecular Evolution 16: 111–120. <a href="https://doi.org/10.1007/BF01731581">doi:10.1007/BF01731581</a></li>
+<li>Miller DR, Jacobs JT, Rockefeller A, et al. (2024) Cultivation, chemistry, and genome of <em>Psilocybe zapotecorum</em>. Journal of Psychedelic Studies 8(1): 63. <a href="https://doi.org/10.1556/2054.2023.00332">doi:10.1556/2054.2023.00332</a></li>
+<li>Nilsson RH, Kristiansson E, Ryberg M, Hallenberg N, Larsson K-H (2008) Intraspecific ITS variability in the kingdom Fungi as expressed in the international sequence databases and its implications for molecular species identification. Evolutionary Bioinformatics 4: 193–201. <a href="https://doi.org/10.4137/EBO.S653">doi:10.4137/EBO.S653</a></li>
+<li>Nilsson RH, Larsson K-H, Taylor AFS, et al. (2019) The UNITE database for molecular identification of fungi: handling dark taxa and parallel taxonomic classifications. Nucleic Acids Research 47: D259–D264. <a href="https://doi.org/10.1093/nar/gky1022">doi:10.1093/nar/gky1022</a></li>
+<li>Song J, Sun Y-F, Ji X, Dai Y-C, Cui B-K (2018) Phylogeny and taxonomy of <em>Laetiporus</em> (Basidiomycota, Polyporales) with descriptions of two new species from western China. MycoKeys 37: 57–71. <a href="https://doi.org/10.3897/mycokeys.37.26016">doi:10.3897/mycokeys.37.26016</a></li>
+<li>International Code of Nomenclature for algae, fungi, and plants, Article 9 (online text; the edition is not stated on the page). <a href="https://www.iapt-taxon.org/nomen/pages/main/art_9.html">iapt-taxon.org</a></li>
+<li>Vu D, Groenewald M, de Vries M, et al. (2019) Large-scale generation and analysis of filamentous fungal DNA barcodes boosts coverage for kingdom fungi and reveals thresholds for fungal species and higher taxon delimitation. Studies in Mycology 92: 135–154. <a href="https://doi.org/10.1016/j.simyco.2018.05.001">doi:10.1016/j.simyco.2018.05.001</a></li>
+</ul>
+<p class="meta">ITSx and MAFFT were used only in the evaluation, not by the tool.</p>
+
+<script type="application/json" id="methods-constants">{"build":"2026-12-04.2","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400}</script>
+</main>
+</body>
+</html>

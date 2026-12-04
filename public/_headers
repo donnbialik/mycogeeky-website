@@ -61,6 +61,12 @@
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
 
+# Spot Finder: a self-contained page; calls iNaturalist, USGS (PAD-US, LANDFIRE, NLCD), US Census TIGERweb and Esri map tiles from the browser.
+/investigate/spot-finder/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+
 # Collection Planner: a self-contained page; makes no outside requests.
 /investigate/collection-planner/*
   X-Content-Type-Options: nosniff

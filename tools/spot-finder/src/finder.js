@@ -1,0 +1,295 @@
+/* Fungal Spot Finder UI: one search row, one button, proven spots, a map and recommendation cards.
+   All analysis lives in the engine modules (pipeline/analysis/atlas/sources); this file only orchestrates and renders. */
+(function (root) {
+  const FHX = root.FHX, P = FHX.pipeline, X = FHX.analysis, A = FHX.atlas, S = FHX.sources;
+  const $ = (id) => document.getElementById(id), esc = FHX.esc;
+  const fmt = (x, d = 0) => (x == null || !Number.isFinite(Number(x)) ? '—' : Number(x).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d }));
+  const pct = (x) => (x == null ? '—' : Math.round(100 * x) + '%');
+  const KEY = 'fhx_v22_user', N_REFS = 10;
+  let run = null, controller = null, lastLogins = '';
+  const user = (() => { let u = {}; try { u = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {} u.tags = u.tags || {}; u.refPicks = u.refPicks || {}; u.settings = u.settings || {}; return u; })();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(user)); } catch (e) {} };
+
+  // ---------- settings ----------
+  function settings() {
+    const v = (id) => $(id).value, n = (id) => Number($(id).value), c = (id) => $(id).checked;
+    return {
+      state: v('state'), myLogins: v('login').trim(), d1: v('d1'), d2: v('d2'), minForestHa: n('minForest'), minSimilarity: n('minSim'), myMinDays: n('myMinDays'), myMinObs: n('myMinObs'),
+      maxProvisionalLabels: n('maxSeq'), effortMetric: v('effortMetric'), shortlistSize: n('nRec'), includeEasements: c('ease'), excludeClosed: c('closed'), excludeLandUseNames: c('landUse'),
+      where: v('where'), radiusKm: n('radius'), counties: v('counties'),
+    };
+  }
+  const FORM = ['login', 'state', 'where', 'radius', 'counties', 'd1', 'd2', 'minForest', 'minSim', 'myMinDays', 'myMinObs', 'maxSeq', 'effortMetric', 'nRec', 'ease', 'closed', 'landUse', 'coords'];
+  function restoreForm() {
+    const s = user.settings;
+    for (const id of FORM) if (s[id] != null && $(id)) { if ($(id).type === 'checkbox') $(id).checked = !!s[id]; else $(id).value = s[id]; }
+    if (!s.login && s.myLogins) $('login').value = s.myLogins; // carried over from the V22 dashboard
+  }
+  function storeForm() { for (const id of FORM) user.settings[id] = $(id).type === 'checkbox' ? $(id).checked : $(id).value; save(); }
+  function parseCoords(text) { return String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l, i) => { const [c, name] = l.split(';'); const [a, b] = c.split(/[,\s]+/).map(Number); return Number.isFinite(a) && Number.isFinite(b) ? { lat: a, lng: b, name: (name || '').trim() || 'Place ' + (i + 1) } : null; }).filter(Boolean); }
+
+  // ---------- progress and time estimate ----------
+  const STAGES = { atlas: 'Mapping parks and preserves', mine: 'Reading your observations', seq: 'Finding sequenced observations', habitat: 'Reading forest types', effort: 'Checking how much each place has been sampled' };
+  const ORDER = ['atlas', 'mine', 'seq', 'habitat', 'effort'];
+  // Seconds per unit (page, observation or property); refined from this browser's own past runs.
+  const RATE_KEY = 'mv.spotFinder.rates';
+  const DEFAULT_RATE = { atlas: 2.5, mine: 0.0065, seq: 0.016, habitat: 0.35, effort: 4 };
+  let rates = Object.assign({}, DEFAULT_RATE); try { Object.assign(rates, JSON.parse(localStorage.getItem(RATE_KEY) || '{}')); } catch (e) {}
+  const T = { stage: null, start: 0, done: 0, total: 0, runStart: 0, guess: {} };
+  function endStage() {
+    if (!T.stage || T.done < 3) return;
+    const per = (Date.now() - T.start) / 1000 / T.done;
+    if (per > rates[T.stage] * 0.15) { rates[T.stage] = 0.6 * rates[T.stage] + 0.4 * per; try { localStorage.setItem(RATE_KEY, JSON.stringify(rates)); } catch (e) {} } // ignore cache-fast stages
+  }
+  function progress(stage, d, t) {
+    if (stage !== T.stage) { endStage(); T.stage = stage; T.start = Date.now(); T.done = 0; T.total = 0; }
+    if (t) { T.done = d; T.total = t; }
+    if (stage === 'habitat' && t) T.guess.effort = Math.max(5, Math.round(t * 0.45));
+    const el = (Date.now() - T.start) / 1000;
+    const rate = T.done >= 2 && el > 4 ? el / T.done : rates[stage];
+    let left = T.total ? Math.max(0, T.total - T.done) * rate : (T.guess[stage] || 0) * rates[stage];
+    for (const k of ORDER.slice(ORDER.indexOf(stage) + 1)) left += (T.guess[k] || 0) * rates[k];
+    const doneShare = (Date.now() - T.runStart) / 1000;
+    const frac = Math.min(0.98, doneShare / (doneShare + left + 1));
+    $('bar').style.width = Math.round(frac * 100) + '%';
+    $('stageText').textContent = STAGES[stage] + (t ? (stage === 'seq' ? ' (' + fmt(d) + ' found)' : ' (' + fmt(d) + ' of ' + fmt(t) + ')') : '') + '…';
+    $('eta').textContent = left < 45 ? 'less than a minute left' : 'about ' + Math.round(left / 60) + ' min left';
+  }
+  function guessWork(s) { // rough sizes before the real counts are known
+    const near = s.where === 'near', state = s.where === 'state';
+    T.guess = { atlas: 6, mine: P.loginsOf({ myLogins: s.myLogins }).length ? 3000 : 0, seq: 9000, habitat: state ? 800 : near ? 300 : 80, effort: state ? 580 : near ? 130 : 30 };
+  }
+  setInterval(() => { if (T.stage && $('status').style.display === 'flex') progress(T.stage, T.done, T.total); }, 5000);
+  const cb = (signal) => ({ signal, stage: (k) => progress(k, 0, 0), tick: (k, d, t) => progress(k, d, t), progress: () => {} });
+  function busy(on) { $('go').disabled = on; $('status').style.display = on ? 'flex' : 'none'; if (on) { T.runStart = Date.now(); T.stage = null; } else { endStage(); T.stage = null; $('bar').style.width = '0'; } }
+  function warn(msg) { const w = $('warn'); w.style.display = msg ? 'block' : 'none'; w.innerHTML = msg || ''; }
+  function src(id, ok, text) { const c = $('src-' + id); if (!c) return; c.classList.toggle('live', ok === true); c.classList.toggle('fail', ok === false); c.querySelector('.st').textContent = text; }
+
+  // ---------- the one button ----------
+  async function findSpots() {
+    storeForm(); warn('');
+    const s = settings();
+    if (s.where === 'near' && !s.myLogins) { warn('Enter your iNaturalist username to search near your observations, or choose “Whole state”.'); return; }
+    controller = new AbortController(); guessWork(s); busy(true);
+    const signal = controller.signal;
+    try {
+      const landfireCheck = S.samplePoints('evt', [{ lng: -82.5, lat: 40.2 }], { retries: 1 }).then(() => true, () => false);
+      const fresh = !run || run.settings.state !== s.state;
+      if (fresh) {
+        run = P.newRun(Object.assign(P.defaultSettings(), engineSettings(s)));
+        await P.buildAtlas(run, Object.assign(cb(signal), { user: userInputs(s) }));
+      } else {
+        Object.assign(run.settings, engineSettings(s));
+        if (s.myLogins !== lastLogins) await P.loadMyVisits(run, cb(signal));
+      }
+      lastLogins = s.myLogins;
+      setFocus(s);
+      pickRefs(); P.applyUserMatches(run, userInputs(s)); P.computeHabitat(run); P.rank(run);
+      run.landfireDown = !(await landfireCheck); src('landfire', !run.landfireDown, run.landfireDown ? 'not responding' : 'live');
+      if (run.landfireDown) warn('The LANDFIRE vegetation service is not responding right now, so forest types can’t be compared. Places are still checked for forest cover and sampling, but similarity shows as unknown. Try again later.');
+      await P.measureHabitat(run, cb(signal));
+      P.rank(run);
+      await P.measureEffort(run, cb(signal));
+      P.rank(run); render(); src('padus', true, 'live'); src('inat', true, 'live');
+    } catch (e) {
+      if (/PAD-US|services\.arcgis/.test(e.message)) src('padus', false, 'error'); if (/inaturalist/i.test(e.message)) src('inat', false, 'error');
+      if (e.kind === 'aborted') warn('Stopped. Everything finished so far is saved; press Find spots to continue.');
+      else if (e.kind === 'user') warn(esc(e.message));
+      else warn('Something went wrong: ' + esc(e.message) + '. Nothing unverified was shown; press Find spots to retry (finished work is kept).');
+      console.error(e); if (run?.props?.length) { try { P.rank(run); render(); } catch (x) {} }
+    } finally { busy(false); }
+  }
+  function engineSettings(s) { return { state: s.state, myLogins: s.myLogins, d1: s.d1, d2: s.d2, minForestHa: s.minForestHa, minSimilarity: s.minSimilarity, myMinDays: s.myMinDays, myMinObs: s.myMinObs, maxProvisionalLabels: s.maxProvisionalLabels, effortMetric: s.effortMetric, shortlistSize: s.shortlistSize, includeEasements: s.includeEasements, excludeClosed: s.excludeClosed, excludeLandUseNames: s.excludeLandUseNames, excludePrior: false, rankMode: 'perReference', conus: S.CONUS(s.state) }; }
+  function userInputs(s) { const preset = FHX.PRESETS?.[s.state]; return { knownPoints: preset?.knownSites || [], priorPoints: [], visitedPoints: parseCoords($('coords').value), tags: user.tags, referenceIds: [...(run?.referenceIds || [])] }; }
+  function setFocus(s) {
+    const st = run.settings; st.focusPoint = ''; st.focusKm = 0; st.focusCounties = ''; run.areaLabel = 'in ' + run.boundary.name;
+    if (s.where === 'near') {
+      const c = P.myCentre(run);
+      if (c) { st.focusPoint = c.lat.toFixed(4) + ',' + c.lng.toFixed(4); st.focusKm = s.radiusKm; run.areaLabel = 'within ' + s.radiusKm + ' km of your observations'; run.centre = c; }
+      else { run.areaLabel = 'in ' + run.boundary.name + ' (no observations found for that username here, so the whole state was searched)'; }
+    } else if (s.where === 'counties') { st.focusCounties = s.counties; run.areaLabel = 'in ' + (s.counties || 'the chosen counties'); }
+  }
+  function pickRefs() {
+    const st = run.settings.state, all = P.provenSpots(run); run.proven = all;
+    const picks = user.refPicks[st] || (user.refPicks[st] = { on: [], off: [] });
+    const on = new Set(picks.on), off = new Set(picks.off);
+    const auto = all.filter((p) => !off.has(p.id)).slice(0, N_REFS).map((p) => p.id);
+    run.referenceIds = new Set([...auto, ...[...on].filter((id) => run.props.some((p) => p.id === id))]);
+    save();
+  }
+
+  // ---------- rendering ----------
+  const PLAIN = { OUTSIDE_FOCUS: 'outside your search area', SMALL_AREA: 'smaller than 40 ha', GENERIC_NAME: 'unnamed or generic parcels', EASEMENT: 'private easements', LAND_USE_NAME: 'golf courses, cemeteries, airports', ACCESS_CLOSED: 'listed as closed', USER_DISMISSED: 'you marked “not interested”', KNOWN_SITE: 'well-known study sites', USER_VISITED: 'you have already been there', ADJOINS_KNOWN: 'next to a place you have been', WELL_SEQUENCED: 'already well sequenced', LOW_FOREST: 'not enough forest', OUT_OF_STATE: 'mostly outside the state', LOW_SIMILARITY: 'forest unlike your proven spots', SIMILARITY_UNKNOWN: 'forest type unknown', HABITAT_FAILED: 'forest data failed to load', HABITAT_PENDING: 'not yet checked', EFFORT_FAILED: 'iNaturalist check failed', EFFORT_PENDING: 'not yet checked', NO_LANDFIRE: 'no vegetation data for this state', PRIOR_SUGGESTION: 'previously suggested', ELIGIBLE: 'eligible' };
+  function render() { renderSummary(); renderProven(); renderRecs(); renderSaved(); }
+  function renderSummary() {
+    const c = {}; for (const p of run.props) c[p.status] = (c[p.status] || 0) + 1;
+    const inArea = run.props.length - (c.OUTSIDE_FOCUS || 0) - (c.SMALL_AREA || 0) - (c.GENERIC_NAME || 0) - (c.EASEMENT || 0) - (c.LAND_USE_NAME || 0);
+    const been = (c.USER_VISITED || 0) + (c.ADJOINS_KNOWN || 0) + (c.KNOWN_SITE || 0);
+    const mv = run.myVisits;
+    const tile = (v, l, h) => '<div class="tile"' + (h ? ' data-help="' + esc(h) + '"' : '') + '><div class="v">' + fmt(v) + '</div><div class="l">' + l + '</div></div>';
+    $('summary').style.display = 'grid';
+    $('summary').innerHTML = tile(inArea, 'parks and preserves checked ' + esc(run.areaLabel)) + tile(been, 'you have visited, or well-known sites', 'From your iNaturalist observations, places you tagged, and (in Ohio) a list of well-studied sites. Places right next to them are included.') + tile(c.WELL_SEQUENCED || 0, 'already well sequenced', 'Places with 10 or more ITS-barcoded or provisionally named observations. They are proven spots, not new ground.') + tile(run.shortlist.length, 'recommended');
+    $('summaryNote').innerHTML = '<button class="linkbtn" id="whyBtn" type="button">Why were others left out?</button>' +
+      (mv?.errors?.length ? ' <span style="color:var(--bad)">' + mv.errors.map(esc).join('; ') + ' — check the username.</span>' : mv?.summary?.length ? ' · Your observations: ' + mv.summary.map((x) => fmt(x.fetched) + ' Fungi records by <span class="mono">' + esc(x.login) + '</span>' + (x.obscured ? ' (' + fmt(x.obscured) + ' obscured, can’t be placed)' : '')).join('; ') : '');
+    $('whyBtn').onclick = () => {
+      const el = $('whyOut'); if (el.innerHTML) { el.innerHTML = ''; return; }
+      const rows = Object.entries(c).filter(([k]) => k !== 'ELIGIBLE').sort((a, b) => b[1] - a[1]);
+      el.innerHTML = '<table style="margin-top:12px;max-width:620px"><tbody>' + rows.map(([k, n]) => '<tr><td>' + esc(PLAIN[k] || k) + '</td><td class="n">' + fmt(n) + '</td></tr>').join('') + '<tr><td>eligible and compared</td><td class="n">' + fmt(c.ELIGIBLE || 0) + '</td></tr><tr><td><b>All mapped places in ' + esc(run.boundary.name) + '</b></td><td class="n"><b>' + fmt(run.props.length) + '</b></td></tr></tbody></table><p class="dim">Every property and its reason is in Download → Every property with reasons.</p>';
+    };
+  }
+  function renderProven() {
+    const all = run.proven || [], on = run.referenceIds;
+    $('provenSec').style.display = 'block';
+    if (!all.length) { $('provenNote').textContent = 'No place in this state has enough sequenced observations yet (10+ ITS or provisional records on 2+ days). Recommendations fall back to forest size versus sampling.'; $('proven').innerHTML = ''; return; }
+    $('provenNote').innerHTML = 'The places in ' + esc(run.boundary.name) + ' with the most ITS-barcoded or provisionally named fungi. The dark ones are used as habitat references; click to switch any on or off. They partly reflect where people chose to sequence, so switch off any you don’t consider good habitat.';
+    const shown = run.showAllProven ? all : all.filter((p) => on.has(p.id));
+    $('proven').innerHTML = shown.map((p) => '<button type="button" class="preset' + (on.has(p.id) ? ' active' : '') + '" aria-pressed="' + on.has(p.id) + '" data-ref="' + esc(p.id) + '" data-help="' + esc(fmt(p.seq.records) + ' sequenced records (' + fmt(p.seq.its) + ' with ITS), ' + p.seq.labels + ' provisional names, from ' + p.seq.sequencers + ' observer(s) on ' + p.seq.days + ' days. Click to ' + (on.has(p.id) ? 'stop using it' : 'use it') + ' as a reference.') + '">' + esc(p.name) + ' <span class="pc">' + fmt(p.seq.records) + '</span></button>').join('') + '<button class="linkbtn" id="provenMore" type="button" style="align-self:center;margin-left:6px">' + (run.showAllProven ? 'Show only the ones in use' : 'Choose different proven spots (' + all.length + ' available)') + '</button>';
+    $('provenMore').onclick = () => { run.showAllProven = !run.showAllProven; renderProven(); };
+    $('proven').querySelectorAll('[data-ref]').forEach((btn) => (btn.onclick = () => {
+      const picks = user.refPicks[run.settings.state]; const id = btn.dataset.ref; const turnOn = !run.referenceIds.has(id);
+      picks.on = picks.on.filter((x) => x !== id); picks.off = picks.off.filter((x) => x !== id);
+      if (turnOn) picks.on.push(id); else picks.off.push(id);
+      save(); pickRefs(); P.applyUserMatches(run, userInputs(settings())); P.rank(run); render();
+      if ([...run.referenceIds].some((id2) => !run.props.find((p) => p.id === id2)?.habitat)) warn('Press Find spots to measure the forest at the newly ticked spot.');
+    }));
+  }
+  function simWords(sim) { return sim >= 0.75 ? 'Very similar forest to' : sim >= 0.6 ? 'Similar forest to' : 'Partly similar forest to'; }
+  const MGR = (p) => A.AGENCY[p.manager] || p.manager || 'Manager unknown';
+  const ACCESS_WORDS = { OA: 'open access', RA: 'restricted access', XA: 'listed as closed', UK: 'access unknown' };
+  function reason(p) {
+    const parts = [];
+    if (p.similarity) parts.push(simWords(p.similarity.sim) + ' ' + esc(p.similarity.refName) + ' (' + pct(p.similarity.sim) + ' match)');
+    parts.push(fmt(p.habitat.forestHa) + ' ha of forest');
+    const e = p.effort; parts.push((e.truncated ? '≥' : '') + fmt(e.observerDays) + ' visit-day' + (e.observerDays === 1 ? '' : 's') + ' of fungal records, ' + (p.seq?.records ? fmt(p.seq.records) + ' sequenced' : 'none sequenced'));
+    parts.push(esc(MGR(p)) + ', ' + (ACCESS_WORDS[p.dominantAccess] || 'access unknown'));
+    return parts.join(' · ');
+  }
+  function flags(p) {
+    const f = [], e = p.effort, h = p.habitat, mv = run.myVisits?.byProp.get(p.id);
+    if (p.manager === 'PVT' || p.managerType === 'PVT') f.push('private land: ask permission');
+    if (mv) f.push('you’ve observed here on ' + mv.days + ' day' + (mv.days > 1 ? 's' : '') + ' (last ' + mv.last + ')');
+    if (e?.truncated) f.push('very busy area: record counts are minimums');
+    if (e && e.obscuredInBbox > Math.max(5, e.n)) f.push(e.obscuredInBbox + ' obscured records nearby may hide extra sampling');
+    if (h?.mineQuarryShare > 0.02) f.push('partly mapped as quarry or strip mine');
+    if (h?.layerErrors && !run.landfireDown) f.push('forest type unavailable this run');
+    return f;
+  }
+  const links = (p) => { const L = P.loginsOf(run.settings); const bb = p.bbox; const q = (o) => esc(new URLSearchParams(o).toString());
+    return '<a target="_blank" rel="noopener" href="https://www.google.com/maps/@' + p.rep.lat.toFixed(5) + ',' + p.rep.lng.toFixed(5) + ',14z/data=!3m1!1e3">Satellite</a> · <a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + p.rep.lat.toFixed(5) + ',' + p.rep.lng.toFixed(5) + '">Directions</a> · <a target="_blank" rel="noopener" href="https://www.inaturalist.org/observations?' + q({ taxon_id: '47170', swlat: bb.s.toFixed(4), swlng: bb.w.toFixed(4), nelat: bb.n.toFixed(4), nelng: bb.e.toFixed(4) }) + '">Fungi on iNaturalist</a>' + (L.length && run.myVisits?.byProp.get(p.id) ? ' · <a target="_blank" rel="noopener" href="https://www.inaturalist.org/observations?' + q({ user_id: L.join(','), swlat: bb.s.toFixed(4), swlng: bb.w.toFixed(4), nelat: bb.n.toFixed(4), nelng: bb.e.toFixed(4) }) + '">Your observations</a>' : ''); };
+  function details(p) {
+    const h = p.habitat, e = p.effort, s = p.similarity;
+    return '<div class="facts">' +
+      '<div><b>Forest inside the boundary</b>' + fmt(h.forestHa) + ' ± ' + fmt(h.forestHaSE) + ' ha (' + pct(h.forestShare) + ' of ' + fmt(p.areaKm2 * 100) + ' ha)<br>' + h.topCommunities.slice(0, 3).map((c) => esc(c.name) + ' ' + pct(c.share)).join('<br>') + '<br><span class="dim">' + [h.coniferShareOfTrees != null ? 'Conifers ' + pct(h.coniferShareOfTrees) + ' of trees' : '', h.medianTreeHeightM != null ? 'median canopy ' + fmt(h.medianTreeHeightM) + ' m' : '', 'wetland ' + pct((h.woodyWetShare || 0) + (h.emergentWetShare || 0)), h.n + ' sample points'].filter(Boolean).join(' · ') + '</span></div>' +
+      (s ? '<div><b>Match to ' + esc(s.refName) + '</b>' + pct(s.sim) + ' (90% interval ' + pct(s.lo) + '–' + pct(s.hi) + ')<br>' + s.shared.map((x) => esc(x.group) + ': ' + pct(x.here) + ' here, ' + pct(x.ref) + ' there').join('<br>') + '</div>' : '') +
+      '<div><b>Sampling so far</b>' + (e.truncated ? '≥' : '') + fmt(e.n) + ' fungal records by ' + fmt(e.observers) + ' observers on ' + fmt(e.observerDays) + ' visit-days<br>' + fmt(e.speciesTaxa) + ' species identified · ' + fmt(p.seq?.records || 0) + ' sequenced · ' + fmt(p.seq?.labels || 0) + ' provisional names<br><span class="dim">' + fmt(X.effortDensity(p, 'observerDays'), 1) + ' visit-days per 100 ha of forest' + (e.obscuredInBbox ? ' · ' + e.obscuredInBbox + ' obscured nearby' : '') + '</span></div>' +
+      '<div><b>Ownership and access</b>' + esc(MGR(p)) + (p.owner && p.owner !== p.manager && !/^UNK/.test(p.owner) ? ' (owner ' + esc(A.AGENCY[p.owner] || p.owner) + ')' : '') + '<br>' + esc(A.ACCESS[p.dominantAccess] || p.dominantAccess) + '<br><span class="dim">Stated access only. Check the managing agency’s rules before collecting.</span></div>' +
+      '</div><p style="margin:10px 0 0;font-size:13px">' + links(p) + '</p><p class="dim" style="margin:6px 0 0;font-size:12.5px">' + cp(p.rep.lat.toFixed(5) + ', ' + p.rep.lng.toFixed(5)) + (p.objectIds.length ? ' · PAD-US ' + cp(p.objectIds.slice(0, 3).join(' ')) : '') + '</p>';
+  }
+  const cp = (text) => '<span class="cp"><span class="mono">' + esc(text) + '</span><button class="copy" type="button" data-copy="' + esc(text) + '" aria-label="Copy">copy</button></span>';
+  function card(p, i) {
+    const t = user.tags[p.id]?.status, f = flags(p);
+    return '<article class="rec' + (t === 'saved' ? ' saved' : '') + '" id="card-' + esc(p.id) + '"><div class="hd"><h3>' + (i + 1) + '. ' + esc(p.name) + '</h3><span class="co">' + esc(p.county || '') + '</span></div><p class="why">' + reason(p) + '</p>' + (f.length ? '<div>' + f.map((x) => '<span class="tag t-warn">' + esc(x) + '</span>').join('') + '</div>' : '') +
+      '<div class="acts"><button class="ghost" type="button" data-boundary="' + esc(p.id) + '">Boundary</button><button class="ghost" type="button" data-tag="saved" data-id="' + esc(p.id) + '">' + (t === 'saved' ? 'Saved ✓' : 'Save') + '</button><button class="ghost" type="button" data-tag="visited" data-id="' + esc(p.id) + '">Been there</button><button class="ghost" type="button" data-tag="dismissed" data-id="' + esc(p.id) + '">Not interested</button></div>' +
+      '<details><summary>Why this place?</summary>' + details(p) + '</details></article>';
+  }
+  function renderRecs() {
+    const L = run.shortlist || [];
+    $('recSec').style.display = 'block';
+    $('recTitle').textContent = 'Recommended undersampled places (' + L.length + ')';
+    $('recSec').querySelector('h2 .stepn').textContent = '3';
+    $('cards').innerHTML = L.length ? L.map(card).join('') : '<p class="dim">No place passed every check. Try a wider area, or in Adjust, lower the forest minimum or how closely the forest must match.</p>';
+    renderMap(L);
+  }
+  function setTag(id, status) {
+    const cur = user.tags[id]?.status;
+    if (cur === status) delete user.tags[id]; else user.tags[id] = { status, at: FHX.todayISO(), name: run.props.find((p) => p.id === id)?.name };
+    save(); P.applyUserMatches(run, userInputs(settings())); P.rank(run); render();
+  }
+  function renderSaved() {
+    const groups = [['saved', 'Saved'], ['visited', 'Been there'], ['dismissed', 'Not interested']];
+    const html = groups.map(([k, label]) => { const ids = Object.entries(user.tags).filter(([, t]) => t.status === k); if (!ids.length) return ''; return '<p style="margin:8px 0 4px"><b>' + label + '</b></p>' + ids.map(([id, t]) => { const p = run?.props.find((q) => q.id === id); return '<div style="margin:3px 0">' + esc(t.name || id) + (p ? ' · <button class="linkbtn" type="button" data-boundary="' + esc(id) + '">boundary</button>' : '') + ' · <button class="linkbtn" type="button" data-untag="' + esc(id) + '">undo</button></div>'; }).join(''); }).join('');
+    $('savedBody').innerHTML = html || 'Saved, visited and hidden places appear here.';
+  }
+
+  // ---------- maps (OpenStreetMap tiles, no libraries) ----------
+  const MX = (lng, z) => ((lng + 180) / 360) * 256 * 2 ** z, MY = (lat, z) => { const r = (lat * Math.PI) / 180; return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 256 * 2 ** z; };
+  function frame(b, W, H, maxZ = 16) { let z = maxZ; while (z > 4 && ((MX(b.e, z) - MX(b.w, z)) * 1.15 > W || (MY(b.s, z) - MY(b.n, z)) * 1.15 > H)) z--; const ox = (MX(b.w, z) + MX(b.e, z)) / 2 - W / 2, oy = (MY(b.n, z) + MY(b.s, z)) / 2 - H / 2; return { z, ox, oy, x: (lng) => MX(lng, z) - ox, y: (lat) => MY(lat, z) - oy }; }
+  function tiles(f, W, H, kind) { const out = []; for (let tx = Math.floor(f.ox / 256); tx <= Math.floor((f.ox + W) / 256); tx++) for (let ty = Math.floor(f.oy / 256); ty <= Math.floor((f.oy + H) / 256); ty++) out.push('<image href="' + 'https://server.arcgisonline.com/ArcGIS/rest/services/' + (kind === 'sat' ? 'World_Imagery' : 'World_Topo_Map') + '/MapServer/tile/' + f.z + '/' + ty + '/' + tx + '" x="' + (tx * 256 - f.ox).toFixed(0) + '" y="' + (ty * 256 - f.oy).toFixed(0) + '" width="256" height="256"/>'); return out.join(''); }
+  function renderMap(L) {
+    if (!L.length) { $('map').innerHTML = ''; return; }
+    const refs = run.props.filter((p) => run.referenceIds.has(p.id));
+    const pts = [...L, ...refs.filter((r) => L.some((p) => p.similarity?.refId === r.id))].map((p) => p.rep);
+    const b = pts.reduce((a, q) => ({ s: Math.min(a.s, q.lat), n: Math.max(a.n, q.lat), w: Math.min(a.w, q.lng), e: Math.max(a.e, q.lng) }), { s: 90, n: -90, w: 180, e: -180 });
+    const W = Math.min(1160, $('map').clientWidth || 1100), H = 440, f = frame({ s: b.s - 0.05, n: b.n + 0.05, w: b.w - 0.07, e: b.e + 0.07 }, W, H, 13);
+    $('map').innerHTML = '<div class="map"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block">' + tiles(f, W, H, 'map') +
+      refs.map((r) => '<g><rect x="' + (f.x(r.rep.lng) - 6).toFixed(1) + '" y="' + (f.y(r.rep.lat) - 6).toFixed(1) + '" width="12" height="12" fill="#E0A32E" stroke="#111418" stroke-width="1.5"/><title>Proven spot: ' + esc(r.name) + '</title></g>').join('') +
+      L.map((p, i) => '<g style="cursor:pointer" data-goto="' + esc(p.id) + '"><circle cx="' + f.x(p.rep.lng).toFixed(1) + '" cy="' + f.y(p.rep.lat).toFixed(1) + '" r="11" fill="' + (user.tags[p.id]?.status === 'saved' ? '#1E6B3A' : '#111418') + '" stroke="#fff" stroke-width="2"/><text x="' + f.x(p.rep.lng).toFixed(1) + '" y="' + (f.y(p.rep.lat) + 4).toFixed(1) + '" font-size="11" font-weight="600" text-anchor="middle" fill="#fff">' + (i + 1) + '</text><title>' + esc(p.name) + '</title></g>').join('') +
+      '</svg></div><p class="dim" style="margin:6px 0 0;font-size:12.5px">Numbered circles: recommended places (click one to jump to it). Squares: the proven spots they resemble. Basemap © Esri, HERE, Garmin, USGS, NGA, EPA, USDA, NPS.</p>';
+    $('map').querySelectorAll('[data-goto]').forEach((g) => (g.onclick = () => { const c = $('card-' + g.dataset.goto); c?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+  }
+  function showBoundary(p) {
+    document.getElementById('viewer')?.remove();
+    const W = Math.min(960, innerWidth - 60), H = Math.min(600, innerHeight - 170), f = frame(p.bbox, W, H, 17);
+    const path = p.parts.flatMap((q) => q.rings).map((r) => 'M' + r.map(([lng, lat]) => f.x(lng).toFixed(1) + ',' + f.y(lat).toFixed(1)).join('L') + 'Z').join('');
+    const draw = (k) => '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" style="display:block">' + tiles(f, W, H, k) + '<path d="' + path + '" fill="rgba(255,214,0,.18)" stroke="#ffd400" stroke-width="3" fill-rule="evenodd"/><path d="' + path + '" fill="none" stroke="#1d1d1d" stroke-width="1"/></svg>';
+    const div = document.createElement('div'); div.id = 'viewer'; div.style.cssText = 'position:fixed;inset:0;background:rgba(20,30,24,.55);z-index:50;display:flex;align-items:center;justify-content:center';
+    div.innerHTML = '<div style="background:var(--bg);color:var(--ink);border-radius:8px;padding:14px 16px;border:1px solid var(--line)"><div class="hbtns" style="justify-content:space-between;margin-bottom:8px"><div><b>' + esc(p.name) + '</b> <span class="dim">' + esc(p.county || '') + ' · ' + fmt(p.areaKm2 * 100) + ' ha · ' + esc(MGR(p)) + ' · ' + esc(ACCESS_WORDS[p.dominantAccess] || '') + '</span></div><div class="hbtns"><button class="ghost sm" type="button" data-k="map">Map</button><button class="ghost sm" type="button" data-k="sat">Satellite</button><button class="ghost sm" type="button" data-k="x">Close</button></div></div><div id="viewerMap">' + draw('sat') + '</div><p class="dim" style="margin:6px 0 0;font-size:12.5px">Yellow line: the mapped boundary. ' + links(p) + ' · Imagery and basemap © Esri and contributors.</p></div>';
+    document.body.appendChild(div);
+    const close = () => { div.remove(); removeEventListener('keydown', key); }, key = (e) => { if (e.key === 'Escape') close(); };
+    addEventListener('keydown', key);
+    div.onclick = (e) => { if (e.target === div || e.target.dataset.k === 'x') close(); else if (e.target.dataset.k) $('viewerMap').innerHTML = draw(e.target.dataset.k); };
+  }
+
+  // ---------- downloads ----------
+  const csvCell = (v) => { let s = String(v ?? ''); if (/^[=+@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const COLS = [['rank', (_p, i) => (i == null ? '' : i + 1)], ['name', (p) => p.name], ['county', (p) => p.county], ['status', (p) => PLAIN[p.status] || p.status], ['status_code', (p) => p.status], ['why', (p) => (p.habitat && p.effort ? reason(p).replace(/<[^>]+>/g, '') : '')], ['latitude', (p) => p.rep.lat.toFixed(5)], ['longitude', (p) => p.rep.lng.toFixed(5)], ['area_ha', (p) => (p.areaKm2 * 100).toFixed(0)], ['forest_ha', (p) => p.habitat?.forestHa?.toFixed(0)], ['forest_ha_se', (p) => p.habitat?.forestHaSE?.toFixed(0)], ['top_forest_types', (p) => p.habitat?.topCommunities.map((c) => c.name + ' ' + Math.round(100 * c.share) + '%').join(' | ')], ['most_similar_proven_spot', (p) => p.similarity?.refName], ['match', (p) => p.similarity?.sim?.toFixed(2)], ['match_p05', (p) => p.similarity?.lo?.toFixed(2)], ['match_p95', (p) => p.similarity?.hi?.toFixed(2)], ['fungal_records', (p) => p.effort?.n], ['observers', (p) => p.effort?.observers], ['visit_days', (p) => p.effort?.observerDays], ['visit_days_per_100_forest_ha', (p) => X.effortDensity(p, 'observerDays')?.toFixed(2)], ['species_identified', (p) => p.effort?.speciesTaxa], ['sequenced_records', (p) => p.seq?.records], ['its_records', (p) => p.seq?.its], ['provisional_names', (p) => p.seq?.labels], ['sequencers', (p) => p.seq?.sequencers], ['your_visit_days', (p) => run.myVisits?.byProp.get(p.id)?.days], ['your_observations', (p) => run.myVisits?.byProp.get(p.id)?.obs], ['manager', (p) => MGR(p)], ['owner', (p) => p.owner], ['stated_access', (p) => A.ACCESS[p.dominantAccess] || p.dominantAccess], ['records_capped', (p) => (p.effort?.truncated ? 'yes' : '')], ['obscured_nearby', (p) => p.effort?.obscuredInBbox], ['your_tag', (p) => user.tags[p.id]?.status || ''], ['padus_objectids', (p) => p.objectIds.join(' ')], ['property_id', (p) => p.id]];
+  const toCsv = (rows, ranked) => [COLS.map((c) => c[0]).join(','), ...rows.map((p, i) => COLS.map((c) => csvCell(c[1](p, ranked ? i : null))).join(','))].join('\r\n');
+  function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+  const needRun = () => { if (!run) { warn('Press Find spots first.'); return false; } return true; };
+
+  // ---------- wiring ----------
+  FHX.onRateLimit = (_host, ms) => { $('stageText').textContent = 'A data service asked us to slow down — waiting ' + Math.round(ms / 1000) + ' seconds, then continuing automatically…'; };
+  function init() {
+    $('state').innerHTML = S.STATES.filter(([c]) => S.CONUS(c)).map(([c, n]) => '<option value="' + c + '"' + (c === 'OH' ? ' selected' : '') + '>' + n + '</option>').join('');
+    const d = P.defaultSettings(); $('d1').value = d.d1; $('d2').value = d.d2;
+    restoreForm();
+    const syncWhere = () => { $('radius').style.display = $('where').value === 'near' ? '' : 'none'; $('counties').style.display = $('where').value === 'counties' ? '' : 'none'; };
+    $('where').onchange = syncWhere; syncWhere();
+    $('go').onclick = findSpots; $('stop').onclick = () => controller?.abort();
+    // night mode, shared with the rest of MycoView (mv.labTheme)
+    const r = document.documentElement, themeLabel = () => { $('themeBtn').textContent = r.dataset.theme === 'dark' ? 'Day mode' : 'Night mode'; };
+    themeLabel(); $('themeBtn').onclick = () => { r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('mv.labTheme', r.dataset.theme === 'dark' ? 'night' : 'day'); } catch (e) {} themeLabel(); if (run) renderRecs(); };
+    // hover / tap help
+    let helpOn = true; try { helpOn = localStorage.getItem('mv.hoverHelp') !== 'off'; } catch (e) {}
+    const tip = document.createElement('div'); tip.className = 'help'; tip.style.display = 'none'; document.body.appendChild(tip);
+    const showTip = (el) => { if (!helpOn) return; tip.textContent = el.dataset.help; tip.style.display = 'block'; const b = el.getBoundingClientRect(); const left = Math.min(innerWidth - tip.offsetWidth - 8, Math.max(8, b.left)); tip.style.left = left + scrollX + 'px'; tip.style.top = b.bottom + scrollY + 6 + 'px'; };
+    document.addEventListener('mouseover', (e) => { const el = e.target.closest?.('[data-help]'); if (el) showTip(el); else tip.style.display = 'none'; });
+    document.addEventListener('focusin', (e) => { const el = e.target.closest?.('[data-help]'); if (el) showTip(el); });
+    document.addEventListener('scroll', () => (tip.style.display = 'none'), { passive: true });
+    const helpLabel = () => { $('helpToggle').textContent = 'Hover help: ' + (helpOn ? 'on' : 'off'); $('helpToggle').setAttribute('aria-pressed', String(helpOn)); };
+    helpLabel(); $('helpToggle').onclick = () => { helpOn = !helpOn; try { localStorage.setItem('mv.hoverHelp', helpOn ? 'on' : 'off'); } catch (e) {} tip.style.display = 'none'; helpLabel(); };
+    // quick live check of each data source for the status chips
+    S.stateBoundary('OH').then(() => FHX.fetchJSON(S.ENDPOINTS.padus, { body: new URLSearchParams({ where: '1=0', returnCountOnly: 'true', f: 'json' }), retries: 1 })).then(() => src('padus', true, 'live'), () => src('padus', false, 'not responding'));
+    S.samplePoints('evt', [{ lng: -82.5, lat: 40.2 }], { retries: 1 }).then(() => src('landfire', true, 'live'), () => src('landfire', false, 'not responding'));
+    S.resolveTaxon('Fungi').then(() => src('inat', true, 'live'), () => src('inat', false, 'not responding'));
+    $('login').addEventListener('keydown', (e) => { if (e.key === 'Enter') findSpots(); });
+    $('apply').onclick = () => { if (!run) { findSpots(); return; } storeForm(); Object.assign(run.settings, engineSettings(settings())); setFocus(settings()); P.applyUserMatches(run, userInputs(settings())); P.computeHabitat(run); P.rank(run); render(); warn('Changes applied. Press Find spots if you widened the search area (new places need checking).'); };
+    document.addEventListener('click', (e) => {
+      const t = e.target; if (!t?.dataset) return;
+      if (t.dataset.boundary && run) { const p = run.props.find((q) => q.id === t.dataset.boundary); if (p) showBoundary(p); }
+      if (t.dataset.tag && run) setTag(t.dataset.id, t.dataset.tag);
+      if (t.dataset.copy) { navigator.clipboard?.writeText(t.dataset.copy).then(() => { t.textContent = 'copied'; setTimeout(() => (t.textContent = 'copy'), 1200); }); }
+      if (t.dataset.untag) { delete user.tags[t.dataset.untag]; save(); if (run) { P.applyUserMatches(run, userInputs(settings())); P.rank(run); render(); } else renderSavedNoRun(); }
+    });
+    $('dlRec').onclick = () => needRun() && download('fungal_spots_' + run.settings.state + '_' + FHX.todayISO() + '.csv', toCsv(run.shortlist, true), 'text/csv;charset=utf-8');
+    $('dlAll').onclick = () => needRun() && download('fungal_all_places_' + run.settings.state + '_' + FHX.todayISO() + '.csv', toCsv(run.props, false), 'text/csv;charset=utf-8');
+    $('dlRun').onclick = () => needRun() && download('fungal_run_details_' + FHX.todayISO() + '.json', JSON.stringify(Object.assign(P.manifest(run), { provenSpots: (run.proven || []).map((p) => ({ name: p.name, sequenced: p.seq.records, usedAsReference: run.referenceIds.has(p.id) })), sequencedObservations: run.seqSummary, area: run.areaLabel }), null, 2), 'application/json');
+    $('dlProj').onclick = () => download('my_fungal_places_' + FHX.todayISO() + '.json', JSON.stringify({ format: 'fhx-project', version: 2, saved: new Date().toISOString(), user }, null, 2), 'application/json');
+    $('ulProj').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); if (j.format !== 'fhx-project') throw Error('not a places file'); Object.assign(user, j.user); save(); restoreForm(); if (run) { P.applyUserMatches(run, userInputs(settings())); P.rank(run); render(); } warn('Loaded ' + Object.keys(user.tags).length + ' places.'); } catch (err) { warn('Could not load that file: ' + esc(err.message)); } e.target.value = ''; };
+    $('clearCache').onclick = async () => { await FHX.cache.clear(); run = null; warn('Downloaded data cleared (your places are kept). The next search downloads everything again.'); };
+    renderSavedNoRun();
+  }
+  function renderSavedNoRun() { const n = Object.keys(user.tags).length; $('savedBody').textContent = n ? n + ' places tagged. Run a search to see them here.' : 'Saved, visited and hidden places appear here.'; }
+  FHX.finder = { get run() { return run; }, findSpots };
+  document.addEventListener('DOMContentLoaded', init);
+})(window);

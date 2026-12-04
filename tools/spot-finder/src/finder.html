@@ -45,6 +45,11 @@ form{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,
 .preset{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line2);border-radius:999px;padding:5px 13px;font-weight:500;font-size:13px}
 .preset.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}.preset .pc{font-family:var(--f-mono);opacity:.75}
 .map{margin-top:12px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface-2)}
+.maplegend{position:absolute;left:10px;top:10px;background:color-mix(in oklab,var(--bg) 92%,transparent);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12.5px;line-height:1.3;display:grid;gap:4px;max-width:260px}
+.maplegend>div{display:flex;align-items:center;gap:8px}.maplegend svg{flex:0 0 auto}
+.mappop{position:absolute;z-index:5;background:var(--bg);color:var(--ink);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.mappop .hd{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:2px}.mappop table{margin:6px 0}.mappop td{padding:3px 4px}.mappop td.n{font-family:var(--f-body);text-align:right}
+.mappop .acts{display:flex;gap:6px;flex-wrap:wrap}
 .recs{display:grid;gap:10px;margin-top:14px}
 .rec{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:var(--bg)}.rec.saved{border-color:var(--good);box-shadow:0 0 0 2px var(--good-soft)}
 .rec .hd{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}.rec .co{color:var(--muted);font-size:13px}

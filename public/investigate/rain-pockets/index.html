@@ -169,8 +169,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
 #readout small{font:400 11px var(--f-body);color:var(--m-muted);margin-left:6px}
 .bub{display:inline-flex;align-items:center;gap:4px;background:rgba(14,18,28,.95);color:#fff;border:1px solid #3a4560;border-radius:999px;padding:3px 9px;font:600 13px var(--f-mono);white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.4);transform:translate(-50%,-50%);cursor:pointer}
 .youtip{background:rgba(14,18,28,.92);color:#fff;border:1px solid #3a4560;font:600 12px var(--f-body);padding:2px 7px}.youtip:before{display:none}
-.bub .nx{font:500 12px var(--f-body);color:#d5dcee;max-width:110px;overflow:hidden;text-overflow:ellipsis}.bub .od{width:9px;height:9px;border-radius:50%;flex:none;border:1px solid #fff}
-.bub.o4 .od{background:#3ddc84}.bub.o3 .od{background:#9be15d}.bub.o2 .od{background:#cfd6e6}.bub.o1 .od{background:#f2b84b}.bub.o0 .od{background:#f0714f}
+.bub .nx{font:500 12px var(--f-body);color:#d5dcee;max-width:110px;overflow:hidden;text-overflow:ellipsis}
 .bub small{font:500 11px var(--f-body);color:#aab3c5}
 .bub.nm{font:500 12px var(--f-body)}
 .pin{width:26px;height:26px;border-radius:50%;background:#fff;color:#0b0e15;border:2px solid #0b0e15;display:flex;align-items:center;justify-content:center;font:700 12.5px/1 var(--f-body);box-shadow:0 1px 6px rgba(0,0,0,.5)}
@@ -334,6 +333,7 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
   </div>
   <div id="mapMore">
     <div id="mapSteps"></div>
+    <p class="note" id="radarNote" style="margin:8px 4px 0">Radar rain estimate (NOAA MRMS). Over a week it usually tracks rain gauges closely but reads about 10% high; single storms can be off.</p>
     <section class="card" style="margin-top:4px">
       <details class="method">
         <summary>How this map works, sources and limits</summary>
@@ -357,7 +357,7 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="/investigate/shared/help.js"></script>
-<script src="outlook.js" defer></script>
+<script src="soil.js" defer></script>
 <script src="myfinds.js" defer></script>
 <script src="spots.js" defer></script>
 <script>
@@ -627,8 +627,7 @@ function drawSpotBubbles() {
   const pts = S.spots.map(s => { const c = S.grid && S.pid !== 'radar' ? cellAt(s.lat, s.lon) : null; return { s, p: map.latLngToContainerPoint([s.lat, s.lon]), v: c ? c.v : null }; }).filter(x => map.getBounds().pad(0.1).contains([x.s.lat, x.s.lon]));
   const groups = []; pts.forEach(x => { const g = groups.find(g => Math.hypot(g.p.x - x.p.x, g.p.y - x.p.y) < 52); if (g) g.m.push(x); else groups.push({ p: x.p, m: [x] }); });
   groups.forEach(g => { const vals = g.m.map(x => x.v).filter(v => v != null && !Number.isNaN(v)), v = vals.length ? Math.max(...vals) : null, one = g.m.length === 1;
-    const OLS = RP.spotOutlook, ol1 = one && OLS && OLS.get(g.m[0].s.id), olab = ol1 && !ol1.off && ol1.days && ol1.days[0] ? ol1.days[0].label : null, ocl = olab ? { prime: 'o4', good: 'o3', usual: 'o2', 'below usual': 'o1', poor: 'o0' }[olab] : '';
-    const html = `<div class="bub${v == null ? ' nm' : ''} ${ocl}" ${olab ? `title="Fruiting outlook today: ${esc(olab)}"` : ''}>${olab ? '<span class="od"></span>' : ''}${one ? `<span class="nx">${esc(g.m[0].s.name.slice(0, 22))}</span>${v != null ? ' ' + fmtR(v) : ''}` : `${v != null ? fmtR(v) : esc(g.m[0].s.name.slice(0, 18))}<small>×${g.m.length}</small>`}</div>`;
+    const html = `<div class="bub${v == null ? ' nm' : ''}">${one ? `<span class="nx">${esc(g.m[0].s.name.slice(0, 22))}</span>${v != null ? ' ' + fmtR(v) : ''}` : `${v != null ? fmtR(v) : esc(g.m[0].s.name.slice(0, 18))}<small>×${g.m.length}</small>`}</div>`;
     const ll = one ? [g.m[0].s.lat, g.m[0].s.lon] : map.containerPointToLatLng(g.p);
     L.marker(ll, { icon: L.divIcon({ className: '', html, iconSize: [0, 0] }), keyboard: false, zIndexOffset: 800, title: g.m.map(x => x.s.name).join(', ') })
       .on('click', () => { if (one) { const s = g.m[0].s; popAt(L.latLng(s.lat, s.lon), s.name, s); } else map.fitBounds(L.latLngBounds(g.m.map(x => [x.s.lat, x.s.lon])).pad(0.3), { maxZoom: 13 }); }).addTo(spotLayer); });

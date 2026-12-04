@@ -7,8 +7,26 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rain Pockets · MycoView</title>
+<title>Rain Pockets: rain map for mushroom hunters · MycoView</title>
+<!-- seo:start (written by scripts/tool-seo.mjs; edit there) -->
+<meta name="description" content="Where did the rain actually fall? A 1 km radar rain map for any period since 2018, the wettest pockets ranked, and your saved spots with soil temperature.">
+<link rel="canonical" href="https://mycoview.com/investigate/rain-pockets/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MycoView">
+<meta property="og:title" content="Rain Pockets: rain map for mushroom hunters · MycoView">
+<meta property="og:description" content="Where did the rain actually fall? A 1 km radar rain map for any period since 2018, the wettest pockets ranked, and your saved spots with soil temperature.">
+<meta property="og:url" content="https://mycoview.com/investigate/rain-pockets/">
+<meta property="og:image" content="https://mycoview.com/images/share/mycoview-share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Rain Pockets","description":"Where did the rain actually fall? A 1 km radar rain map for any period since 2018, the wettest pockets ranked, and your saved spots with soil temperature.","url":"https://mycoview.com/investigate/rain-pockets/","applicationCategory":"ScienceApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://mycoview.com/about/#donn","name":"Donn Bialik"},"publisher":{"@type":"Organization","@id":"https://mycoview.com/#organization","name":"MycoView"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MycoView","item":"https://mycoview.com/"},{"@type":"ListItem","position":2,"name":"Investigate","item":"https://mycoview.com/investigate/"},{"@type":"ListItem","position":3,"name":"Rain Pockets","item":"https://mycoview.com/investigate/rain-pockets/"}]}]}</script>
+<!-- seo:end -->
 <link rel="stylesheet" href="/fonts/mycoview.css" />
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preconnect" href="https://services.arcgisonline.com">
+<link rel="preconnect" href="https://mesonet.agron.iastate.edu">
+<link rel="preload" as="script" href="/vendor/leaflet/leaflet.js">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <style>
 :root{
@@ -90,7 +108,7 @@ details.method li{margin-bottom:6px}
 .leaflet-control-attribution{background:rgba(11,14,21,.7)!important;color:#8b93a5!important}.leaflet-control-attribution a{color:#aab3c5!important}
 .leaflet-bar a{background:var(--m-panel)!important;color:var(--m-ink)!important;border-color:var(--m-line)!important}
 .mpanel{position:absolute;z-index:800;background:var(--m-panel);border:1px solid var(--m-line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.35);backdrop-filter:blur(6px);color:var(--m-ink)}
-.mpanel h4{margin:0 0 8px;font:600 11.5px var(--f-body);letter-spacing:.02em;color:var(--m-muted)}
+#mapapp .mpanel h2{margin:0 0 8px;font:600 11.5px var(--f-body);letter-spacing:.02em;color:var(--m-muted)}
 #panel{left:12px;top:12px;width:272px;max-height:calc(100% - 24px);overflow:auto;padding:14px}
 #panel .ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 #panel .ph b{font-size:15px}
@@ -153,8 +171,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display
 #readout small{font:400 11px var(--f-body);color:var(--m-muted);margin-left:6px}
 .bub{display:inline-flex;align-items:center;gap:4px;background:rgba(14,18,28,.95);color:#fff;border:1px solid #3a4560;border-radius:999px;padding:3px 9px;font:600 13px var(--f-mono);white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.4);transform:translate(-50%,-50%);cursor:pointer}
 .youtip{background:rgba(14,18,28,.92);color:#fff;border:1px solid #3a4560;font:600 12px var(--f-body);padding:2px 7px}.youtip:before{display:none}
-.bub .nx{font:500 12px var(--f-body);color:#d5dcee;max-width:110px;overflow:hidden;text-overflow:ellipsis}.bub .od{width:9px;height:9px;border-radius:50%;flex:none;border:1px solid #fff}
-.bub.o4 .od{background:#3ddc84}.bub.o3 .od{background:#9be15d}.bub.o2 .od{background:#cfd6e6}.bub.o1 .od{background:#f2b84b}.bub.o0 .od{background:#f0714f}
+.bub .nx{font:500 12px var(--f-body);color:#d5dcee;max-width:110px;overflow:hidden;text-overflow:ellipsis}
 .bub small{font:500 11px var(--f-body);color:#aab3c5}
 .bub.nm{font:500 12px var(--f-body)}
 .pin{width:26px;height:26px;border-radius:50%;background:#fff;color:#0b0e15;border:2px solid #0b0e15;display:flex;align-items:center;justify-content:center;font:700 12.5px/1 var(--f-body);box-shadow:0 1px 6px rgba(0,0,0,.5)}
@@ -230,9 +247,9 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
   #panel{top:66px;left:0;right:0;padding:0 10px;background:transparent;border:0;box-shadow:none;backdrop-filter:none;border-radius:0}
   #panel .chip{background:var(--m-chip);box-shadow:0 3px 10px rgba(0,0,0,.35);border-color:transparent;min-height:36px}
   #panel .chip[aria-pressed="true"]{background:var(--m-blue)}
-  #panel>h4,#panel .winline{display:none}
+  #panel>h2,#panel .winline{display:none}
   #panel.open{left:10px;right:10px;padding:10px 12px;background:var(--m-panel);border:1px solid var(--m-line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.35);max-height:calc(100% - 90px - var(--mb))}
-  #panel.open>h4,#panel.open .winline{display:block}
+  #panel.open>h2,#panel.open .winline{display:block}
   #legend{left:10px;right:10px;width:auto;bottom:calc(var(--mb) + 12px)}
   .fab{right:10px;bottom:calc(var(--mb) + 64px)}
   #pockets{left:10px;right:10px;bottom:calc(var(--mb) + 12px);max-height:calc(100% - 140px - var(--mb))}
@@ -277,7 +294,7 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
 
     <aside class="mpanel" id="panel" aria-label="Map settings">
       <div class="ph"><b>Map settings</b><button type="button" class="pclose" id="panelClose" aria-label="Close map settings">Done</button></div>
-      <h4>Rain total<button type="button" class="mv-i" data-help="period" aria-label="About the rain totals" aria-expanded="false" aria-controls="mv-pop">i</button></h4>
+      <h2>Rain total<button type="button" class="mv-i" data-help="period" aria-label="About the rain totals" aria-expanded="false" aria-controls="mv-pop">i</button></h2>
       <div class="chips per" id="perChips" role="group" aria-label="Time period"></div>
       <div id="customBox" class="hidden" style="margin-top:10px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><label>From<input type="date" id="dFrom" min="2018-01-02"></label><label>To (end of day)<input type="date" id="dTo" min="2018-01-02"></label></div>
@@ -285,11 +302,11 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
       </div>
       <div class="winline" id="winLine"></div>
       <div class="opts">
-        <div class="sec"><h4>Base map</h4>
+        <div class="sec"><h2>Base map</h2>
           <div class="chips" id="bmChips" role="group" aria-label="Base map"><button type="button" class="chip" data-b="dark">Dark</button><button type="button" class="chip" data-b="topo">Topo</button><button type="button" class="chip" data-b="sat">Satellite</button></div>
           <label class="rnglab" for="opac"><span>Rain colour strength</span><small id="opacV"></small></label><input type="range" class="rng" id="opac" min="15" max="100" step="5">
         </div>
-        <div class="sec"><h4>Display</h4>
+        <div class="sec"><h2>Display</h2>
           <label class="tog"><span>Explore mode<small>Read rain anywhere by hovering</small></span><input type="checkbox" class="sw" id="oExplore" checked></label>
           <label class="tog"><span>Wettest in view<small>Number the wettest pockets</small></span><input type="checkbox" class="sw" id="oPockets" checked></label>
           <label class="tog"><span>My spots<small>Show saved spots with their totals</small></span><input type="checkbox" class="sw" id="oSpots" checked></label>
@@ -318,11 +335,12 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
   </div>
   <div id="mapMore">
     <div id="mapSteps"></div>
+    <p class="note" id="radarNote" style="margin:8px 4px 0">Radar rain estimate (NOAA MRMS). Over a week it usually tracks rain gauges closely but reads about 10% high; single storms can be off.</p>
     <section class="card" style="margin-top:4px">
       <details class="method">
         <summary>How this map works, sources and limits</summary>
         <ul>
-          <li><b>Data.</b> Rain totals are NOAA’s <a href="https://www.nssl.noaa.gov/projects/mrms/" target="_blank" rel="noopener">Multi-Radar/Multi-Sensor (MRMS)</a> radar-only estimate on a 0.01° grid (about 1.1 km north–south, 0.85 km east–west in Ohio), as accumulated and published by the <a href="https://mesonet.agron.iastate.edu/GIS/rasters.php?rid=8" target="_blank" rel="noopener">Iowa Environmental Mesonet (IEM)</a>. The page downloads IEM’s files and reads only the part of the country in view.</li>
+          <li><b>Data.</b> Rain totals are NOAA’s <a href="https://www.drought.gov/data-maps-tools/multi-radar-multi-sensor-system-mrms" target="_blank" rel="noopener">Multi-Radar/Multi-Sensor (MRMS)</a> radar-only estimate on a 0.01° grid (about 1.1 km north–south, 0.85 km east–west in Ohio), as accumulated and published by the <a href="https://mesonet.agron.iastate.edu/GIS/rasters.php?rid=8" target="_blank" rel="noopener">Iowa Environmental Mesonet (IEM)</a>. The page downloads IEM’s files and reads only the part of the country in view.</li>
           <li><b>Zoomed out</b>, the map shows every 2nd, 3rd or more radar cell so whole states draw quickly; zoom in for full 1 km detail. The pockets list says when it is working from thinned cells.</li>
           <li><b>Radar-only.</b> Totals are not adjusted to rain gauges. Radar is good at <em>where</em> rain fell and how places compare; exact amounts can be off, most often too low far from a radar or in winter. Snow is counted as the radar estimates it, not as melted liquid in a gauge. Spot pages add a gauge-informed daily analysis for comparison.</li>
           <li><b>Time periods.</b> “Past hour” to “30 days” and “Month to date” end at the latest hour IEM has processed, usually within the last hour or two. Longer periods are built by joining IEM’s latest file to its archived 3-day, 2-day, 1-day and hourly totals for the hours before, so they join without gaps or overlaps. “Dates…” covers whole calendar days in your time zone, back to 2018.</li>
@@ -339,9 +357,9 @@ html[lang][data-tier="lab"][data-theme="dark"]:root{--bg:#0a0c11;--surface:#1316
   <p class="note" id="srcNote" style="margin-top:22px">Experimental and not independently evaluated. Rainfall: NOAA MRMS, processed and served by the <a href="https://mesonet.agron.iastate.edu" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>, Iowa State University. Basemap: Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Live radar: NEXRAD composite from IEM. Daily history and soil: IEM daily and hourly analysis. Forecast and soil moisture: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Runs in your browser: map and spot coordinates go to IEM and Open-Meteo for weather, place searches and your username (if you add one) go to iNaturalist, and saved spots stay in this browser.</p>
 </main>
 
-<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="/investigate/shared/help.js"></script>
-<script src="outlook.js" defer></script>
+<script src="soil.js" defer></script>
 <script src="myfinds.js" defer></script>
 <script src="spots.js" defer></script>
 <script>
@@ -611,8 +629,7 @@ function drawSpotBubbles() {
   const pts = S.spots.map(s => { const c = S.grid && S.pid !== 'radar' ? cellAt(s.lat, s.lon) : null; return { s, p: map.latLngToContainerPoint([s.lat, s.lon]), v: c ? c.v : null }; }).filter(x => map.getBounds().pad(0.1).contains([x.s.lat, x.s.lon]));
   const groups = []; pts.forEach(x => { const g = groups.find(g => Math.hypot(g.p.x - x.p.x, g.p.y - x.p.y) < 52); if (g) g.m.push(x); else groups.push({ p: x.p, m: [x] }); });
   groups.forEach(g => { const vals = g.m.map(x => x.v).filter(v => v != null && !Number.isNaN(v)), v = vals.length ? Math.max(...vals) : null, one = g.m.length === 1;
-    const OLS = RP.spotOutlook, ol1 = one && OLS && OLS.get(g.m[0].s.id), olab = ol1 && !ol1.off && ol1.days && ol1.days[0] ? ol1.days[0].label : null, ocl = olab ? { prime: 'o4', good: 'o3', usual: 'o2', 'below usual': 'o1', poor: 'o0' }[olab] : '';
-    const html = `<div class="bub${v == null ? ' nm' : ''} ${ocl}" ${olab ? `title="Fruiting outlook today: ${esc(olab)}"` : ''}>${olab ? '<span class="od"></span>' : ''}${one ? `<span class="nx">${esc(g.m[0].s.name.slice(0, 22))}</span>${v != null ? ' ' + fmtR(v) : ''}` : `${v != null ? fmtR(v) : esc(g.m[0].s.name.slice(0, 18))}<small>×${g.m.length}</small>`}</div>`;
+    const html = `<div class="bub${v == null ? ' nm' : ''}">${one ? `<span class="nx">${esc(g.m[0].s.name.slice(0, 22))}</span>${v != null ? ' ' + fmtR(v) : ''}` : `${v != null ? fmtR(v) : esc(g.m[0].s.name.slice(0, 18))}<small>×${g.m.length}</small>`}</div>`;
     const ll = one ? [g.m[0].s.lat, g.m[0].s.lon] : map.containerPointToLatLng(g.p);
     L.marker(ll, { icon: L.divIcon({ className: '', html, iconSize: [0, 0] }), keyboard: false, zIndexOffset: 800, title: g.m.map(x => x.s.name).join(', ') })
       .on('click', () => { if (one) { const s = g.m[0].s; popAt(L.latLng(s.lat, s.lon), s.name, s); } else map.fitBounds(L.latLngBounds(g.m.map(x => [x.s.lat, x.s.lon])).pad(0.3), { maxZoom: 13 }); }).addTo(spotLayer); });

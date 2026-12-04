@@ -1,0 +1,427 @@
+{
+ "co_front_range": {
+  "group": {
+   "r": 0.17526827690223956,
+   "r_lo": 0.10678504624771273,
+   "r_hi": 0.2392588809765897,
+   "OR": 1.4430325077264756,
+   "OR_lo": 1.074940350169059,
+   "OR_hi": 1.9729800921665441,
+   "years_pos": 7,
+   "years": 8,
+   "n": 2482,
+   "past_over_future": 0.0326116926611053,
+   "pof_lo": -0.00046933628632731656,
+   "pof_hi": 0.06408189399414954,
+   "shuffle_r_mean": -0.03274832094336825,
+   "shuffle_r_max_abs": 0.06881556047372514,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 334,
+   "eligible": 295,
+   "group_records": 425897,
+   "group_fungi": 6865
+  }
+ },
+ "gulf_la_ms": {
+  "group": {
+   "r": 0.08787396788623691,
+   "r_lo": 0.03800211292861358,
+   "r_hi": 0.1383071670842081,
+   "OR": 1.566814069988025,
+   "OR_lo": 1.2363667677661105,
+   "OR_hi": 2.0207849298067124,
+   "years_pos": 7,
+   "years": 8,
+   "n": 2661,
+   "past_over_future": -0.005753071365781612,
+   "pof_lo": -0.022624454208792607,
+   "pof_hi": 0.011057976825670588,
+   "shuffle_r_mean": 0.0022267127792763297,
+   "shuffle_r_max_abs": 0.05564531333492557,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 320,
+   "eligible": 228,
+   "group_records": 292401,
+   "group_fungi": 6963
+  }
+ },
+ "il_in": {
+  "group": {
+   "r": 0.12032304808540145,
+   "r_lo": 0.03403939893058558,
+   "r_hi": 0.19727671503978675,
+   "OR": 1.414934448276103,
+   "OR_lo": 1.1302288414873445,
+   "OR_hi": 1.7580411671573961,
+   "years_pos": 7,
+   "years": 8,
+   "n": 2438,
+   "past_over_future": 0.006191796991956831,
+   "pof_lo": -0.021032081381669166,
+   "pof_hi": 0.02753743591224206,
+   "shuffle_r_mean": 0.0015192444287031657,
+   "shuffle_r_max_abs": 0.11124352070729462,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 322,
+   "eligible": 237,
+   "group_records": 437628,
+   "group_fungi": 9530
+  }
+ },
+ "lower_michigan": {
+  "group": {
+   "r": 0.14660647000306493,
+   "r_lo": 0.0786641094183699,
+   "r_hi": 0.20126022105670552,
+   "OR": 1.5637157706715172,
+   "OR_lo": 1.2656016846762106,
+   "OR_hi": 1.8947373299705659,
+   "years_pos": 7,
+   "years": 8,
+   "n": 2517,
+   "past_over_future": 0.008727115174348533,
+   "pof_lo": -0.007962245655769234,
+   "pof_hi": 0.025325983669253923,
+   "shuffle_r_mean": 0.0019551169392164765,
+   "shuffle_r_max_abs": 0.054920505046749536,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 336,
+   "eligible": 231,
+   "group_records": 449276,
+   "group_fungi": 10166
+  }
+ },
+ "mid_atlantic": {
+  "group": {
+   "r": 0.2470191669023382,
+   "r_lo": 0.19103302305476388,
+   "r_hi": 0.296638003827113,
+   "OR": 1.5448248687932453,
+   "OR_lo": 1.3025110223041134,
+   "OR_hi": 1.8496481263980753,
+   "years_pos": 8,
+   "years": 8,
+   "n": 2865,
+   "past_over_future": 0.02912048422646313,
+   "pof_lo": 0.008791842045830077,
+   "pof_hi": 0.04939655000115726,
+   "shuffle_r_mean": 0.004240222763829923,
+   "shuffle_r_max_abs": 0.029726526694120903,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 329,
+   "eligible": 231,
+   "group_records": 1309650,
+   "group_fungi": 28520
+  }
+ },
+ "n_florida": {
+  "group": {
+   "r": 0.23755233544009263,
+   "r_lo": 0.1889076676513537,
+   "r_hi": 0.27973763266098184,
+   "OR": 1.513729084425766,
+   "OR_lo": 1.3056746329919446,
+   "OR_hi": 1.7565588111647579,
+   "years_pos": 8,
+   "years": 8,
+   "n": 2889,
+   "past_over_future": 0.04968495053166444,
+   "pof_lo": 0.027378298365616185,
+   "pof_hi": 0.06934285634059083,
+   "shuffle_r_mean": 0.007292926168972857,
+   "shuffle_r_max_abs": 0.0438914631710378,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 329,
+   "eligible": 255,
+   "group_records": 629501,
+   "group_fungi": 12326
+  }
+ },
+ "nc_piedmont": {
+  "group": {
+   "r": 0.27986985321400015,
+   "r_lo": 0.2276170284801231,
+   "r_hi": 0.3318600488917102,
+   "OR": 2.0390919846542164,
+   "OR_lo": 1.641056058226792,
+   "OR_hi": 2.5768847802836636,
+   "years_pos": 8,
+   "years": 8,
+   "n": 2698,
+   "past_over_future": 0.05161494381293685,
+   "pof_lo": 0.02599859599552395,
+   "pof_hi": 0.07654204775331128,
+   "shuffle_r_mean": 0.005241433481304627,
+   "shuffle_r_max_abs": 0.06513822834479542,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 319,
+   "eligible": 198,
+   "group_records": 436622,
+   "group_fungi": 10126
+  }
+ },
+ "ne_ohio": {
+  "group": {
+   "r": 0.2387495871852832,
+   "r_lo": 0.1875858958647401,
+   "r_hi": 0.28876467663290534,
+   "OR": 1.643406060981089,
+   "OR_lo": 1.4008639373706309,
+   "OR_hi": 1.9689306333668062,
+   "years_pos": 8,
+   "years": 8,
+   "n": 2567,
+   "past_over_future": 0.03274567953975332,
+   "pof_lo": 0.01031426726453761,
+   "pof_hi": 0.05464017712769367,
+   "shuffle_r_mean": -0.04127546011149071,
+   "shuffle_r_max_abs": 0.07379215982487732,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 317,
+   "eligible": 190,
+   "group_records": 461884,
+   "group_fungi": 10574
+  }
+ },
+ "new_england": {
+  "group": {
+   "r": 0.21793619391990643,
+   "r_lo": 0.1627921827697068,
+   "r_hi": 0.2699911296952958,
+   "OR": 1.6085932417694266,
+   "OR_lo": 1.3900944142557072,
+   "OR_hi": 1.8363548949080497,
+   "years_pos": 8,
+   "years": 8,
+   "n": 2718,
+   "past_over_future": 0.03252191557109027,
+   "pof_lo": 0.010818292802252945,
+   "pof_hi": 0.053650552730046104,
+   "shuffle_r_mean": -0.017888162058431935,
+   "shuffle_r_max_abs": 0.07852761743674873,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 332,
+   "eligible": 191,
+   "group_records": 819117,
+   "group_fungi": 19264
+  }
+ },
+ "norcal_bay": {
+  "group": {
+   "r": 0.2831198122242541,
+   "r_lo": 0.21627305767846594,
+   "r_hi": 0.34579060746325985,
+   "OR": 1.7660257460281195,
+   "OR_lo": 1.3785517181070377,
+   "OR_hi": 2.2590648136384184,
+   "years_pos": 8,
+   "years": 8,
+   "n": 2892,
+   "past_over_future": 0.07028079502015284,
+   "pof_lo": 0.03345774218683426,
+   "pof_hi": 0.10882053074801626,
+   "shuffle_r_mean": 0.008168387578733172,
+   "shuffle_r_max_abs": 0.08014304722987821,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 338,
+   "eligible": 192,
+   "group_records": 1080264,
+   "group_fungi": 24602
+  }
+ },
+ "ny_hudson_ct": {
+  "group": {
+   "r": 0.10667524531551108,
+   "r_lo": 0.026918418701062624,
+   "r_hi": 0.1798976419158605,
+   "OR": 1.5526989385578827,
+   "OR_lo": 1.316738797861691,
+   "OR_hi": 1.8269884323980095,
+   "years_pos": 7,
+   "years": 8,
+   "n": 2815,
+   "past_over_future": -0.0019421771886022467,
+   "pof_lo": -0.02917695025386683,
+   "pof_hi": 0.018758526352864246,
+   "shuffle_r_mean": 0.010216450370406874,
+   "shuffle_r_max_abs": 0.06621682414905371,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 339,
+   "eligible": 215,
+   "group_records": 620300,
+   "group_fungi": 14073
+  }
+ },
+ "ozarks_mo": {
+  "group": {
+   "r": 0.19356527341931087,
+   "r_lo": 0.1317198931380012,
+   "r_hi": 0.2582673074313095,
+   "OR": 1.7025471790470166,
+   "OR_lo": 1.3470068271693276,
+   "OR_hi": 2.1258150295729608,
+   "years_pos": 7,
+   "years": 8,
+   "n": 2078,
+   "past_over_future": 0.008294227867340692,
+   "pof_lo": -0.016483747272747998,
+   "pof_hi": 0.0333588151672015,
+   "shuffle_r_mean": -0.008560729779127715,
+   "shuffle_r_max_abs": 0.034513179574044935,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 328,
+   "eligible": 238,
+   "group_records": 259405,
+   "group_fungi": 5857
+  }
+ },
+ "pnw_puget_willamette": {
+  "group": {
+   "r": 0.0821529910908792,
+   "r_lo": 0.03424479664904459,
+   "r_hi": 0.1294110475607372,
+   "OR": 1.2029634033670111,
+   "OR_lo": 0.9917948437128714,
+   "OR_hi": 1.446533196392787,
+   "years_pos": 8,
+   "years": 8,
+   "n": 2864,
+   "past_over_future": 0.003484336103252494,
+   "pof_lo": -0.01104018374096549,
+   "pof_hi": 0.017805617467343764,
+   "shuffle_r_mean": -0.0076709641125365605,
+   "shuffle_r_max_abs": 0.07078030227715278,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 328,
+   "eligible": 165,
+   "group_records": 608899,
+   "group_fungi": 14469
+  }
+ },
+ "s_appalachians": {
+  "group": {
+   "r": 0.18704455016206445,
+   "r_lo": 0.13677852165868926,
+   "r_hi": 0.23386989477626677,
+   "OR": 1.4666671499311765,
+   "OR_lo": 1.268576321965277,
+   "OR_hi": 1.6997235574762624,
+   "years_pos": 8,
+   "years": 8,
+   "n": 2562,
+   "past_over_future": 0.026960325128575133,
+   "pof_lo": 0.008925356298874424,
+   "pof_hi": 0.04525262425526512,
+   "shuffle_r_mean": -0.0055884372822706556,
+   "shuffle_r_max_abs": 0.07441392763172044,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 330,
+   "eligible": 182,
+   "group_records": 341190,
+   "group_fungi": 8649
+  }
+ },
+ "socal": {
+  "group": {
+   "r": 0.38627639784761014,
+   "r_lo": 0.32371952562164025,
+   "r_hi": 0.4427542861340939,
+   "OR": 1.9086185773329816,
+   "OR_lo": 1.506217898876651,
+   "OR_hi": 2.3730455441615406,
+   "years_pos": 8,
+   "years": 8,
+   "n": 2891,
+   "past_over_future": 0.15349705658766635,
+   "pof_lo": 0.1042888331027282,
+   "pof_hi": 0.19958385459640882,
+   "shuffle_r_mean": -0.007033705433936742,
+   "shuffle_r_max_abs": 0.06618541271462902,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 328,
+   "eligible": 296,
+   "group_records": 1279190,
+   "group_fungi": 23254
+  }
+ },
+ "tx_hill_country": {
+  "group": {
+   "r": 0.24361134584561558,
+   "r_lo": 0.16273836363700878,
+   "r_hi": 0.32153622579736063,
+   "OR": 1.6308895756658672,
+   "OR_lo": 1.319472428574297,
+   "OR_hi": 2.0316391147009996,
+   "years_pos": 8,
+   "years": 8,
+   "n": 2886,
+   "past_over_future": 0.04649244381104241,
+   "pof_lo": 0.00247848881221939,
+   "pof_hi": 0.08437607973865617,
+   "shuffle_r_mean": 0.0189806396696685,
+   "shuffle_r_max_abs": 0.07197754885886151,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 322,
+   "eligible": 294,
+   "group_records": 1058308,
+   "group_fungi": 16073
+  }
+ },
+ "upper_midwest_mn_wi": {
+  "group": {
+   "r": 0.14952679969246727,
+   "r_lo": 0.07543548998855858,
+   "r_hi": 0.22630270149466128,
+   "OR": 1.2779348297063173,
+   "OR_lo": 1.0265257291757637,
+   "OR_hi": 1.5777981363079125,
+   "years_pos": 8,
+   "years": 8,
+   "n": 2392,
+   "past_over_future": 0.011316095063512548,
+   "pof_lo": -0.017914226977416854,
+   "pof_hi": 0.03848650996700649,
+   "shuffle_r_mean": -0.0002464048836544566,
+   "shuffle_r_max_abs": 0.1096969605666735,
+   "replicates": true
+  },
+  "group_meta": {
+   "candidates": 329,
+   "eligible": 212,
+   "group_records": 420067,
+   "group_fungi": 9757
+  }
+ }
+}

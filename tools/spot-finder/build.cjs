@@ -1,10 +1,12 @@
 // Builds public/investigate/spot-finder/index.html from the modules in this folder.
 //   node tools/spot-finder/build.cjs        (from the repo root), then: node scripts/tool-seo.mjs
-// Tests (no network):  node tools/spot-finder/test/unit.cjs
+// Tests (no network):  node tools/shared-engine/test/unit.cjs
 const fs = require('fs'), path = require('path');
 const r = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
-const MODULES = ['data/evt_lookup.js', 'data/presets_oh.js', 'src/core.js', 'src/geo.js', 'src/sources.js', 'src/atlas.js', 'src/analysis.js', 'src/pipeline.js', 'src/finder.js'];
-const engine = MODULES.map((f) => '/* ---- ' + f + ' ---- */\n' + r(f)).join('\n');
+// shared engine (also used by other Workbench tools) + this page's own module
+const { ENGINE_DIR, ENGINE_MODULES } = require('../shared-engine/modules.cjs');
+const MODULES = [...ENGINE_MODULES.map((f) => path.relative(__dirname, path.join(ENGINE_DIR, f))), 'src/finder.js'];
+const engine = MODULES.map((f) => '/* ---- ' + path.basename(path.dirname(f)) + '/' + path.basename(f) + ' ---- */\n' + r(f)).join('\n');
 if (/<\/script/i.test(engine)) throw Error('a module contains </script');
 let html = r('src/finder.html');
 const sub = (a, b) => { if (!html.includes(a)) throw Error('build: missing ' + a.slice(0, 60)); html = html.split(a).join(b); };

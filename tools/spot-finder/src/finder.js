@@ -217,15 +217,73 @@
   function tiles(f, W, H, kind) { const out = []; for (let tx = Math.floor(f.ox / 256); tx <= Math.floor((f.ox + W) / 256); tx++) for (let ty = Math.floor(f.oy / 256); ty <= Math.floor((f.oy + H) / 256); ty++) out.push('<image href="' + 'https://server.arcgisonline.com/ArcGIS/rest/services/' + (kind === 'sat' ? 'World_Imagery' : 'World_Topo_Map') + '/MapServer/tile/' + f.z + '/' + ty + '/' + tx + '" x="' + (tx * 256 - f.ox).toFixed(0) + '" y="' + (ty * 256 - f.oy).toFixed(0) + '" width="256" height="256"/>'); return out.join(''); }
   function renderMap(L) {
     if (!L.length) { $('map').innerHTML = ''; return; }
-    const refs = run.props.filter((p) => run.referenceIds.has(p.id));
-    const pts = [...L, ...refs.filter((r) => L.some((p) => p.similarity?.refId === r.id))].map((p) => p.rep);
+    const refs = run.props.filter((p) => run.referenceIds.has(p.id) && L.some((q) => q.similarity?.refId === p.id));
+    const pts = [...L, ...refs].map((p) => p.rep);
     const b = pts.reduce((a, q) => ({ s: Math.min(a.s, q.lat), n: Math.max(a.n, q.lat), w: Math.min(a.w, q.lng), e: Math.max(a.e, q.lng) }), { s: 90, n: -90, w: 180, e: -180 });
-    const W = Math.min(1160, $('map').clientWidth || 1100), H = 440, f = frame({ s: b.s - 0.05, n: b.n + 0.05, w: b.w - 0.07, e: b.e + 0.07 }, W, H, 13);
-    $('map').innerHTML = '<div class="map"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block">' + tiles(f, W, H, 'map') +
-      refs.map((r) => '<g><rect x="' + (f.x(r.rep.lng) - 6).toFixed(1) + '" y="' + (f.y(r.rep.lat) - 6).toFixed(1) + '" width="12" height="12" fill="#E0A32E" stroke="#111418" stroke-width="1.5"/><title>Proven spot: ' + esc(r.name) + '</title></g>').join('') +
-      L.map((p, i) => '<g style="cursor:pointer" data-goto="' + esc(p.id) + '"><circle cx="' + f.x(p.rep.lng).toFixed(1) + '" cy="' + f.y(p.rep.lat).toFixed(1) + '" r="11" fill="' + (user.tags[p.id]?.status === 'saved' ? '#1E6B3A' : '#111418') + '" stroke="#fff" stroke-width="2"/><text x="' + f.x(p.rep.lng).toFixed(1) + '" y="' + (f.y(p.rep.lat) + 4).toFixed(1) + '" font-size="11" font-weight="600" text-anchor="middle" fill="#fff">' + (i + 1) + '</text><title>' + esc(p.name) + '</title></g>').join('') +
-      '</svg></div><p class="dim" style="margin:6px 0 0;font-size:12.5px">Numbered circles: recommended places (click one to jump to it). Squares: the proven spots they resemble. Basemap © Esri, HERE, Garmin, USGS, NGA, EPA, USDA, NPS.</p>';
-    $('map').querySelectorAll('[data-goto]').forEach((g) => (g.onclick = () => { const c = $('card-' + g.dataset.goto); c?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+    const W = Math.min(1160, $('map').clientWidth || 1100), H = 460, f = frame({ s: b.s - 0.05, n: b.n + 0.05, w: b.w - 0.07, e: b.e + 0.07 }, W, H, 13);
+    const sq = (x, y, s2 = 7) => '<rect x="' + (x - s2).toFixed(1) + '" y="' + (y - s2).toFixed(1) + '" width="' + 2 * s2 + '" height="' + 2 * s2 + '" fill="#E0A32E" stroke="#111418" stroke-width="1.5"/>';
+    const circ = (x, y, fill, label) => '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11" fill="' + fill + '" stroke="#fff" stroke-width="2"/>' + (label != null ? '<text x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" font-size="11" font-weight="600" text-anchor="middle" fill="#fff" style="pointer-events:none">' + label + '</text>' : '');
+    const saved = (p) => user.tags[p.id]?.status === 'saved';
+    $('map').innerHTML = '<div class="map" style="position:relative"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block">' + tiles(f, W, H, 'map') +
+      refs.map((r) => '<g style="cursor:pointer" data-pin="' + esc(r.id) + '" data-kind="proven">' + sq(f.x(r.rep.lng), f.y(r.rep.lat)) + '<title>Proven spot: ' + esc(r.name) + '</title></g>').join('') +
+      L.map((p, i) => [p, i]).reverse().map(([p, i]) => '<g style="cursor:pointer" data-pin="' + esc(p.id) + '" data-kind="rec" data-n="' + (i + 1) + '">' + circ(f.x(p.rep.lng), f.y(p.rep.lat), saved(p) ? '#1E6B3A' : '#111418', i + 1) + '<title>' + (i + 1) + '. ' + esc(p.name) + '</title></g>').join('') +
+      '</svg>' +
+      '<div class="maplegend" aria-label="Map key"><div><svg width="22" height="22" aria-hidden="true">' + circ(11, 11, '#111418', '') + '</svg>Recommended place (number matches the list)</div>' +
+      (L.some(saved) ? '<div><svg width="22" height="22" aria-hidden="true">' + circ(11, 11, '#1E6B3A', '') + '</svg>Recommended, saved by you</div>' : '') +
+      (refs.length ? '<div><svg width="22" height="22" aria-hidden="true">' + sq(11, 11, 6) + '</svg>Proven spot they resemble</div>' : '') + '<div class="dim">Click any marker for details</div></div>' +
+      '<div class="mappop" id="mapPop" hidden></div></div><p class="dim" style="margin:6px 0 0;font-size:12.5px">Basemap © Esri, HERE, Garmin, USGS, NGA, EPA, USDA, NPS.</p>';
+    const pop = $('mapPop'), wrap = $('map').querySelector('.map');
+    const all = [...L.map((p, i) => ({ p, kind: 'rec', n: i + 1 })), ...refs.map((p) => ({ p, kind: 'proven' }))];
+    const place = (p) => {
+      const box = wrap.getBoundingClientRect(), k = box.width / W, x = f.x(p.rep.lng) * k, y = f.y(p.rep.lat) * k;
+      const pw = Math.min(340, box.width - 16); pop.style.width = pw + 'px';
+      pop.style.left = Math.max(8, Math.min(box.width - pw - 8, x - pw / 2)) + 'px';
+      const ph = pop.offsetHeight; pop.style.top = Math.max(8, y - ph - 16 > 8 ? y - ph - 16 : Math.min(box.height - ph - 8, y + 18)) + 'px';
+    };
+    const open1 = (m) => {
+      pop.innerHTML = m.kind === 'rec' ? recPop(m.p, m.n, L) : provenPop(m.p, L); pop.hidden = false; place(m.p);
+      pop.querySelector('[data-close]').onclick = () => (pop.hidden = true);
+      pop.querySelector('[data-jump]')?.addEventListener('click', () => { pop.hidden = true; const c = $('card-' + m.p.id); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.querySelector('details')?.setAttribute('open', ''); } });
+      pop.querySelector('[data-refpick]')?.addEventListener('click', () => { pop.hidden = true; $('proven').querySelector('[data-ref="' + CSS.escape(m.p.id) + '"]')?.click(); });
+    };
+    $('map').querySelectorAll('[data-pin]').forEach((g) => (g.onclick = (e) => {
+      e.stopPropagation();
+      const hit = all.find((m) => m.p.id === g.dataset.pin && m.kind === g.dataset.kind); if (!hit) return;
+      // markers drawn within ~2 marker widths of the one clicked: let the person pick
+      const near = all.filter((m) => Math.hypot(f.x(m.p.rep.lng) - f.x(hit.p.rep.lng), f.y(m.p.rep.lat) - f.y(hit.p.rep.lat)) < 20);
+      if (near.length < 2) { open1(hit); return; }
+      pop.innerHTML = '<div class="hd"><b>' + near.length + ' places here</b><button class="linkbtn" type="button" data-close aria-label="Close">✕</button></div>' + near.map((m, j) => '<div style="margin:4px 0"><button class="linkbtn" type="button" data-pick="' + j + '">' + (m.kind === 'rec' ? m.n + '. ' : 'Proven spot: ') + esc(m.p.name) + '</button></div>').join('');
+      pop.hidden = false; place(hit.p);
+      pop.querySelector('[data-close]').onclick = () => (pop.hidden = true);
+      pop.querySelectorAll('[data-pick]').forEach((btn) => (btn.onclick = (ev) => { ev.stopPropagation(); open1(near[Number(btn.dataset.pick)]); }));
+    }));
+    if (!window.__sfPopClose) { window.__sfPopClose = true; // one page-wide listener: a click anywhere else, or Esc, closes the panel
+      document.addEventListener('click', (e) => { const pp = $('mapPop'); if (pp && !pp.hidden && !e.target.closest?.('#mapPop') && !e.target.closest?.('[data-pin]')) pp.hidden = true; });
+      document.addEventListener('keydown', (e) => { const pp = $('mapPop'); if (e.key === 'Escape' && pp) pp.hidden = true; });
+    }
+  }
+  function recPop(p, n, L) {
+    const e = p.effort, s = p.similarity;
+    return '<div class="hd"><b>' + n + '. ' + esc(p.name) + '</b><button class="linkbtn" type="button" data-close aria-label="Close">✕</button></div>' +
+      '<div class="dim">' + esc(p.county || '') + ' · ' + esc(MGR(p)) + ', ' + esc(ACCESS_WORDS[p.dominantAccess] || 'access unknown') + '</div>' +
+      '<table><tbody>' +
+      (s ? '<tr><td>Forest match</td><td class="n">' + pct(s.sim) + ' to ' + esc(s.refName) + '</td></tr>' : '') +
+      '<tr><td>Forest</td><td class="n">' + fmt(p.habitat.forestHa) + ' ha of ' + fmt(p.areaKm2 * 100) + '</td></tr>' +
+      '<tr><td>Main forest type</td><td class="n">' + esc(p.habitat.topCommunities[0]?.name || '—') + '</td></tr>' +
+      '<tr><td>Visit-days on record</td><td class="n">' + (e.truncated ? '≥' : '') + fmt(e.observerDays) + ' (' + fmt(e.observers) + ' observers)</td></tr>' +
+      '<tr><td>Sequenced records</td><td class="n">' + fmt(p.seq?.records || 0) + '</td></tr></tbody></table>' +
+      '<div class="acts"><button class="ghost sm" type="button" data-boundary="' + esc(p.id) + '">Boundary</button><button class="ghost sm" type="button" data-tag="saved" data-id="' + esc(p.id) + '">' + (user.tags[p.id]?.status === 'saved' ? 'Saved ✓' : 'Save') + '</button><button class="ghost sm" type="button" data-jump>Full details</button></div>';
+  }
+  function provenPop(p, L) {
+    const q = p.seq || {}, like = L.filter((x) => x.similarity?.refId === p.id), bb = p.bbox;
+    const url = (field) => 'https://www.inaturalist.org/observations?' + esc(new URLSearchParams({ taxon_id: '47170', swlat: bb.s.toFixed(4), swlng: bb.w.toFixed(4), nelat: bb.n.toFixed(4), nelng: bb.e.toFixed(4), ['field:' + field]: '' }).toString());
+    return '<div class="hd"><b>Proven spot: ' + esc(p.name) + '</b><button class="linkbtn" type="button" data-close aria-label="Close">✕</button></div>' +
+      '<div class="dim">' + esc(p.county || '') + ' · ' + esc(MGR(p)) + '</div>' +
+      '<table><tbody><tr><td>Sequenced records</td><td class="n">' + fmt(q.records) + '</td></tr><tr><td>With an ITS sequence</td><td class="n">' + fmt(q.its) + '</td></tr><tr><td>Provisional names</td><td class="n">' + fmt(q.labels) + '</td></tr><tr><td>Sequenced by</td><td class="n">' + fmt(q.sequencers) + ' people, ' + fmt(q.days) + ' days</td></tr>' +
+      (p.habitat ? '<tr><td>Main forest type</td><td class="n">' + esc(p.habitat.topCommunities[0]?.name || '—') + '</td></tr>' : '') + '</tbody></table>' +
+      '<div style="margin:6px 0">' + (like.length ? 'Recommended places that resemble it: ' + like.map((x) => '<b>' + (L.indexOf(x) + 1) + '</b>').join(', ') : 'No recommendation resembles it most closely.') + '</div>' +
+      '<div class="dim" style="font-size:12px;margin-bottom:6px">See on iNaturalist: <a href="' + url('DNA Barcode ITS') + '" target="_blank" rel="noopener">ITS-barcoded</a> · <a href="' + url('Provisional Species Name') + '" target="_blank" rel="noopener">provisional names</a></div>' +
+      '<div class="acts"><button class="ghost sm" type="button" data-boundary="' + esc(p.id) + '">Boundary</button><button class="ghost sm" type="button" data-refpick>Stop using as a reference</button></div>';
   }
   function showBoundary(p) {
     document.getElementById('viewer')?.remove();
@@ -290,6 +348,6 @@
     renderSavedNoRun();
   }
   function renderSavedNoRun() { const n = Object.keys(user.tags).length; $('savedBody').textContent = n ? n + ' places tagged. Run a search to see them here.' : 'Saved, visited and hidden places appear here.'; }
-  FHX.finder = { get run() { return run; }, findSpots };
+  FHX.finder = { get run() { return run; }, findSpots, render: () => run && render() };
   document.addEventListener('DOMContentLoaded', init);
 })(window);

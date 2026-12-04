@@ -108,6 +108,65 @@ const padF = (id, name, mgr, shape, extra = {}) => ({ a: Object.assign({ OBJECTI
   await t('unknown iNaturalist username gives a clear error', async () => { const realF = FHX.fetchImpl; FHX.HOST_INTERVAL_MS['api.inaturalist.org'] = 0; FHX.fetchImpl = async () => res(422, { errors: [{ message: 'Unknown user_id' }] }); let msg; try { await S.inatUserObs('nobody_zz', { s: 40, w: -82, n: 41, e: -81 }, null); } catch (e) { msg = e.message; } FHX.fetchImpl = realF; FHX.HOST_INTERVAL_MS['api.inaturalist.org'] = 1100; ok(/does not recognise the username "nobody_zz"/.test(msg), msg); });
   FHX.sleep = realSleep;
 
+  console.log('coverage estimators (incidence data, visit-days as samples)');
+  const CV = FHX.coverage, INX = require('./fixtures/inext-incidence.json');
+  const incOf = (v) => ({ T: v[0], y: v.slice(1) });
+  // Small worked example: T = 5 visit-days; taxa seen on 1, 1, 1, 3 and 5 of them -> U = 11, Q1 = 3, Q2 = 0.
+  const tiny = { T: 5, y: [1, 1, 1, 3, 5] };
+  await t('fromVisits: T counts every visit-day (empty ones too); repeats within a day count once', () => { const r = CV.fromVisits([['a', 'b', 'a'], ['a'], [], ['c']]); eq(r.T, 4); eq(JSON.stringify([...r.taxa]), JSON.stringify([['a', 2], ['b', 1], ['c', 1]])); });
+  await t('stats reject impossible counts', () => { let threw = 0; for (const bad of [{ T: 3, y: [4] }, { T: 3, y: [1.5] }, { T: -1, y: [] }]) { try { CV.stats(bad); } catch (e) { threw++; } } eq(threw, 3); });
+  await t('worked example: coverage, extrapolated coverage, inverse, extrapolated richness (hand arithmetic)', () => {
+    // Q0 = (4/5)*3*2/2 = 2.4; A = (4*2)/(4*2+2) = 0.8; C(T) = 1 - (3/11)*0.8 (eq C.7)
+    near(CV.coverage(tiny), 1 - (3 / 11) * 0.8, 1e-12);
+    near(CV.coverageAt(tiny, 7), 1 - (3 / 11) * 0.8 ** 3, 1e-12); // eq C.10, t* = 2
+    const r = CV.visitsToCoverage(tiny, 0.95); eq(r.method, 'extrapolation'); near(r.t, 5 + (Math.log(11 / 3) + Math.log(0.05)) / Math.log(0.8) - 1, 1e-9); near(r.t, 11.6025, 1e-4); ok(r.beyondDouble, '11.6 > 2*5');
+    near(CV.coverageAt(tiny, r.t), 0.95, 1e-12, 'round trip');
+    near(CV.richnessAt(tiny, 8), 5 + 2.4 * (1 - (1 - 3 / 15) ** 3), 1e-12); near(CV.richnessAt(tiny, 8), 6.1712, 1e-9);
+  });
+  await t('rarefied richness equals the exact mean over every subset of visit-days', () => {
+    const visits = [['a', 'b'], ['a'], ['a', 'c', 'd'], ['b'], [], ['a', 'e'], ['c', 'f', 'b']], inc = CV.fromVisits(visits), T = visits.length;
+    const subsets = (k, start = 0, acc = []) => (k === 0 ? [acc] : visits.slice(start).flatMap((_, i) => subsets(k - 1, start + i + 1, [...acc, start + i])));
+    for (let k = 1; k < T; k++) { const ss = subsets(k), mean = ss.reduce((a, s) => a + new Set(s.flatMap((i) => visits[i])).size, 0) / ss.length; near(CV.richnessAt(inc, k), mean, 1e-10, 't=' + k); }
+  });
+  await t('rarefied coverage obeys 1 - C(t) = (T/U)[S(t+1) - S(t)] (eq C.9 vs the rarefaction curve)', () => { const s = CV.stats(incOf(INX.ciliates.EtoshaPan)); for (let k = 1; k < s.T - 1; k++) near(1 - CV.coverageAt(s, k), (s.T / s.U) * (CV.richnessAt(s, k + 1) - CV.richnessAt(s, k)), 1e-10, 't=' + k); });
+  await t('curves are monotone and continuous at T; non-integer t interpolates', () => { const s = CV.stats(incOf(INX.ant.h1070m)); const c = CV.curve(s); ok(c.some((p) => p.t === s.T && p.method === 'observed')); for (let i = 1; i < c.length; i++) { ok(c[i].S >= c[i - 1].S - 1e-9 && c[i].C >= c[i - 1].C - 1e-12, 'monotone at ' + c[i].t); } near(CV.coverageAt(s, s.T - 1e-9), CV.coverageAt(s, s.T), 1e-6); near(CV.richnessAt(s, 10.5), (CV.richnessAt(s, 10) + CV.richnessAt(s, 11)) / 2, 1e-12); eq(c[c.length - 1].t, 2 * s.T); });
+  await t('iNEXT DataInfo/AsyEst (vignette): ciliates coverage and Chao2 point estimates', () => {
+    const want = { EtoshaPan: [19, 516, 216, 0.8017, 339.255], CentralNamibDesert: [17, 379, 130, 0.8425, 196.706], SouthernNamibDesert: [15, 358, 150, 0.7816, 262.067] };
+    for (const [k, [T, U, S, SC, est]] of Object.entries(want)) { const s = CV.stats(incOf(INX.ciliates[k])); eq(s.T, T, k); eq(s.U, U, k); eq(s.Sobs, S, k); near(CV.coverage(s), SC, 5e-5, k); near(CV.chao2(s).est, est, 5e-4, k); }
+  });
+  await t('iNEXT estimateD(ant, base="coverage", level=0.985) (vignette): visit-days and richness at 98.5% coverage', () => {
+    const want = { h50m: [327.165, 'rarefaction', 197.488], h500m: [342.859, 'extrapolation', 268.726], h1070m: [158.951, 'extrapolation', 123.609], h1500m: [125.959, 'rarefaction', 50.479], h2000m: [104.631, 'rarefaction', 12.910] };
+    for (const [k, [tt, method, S]] of Object.entries(want)) { const inc = incOf(INX.ant[k]), r = CV.visitsToCoverage(inc, 0.985); eq(r.method, method, k); near(r.t, tt, 2e-3, k); near(CV.richnessAt(inc, r.t), S, 2e-3, k); }
+  });
+  await t('Chao2 s.e. and log-normal interval: classic, no-doubleton and no-undetected forms (Chao 1987 as in iNEXT ChaoRichness)', () => {
+    const e = CV.chao2(incOf(INX.ciliates.EtoshaPan)); eq(e.form, 'classic'); near(e.se, 32.1937452625285, 1e-9); near(e.lcl, 290.4956289, 1e-6); near(e.ucl, 419.9279642, 1e-6);
+    const z0 = CV.chao2(tiny); eq(z0.form, 'no doubletons'); near(z0.est, 7.4, 1e-12); near(z0.se, 3.556493870182915, 1e-9); near(z0.lcl, 5.2901986, 1e-6); near(z0.ucl, 24.8484771, 1e-6);
+    const nu = CV.chao2({ T: 4, y: [2, 3, 4, 4] }); eq(nu.form, 'no undetected'); eq(nu.est, 4); near(nu.se, 0.34647025518913493, 1e-9); eq(nu.lcl, 4); near(nu.ucl, 4.953694135, 1e-6);
+  });
+  await t('edge cases: no records, one visit-day, everything seen every visit, target already met', () => {
+    eq(CV.coverage({ T: 5, y: [] }), null); eq(CV.coverage({ T: 1, y: [1, 1] }), null, 'T = 1 says nothing about repeats'); eq(CV.visitsToCoverage({ T: 1, y: [1] }, 0.9), null);
+    eq(CV.coverage({ T: 4, y: [4, 4] }), 1); eq(CV.chao2({ T: 4, y: [4, 4] }).est, 2);
+    const r = CV.visitsToCoverage(incOf(INX.ant.h50m), 0.9); eq(r.method, 'rarefaction'); eq(r.extra, 0); ok(r.t < 599);
+    let threw = false; try { CV.visitsToCoverage(tiny, 1); } catch (e) { threw = true; } ok(threw, 'coverage 1 is never reached while singletons exist');
+  });
+  await t('bootstrap assemblage: adjusted detection probabilities + ceil(Q0) undetected taxa (Chao et al. 2014 App. G)', () => {
+    // a = (Q1/T)*A = 0.48; b = sum (Y/T)(1-Y/T)^T = 0.202752; w = a/b; p_i = (Y_i/T)(1 - w(1-Y_i/T)^T); 3 unseen at a/3
+    const p = CV.bootAssemblage(tiny); eq(p.length, 8); [0.0448484848, 0.0448484848, 0.0448484848, 0.5854545455, 1, 0.16, 0.16, 0.16].forEach((v, i) => near(p[i], v, 1e-9, 'p' + i));
+  });
+  await t('bootstrap: deterministic per seed, finite s.e., intervals contain the estimate and stay in range', () => {
+    const inc = incOf(INX.ciliates.EtoshaPan), o = { B: 100, seed: 'park-1', targets: [0.8, 0.9], ts: [10, 38] };
+    const a = CV.bootstrap(inc, o), b = CV.bootstrap(inc, o); eq(JSON.stringify(a), JSON.stringify(b)); eq(a.n, 100);
+    for (const [k, v] of Object.entries(a)) if (v && v.ci) { ok(v.se > 0 || k === 'extra@0.8', k + ' se'); ok(v.ci[0] <= v.est + 1e-9 && v.ci[1] >= v.est - 1e-9, k + ' contains est'); }
+    ok(a.coverage.ci[1] <= 1 && a.chao2.ci[0] >= 216 && a['extra@0.9'].ci[0] >= 0);
+    ok(a.chao2.se > 15 && a.chao2.se < 40, 'Chao2 bootstrap s.e. near iNEXT\'s 23.1 (vignette, B = 50): ' + a.chao2.se);
+  });
+  await t('summarize: Test A numbers in one call', () => {
+    const r = CV.summarize(incOf(INX.ciliates.EtoshaPan), { seed: 'x', B: 50 }); eq(r.T, 19); eq(r.sobs, 216); near(r.coverage, 0.8017, 5e-5);
+    eq(r.toTarget[0.8].extra, 0); near(r.toTarget[0.9].extra, 15.3238, 1e-3); ok(r.toTarget[0.9].range[0] < 15.32 && r.toTarget[0.9].range[1] > 15.32); ok(!r.toTarget[0.9].beyondDouble);
+    eq(CV.summarize(tiny, { B: 0 }).toTarget[0.9].range, null);
+  });
+  await t('helpers: lgamma and normal quantile', () => { near(CV.lgamma(10), Math.log(362880), 1e-12); near(CV.lgamma(1001), 5912.128178488163, 1e-8); near(CV.qnorm(0.975), 1.959963984540054, 1e-8); near(CV.qnorm(0.005), -2.5758293035489, 1e-8); });
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed' + (fail ? ': ' + failures.join('; ') : ''));
   process.exit(fail ? 1 : 0);
 })();

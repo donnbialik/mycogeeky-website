@@ -1915,7 +1915,7 @@ async function buildCalibration(){
         const lab=isType?'GenBank type':v?'GenBank vouchered':'GenBank, no voucher';
         if(len<400||len>3000||(typesOnly&&!isType)||(!isType&&v&&!useV)||(!isType&&!v&&!useUnv)){skipped++;continue;}
         if(!cands.has(org))cands.set(org,[]);
-        cands.get(org).push({src:'GenBank',lab,kind,acc:d.accessionversion||d.caption,sp:org,isType,voucher:v,score:(isType?100:0)+(v?10:0)-Math.abs(len-700)/100});
+        cands.get(org).push({src:'GenBank',lab,kind,acc:d.accessionversion||d.caption,sp:org,isType,voucher:v,score:(isType?100:0)+(v?10:0)-Math.abs(len-700)/100,meta:{place:q.country||q.geo_loc_name||'',latlon:q.lat_lon||'',date:q.collection_date||''}});
       }
     }
     diag.push({label:typesOnly?'GenBank records skipped (not a named species, not from a name-bearing type, environmental, or wrong length)':`GenBank records skipped (not a named species, environmental, wrong length, or a source not ticked)`,n:skipped});
@@ -1926,7 +1926,7 @@ async function buildCalibration(){
         const p=new URLSearchParams({taxon_name:genus,quality_grade:'research',per_page:'200',page:String(page),'field:DNA Barcode ITS':''});
         let j;try{j=await getNet(`${API}/observations?${p}`);}catch(e){diag.push({label:'iNaturalist',err:e.message});break;}
         for(const ob of j.results||[]){const pp=parseObs(ob);if(!pp.its||pp.rank!=='species'||!re.test(pp.taxon))continue;
-          if(!cands.has(pp.taxon))cands.set(pp.taxon,[]);cands.get(pp.taxon).push({src:'iNat',lab:'iNat research grade',acc:`iNat ${ob.id}`,sp:pp.taxon,isType:false,voucher:'',score:5,raw:pp.its,lat:pp.lat,lng:pp.lng,date:pp.date});got++;}
+          if(!cands.has(pp.taxon))cands.set(pp.taxon,[]);cands.get(pp.taxon).push({src:'iNat',lab:'iNat research grade',acc:`iNat ${ob.id}`,sp:pp.taxon,isType:false,voucher:'',score:5,raw:pp.its,meta:{lat:pp.lat,lng:pp.lng,date:pp.date,place:pp.place,obscured:pp.obscured,acc:pp.acc}});got++;}
         if(page*200>=(j.total_results||0))break;
       }
       diag.push({label:'iNaturalist research-grade ITS observations added',n:got});
@@ -1940,7 +1940,7 @@ async function buildCalibration(){
         let j;try{j=await getNet(`${API}/observations?${p}`);}catch(e){diag.push({label:'iNaturalist provisional names',err:e.message});break;}
         for(const ob of j.results||[]){const pp=parseObs(ob);if(!pp.its||!pp.prov)continue;
           const nm=pp.prov.replace(/\s+/g,' ').replace(/[‘’`´]/g,"'").trim();if(!nm.toLowerCase().startsWith(gl))continue;
-          if(!cands.has(nm))cands.set(nm,[]);cands.get(nm).push({src:'iNat',lab:'iNat provisional',prov:true,acc:`iNat ${ob.id}`,sp:nm,isType:false,voucher:'',score:4,raw:pp.its,lat:pp.lat,lng:pp.lng,date:pp.date});got++;}
+          if(!cands.has(nm))cands.set(nm,[]);cands.get(nm).push({src:'iNat',lab:'iNat provisional',prov:true,acc:`iNat ${ob.id}`,sp:nm,isType:false,voucher:'',score:4,raw:pp.its,meta:{lat:pp.lat,lng:pp.lng,date:pp.date,place:pp.place,obscured:pp.obscured,acc:pp.acc}});got++;}
         if(page*200>=(j.total_results||0))break;
       }
       diag.push({label:'iNaturalist observations with a provisional name and ITS added',n:got});
@@ -1968,7 +1968,7 @@ async function buildCalibration(){
       const s={id:uid--,seq:or.seq,regions:r};prepareWork(s,true);
       let n=0,amb=0;for(const ch of s.work){if(ch==='N')n++;else if(!isDef(ch))amb++;}
       if(s.work.length<350||n/s.work.length>0.01||amb>3){qcFail++;continue;}
-      Object.assign(s,{sp:x.sp,acc:x.acc,src:x.src,lab:x.lab||x.src,kind:x.kind||'',prov:!!x.prov,isType:x.isType,km:kmerSet(s.work)});
+      Object.assign(s,{sp:x.sp,acc:x.acc,src:x.src,lab:x.lab||x.src,kind:x.kind||'',prov:!!x.prov,isType:x.isType,km:kmerSet(s.work),geo:geoRecordOf({meta:x.meta||{}})});
       const arr=bySp.get(x.sp)||[];if(arr.length<per){arr.push(s);bySp.set(x.sp,arr);}
     }
     diag.push({label:'Sequences failing quality checks (5.8S not found, under 350 bp after trimming, over 1% N, or over 3 ambiguity codes)',n:qcFail});
@@ -2061,7 +2061,74 @@ async function portraitPass(st,cmp,diag){
   const isolated=[...Array(n).keys()].filter(k=>near[k]>3).map(k=>({...seq(k),nearest:Number.isFinite(near[k])?near[k]:null}));
   const srcCounts={};for(const s of all){srcCounts[s.lab||s.src]=(srcCounts[s.lab||s.src]||0)+1;}
   diag.push({label:`Genus portrait: alignments between each sequence and its ${PORTRAIT_K} most similar sequences`,n:edges.length});
-  return{n,edges:edges.length,k:PORTRAIT_K,identical,groups,isolated,srcCounts,nProv:st.filter(s=>s.arr.some(x=>x.prov)).length};
+  // step 4: barcode gaps and geography. Within-species pairs (all) and between-species pairs (the nearest-neighbour alignments above).
+  const within=[],idx=new Map(all.map((s,k)=>[s,k]));
+  for(const sp of st)for(let a=0;a<sp.arr.length;a++)for(let b=a+1;b<sp.arr.length;b++){const v=await cmp(sp.arr[a],sp.arr[b]);if(Number.isFinite(v.pct))within.push({i:idx.get(sp.arr[a]),j:idx.get(sp.arr[b]),pct:v.pct});}
+  const cross=edges.filter(e=>all[e.i].sp!==all[e.j].sp).map(e=>({i:e.i,j:e.j,pct:e.pct}));
+  const gapGeo=geoGapStats(all.map(s=>({sp:s.sp,geo:s.geo||{}})),within,cross);
+  diag.push({label:'Barcode gaps and geography: sequences with a location (coordinates or a state, province or country)',n:all.filter(s=>s.geo&&(Number.isFinite(s.geo.lat)||s.geo.region)).length});
+  return{n,edges:edges.length,k:PORTRAIT_K,identical,groups,isolated,srcCounts,nProv:st.filter(s=>s.arr.some(x=>x.prov)).length,gapGeo};
+}
+/* 2026-12-04 (Donn, step 4): barcode gaps and geography.
+   For each species: the usual (global) gap = closest other-species distance minus the largest within-species distance, using every
+   sequence; the local gap uses only pairs of sequences collected near each other (both with precise coordinates within GAP_LOCAL_KM,
+   or in the same US state or Canadian province). A species with no global gap but a positive local gap is one that ITS separates where
+   the species were sampled together; its overlap comes from sequences collected far apart.
+   Pooled tests within species (permutation, seeded): does ITS distance rise with geographic distance (locations shuffled among each
+   species' sequences), and with difference in month (months shuffled among each species' sequences in the same 5-degree latitude band). */
+const GAP_LOCAL_KM=500,GAP_MIN_PAIRS=10,GAP_MIN_SPECIES=3;
+function spearman(x,y){const rk=a=>{const o=a.map((v,i)=>[v,i]).sort((p,q)=>p[0]-q[0]),r=new Array(a.length);for(let i=0;i<o.length;){let j=i;while(j+1<o.length&&o[j+1][0]===o[i][0])j++;const m=(i+j)/2+1;for(let k=i;k<=j;k++)r[o[k][1]]=m;i=j+1;}return r;};
+  const rx=rk(x),ry=rk(y),n=x.length,mx=(n+1)/2;let sxy=0,sxx=0,syy=0;for(let i=0;i<n;i++){sxy+=(rx[i]-mx)*(ry[i]-mx);sxx+=(rx[i]-mx)**2;syy+=(ry[i]-mx)**2;}return sxx&&syy?sxy/Math.sqrt(sxx*syy):0;}
+function geoGapStats(items,within,cross){
+  const G=k=>items[k].geo||{},prec=k=>G(k).precise&&Number.isFinite(G(k).lat),stateLvl=r=>/, (US|CA)$/.test(r||'');
+  const near=(i,j)=>(prec(i)&&prec(j)&&kmDist(G(i),G(j))<=GAP_LOCAL_KM)||(!!G(i).region&&G(i).region===G(j).region&&stateLvl(G(i).region));
+  const kmOf=(i,j)=>prec(i)&&prec(j)?kmDist(G(i),G(j)):null;
+  const sps=[...new Set(items.map(x=>x.sp))],out=[];
+  for(const sp of sps){
+    const w=within.filter(p=>items[p.i].sp===sp),c=cross.filter(p=>items[p.i].sp===sp||items[p.j].sp===sp);
+    if(!w.length||!c.length)continue;
+    const wMax=w.reduce((a,b)=>b.pct>a.pct?b:a),cMin=c.reduce((a,b)=>b.pct<a.pct?b:a);
+    const wn=w.filter(p=>near(p.i,p.j)),cn=c.filter(p=>near(p.i,p.j));
+    const lw=wn.length?Math.max(...wn.map(p=>p.pct)):null,lc=cn.length?Math.min(...cn.map(p=>p.pct)):null;
+    const other=cMin&&(items[cMin.i].sp===sp?items[cMin.j].sp:items[cMin.i].sp);
+    out.push({sp,n:items.filter(x=>x.sp===sp).length,located:items.filter((x,k)=>x.sp===sp&&(prec(k)||G(k).region)).length,
+      gGap:cMin.pct-wMax.pct,gMax:wMax.pct,gNN:cMin.pct,nnSp:other,kmMax:kmOf(wMax.i,wMax.j),kmNN:kmOf(cMin.i,cMin.j),
+      lGap:lw!=null&&lc!=null?lc-lw:null,lMax:lw,lNN:lc,nNearW:wn.length,nNearC:cn.length});
+  }
+  const rnd=mulberry32(20261205);
+  const pooled=(pairsOf,valOf,shuffleKey)=>{
+    const P=pairsOf();const sp=new Set(P.map(p=>items[p.i].sp));
+    if(P.length<GAP_MIN_PAIRS||sp.size<GAP_MIN_SPECIES)return{ok:false,nPairs:P.length,nSpecies:sp.size,why:`needs at least ${GAP_MIN_PAIRS} same-species pairs from ${GAP_MIN_SPECIES} or more species; there are ${P.length} from ${sp.size}`};
+    const y=P.map(p=>p.pct),obs=spearman(P.map(p=>valOf(p.i,p.j,null)),y);
+    const groups=new Map();P.forEach(p=>[p.i,p.j].forEach(k=>{const g=shuffleKey(k);if(!groups.has(g))groups.set(g,new Set());groups.get(g).add(k);}));
+    let ge=0;for(let t=0;t<GEO_PERMS;t++){const map=new Map();for(const ks of groups.values()){const a=[...ks],b=shuffled(a,rnd);a.forEach((k,q)=>map.set(k,b[q]));}
+      if(spearman(P.map(p=>valOf(p.i,p.j,map)),y)>=obs-1e-12)ge++;}
+    return{ok:true,rho:obs,p:(ge+1)/(GEO_PERMS+1),nPairs:P.length,nSpecies:sp.size};};
+  const ibd=pooled(()=>within.filter(p=>prec(p.i)&&prec(p.j)),(i,j,m)=>kmDist(G(m?m.get(i):i),G(m?m.get(j):j)),k=>items[k].sp);
+  const band=k=>Math.floor(G(k).lat/GEO_LATBAND),mdiff=(a,b)=>{const d=Math.abs(a-b);return Math.min(d,12-d);};
+  const season=pooled(()=>within.filter(p=>G(p.i).month&&G(p.j).month&&Number.isFinite(G(p.i).lat)&&Number.isFinite(G(p.j).lat)&&band(p.i)===band(p.j)),(i,j,m)=>mdiff(G(m?m.get(i):i).month,G(m?m.get(j):j).month),k=>items[k].sp+'|'+band(k));
+  const noGap=out.filter(r=>r.gGap<=0),noGapLocal=noGap.filter(r=>r.lGap!=null),rescued=noGapLocal.filter(r=>r.lGap>0);
+  const gap=out.filter(r=>r.gGap>0),gapLocal=gap.filter(r=>r.lGap!=null),lost=gapLocal.filter(r=>r.lGap<=0);
+  return{km:GAP_LOCAL_KM,species:out,ibd,season,summary:{noGap:noGap.length,noGapLocal:noGapLocal.length,rescued:rescued.length,gap:gap.length,gapLocal:gapLocal.length,lost:lost.length}};
+}
+function gapGeoLines(cal){
+  const g=cal.portrait&&cal.portrait.gapGeo;if(!g)return[];const S=g.summary,out=[];
+  if(S.noGapLocal)out.push(`Of ${S.noGapLocal} species without a barcode gap that have sequences of their own and of another species collected near each other (within ${g.km} km, or the same state or province), ${S.rescued} ${S.rescued===1?'shows':'show'} a gap when only those nearby sequences are compared${S.rescued?`; for ${S.rescued===1?'that species':'those'}, ITS may separate the species where they were sampled together, and the overlap comes from sequences collected far apart`:''}. ${S.noGapLocal-S.rescued} still ${S.noGapLocal-S.rescued===1?'overlaps':'overlap'} among nearby sequences, so ${S.noGapLocal-S.rescued===1?'its':'their'} overlap is not explained by distance.`);
+  else if(S.noGap)out.push(`None of the ${S.noGap} species without a barcode gap has enough located sequences nearby (its own and another species') to compare locally.`);
+  if(S.lost)out.push(`${S.lost} of ${S.gapLocal} species with a barcode gap lose it among nearby sequences only.`);
+  return out;
+}
+function gapGeoHTML(cal){
+  const g=cal.portrait&&cal.portrait.gapGeo;if(!g)return'';
+  const f=v=>v==null?'<span class="muted">–</span>':fmt(v),fg=v=>v==null?'<span class="muted">–</span>':`<span style="color:${v>0?'var(--good)':'var(--bad)'}">${v>0?'+':''}${fmt(v)}</span>`,km=v=>v==null?'<span class="muted">–</span>':Math.round(v).toLocaleString();
+  const rows=g.species.filter(r=>r.located>=2).sort((a,b)=>(a.gGap>0)-(b.gGap>0)||(b.lGap!=null)-(a.lGap!=null)||a.gGap-b.gGap);
+  const T=t=>t.ok?`Spearman ρ = ${fmt(t.rho,2)}, p = ${t.p<0.001?'< 0.001':t.p.toFixed(3)} (${t.nPairs} pairs, ${t.nSpecies} species)`:`not tested: ${esc(t.why)}`;
+  return`<details><summary class="small">Barcode gaps and geography (${rows.length} species with 2 or more located sequences)</summary>
+    <ul class="tk-list small" style="margin-top:6px">
+      <li>Within species, does ITS distance rise with geographic distance? ${T(g.ibd)}.</li>
+      <li>Within species, does ITS distance rise with difference in fruiting month (sequences in the same ${GEO_LATBAND}° latitude band only)? ${T(g.season)}.</li></ul>
+    ${rows.length?`<div class="tablewrap" style="max-height:360px;margin-top:6px"><table><thead><tr><th>Species</th><th class="num">Located</th><th class="num">Gap, all sequences</th><th class="num">Gap, nearby only</th><th class="num">Nearby pairs (same / other species)</th><th class="num">km apart: most different same-species pair</th><th class="num">km to the closest other-species sequence</th><th>Closest species</th></tr></thead><tbody>${rows.map(r=>`<tr><td><em>${esc(r.sp)}</em></td><td class="num">${r.located} of ${r.n}</td><td class="num">${fg(r.gGap)}</td><td class="num">${fg(r.lGap)}</td><td class="num">${r.nNearW} / ${r.nNearC}</td><td class="num">${km(r.kmMax)}</td><td class="num">${km(r.kmNN)}</td><td><em>${esc(r.nnSp||'')}</em></td></tr>`).join('')}</tbody></table></div>`:''}
+    <p class="small muted">Gaps are in percentage points of p-distance. “Nearby” means both sequences have precise coordinates within ${g.km} km, or both are in the same US state or Canadian province. Between-species pairs come from each sequence's ${cal.portrait.k} most similar sequences, so a nearby other-species sequence outside those can be missed. Locations come mostly from iNaturalist; GenBank records usually give only a country, which is not used as nearby. Permutation tests shuffle locations or months only among each species' own sequences (${GEO_PERMS} times, seeded).</p></details>`;
 }
 const SRC_ORDER=['GenBank type','GenBank vouchered','GenBank, no voucher','iNat research grade','iNat provisional'];
 function portraitSources(cal){const c=(cal.portrait&&cal.portrait.srcCounts)||{};return SRC_ORDER.filter(k=>c[k]).map(k=>`${k} ${c[k]}`).concat(Object.keys(c).filter(k=>!SRC_ORDER.includes(k)).map(k=>`${k} ${c[k]}`)).join(', ');}
@@ -2081,6 +2148,7 @@ function portraitLines(cal){
   const g15=P.groups.find(g=>g.t===1.5);
   if(g15)out.push(`Without their names, the ${P.n} sequences fall into ${g15.nGroups} groups at 1.5% (${g15.nNames} names). ${g15.multi.length} group${g15.multi.length===1?' holds':'s hold'} more than one name; ${g15.split.length} name${g15.split.length===1?' is':'s are'} split across groups.`);
   if(P.isolated.length)out.push(`${P.isolated.length} sequence${P.isolated.length===1?' has':'s have'} no other sequence within 3%: possible undersampled species, misidentified records, or sequences of another genus.`);
+  out.push(...gapGeoLines(cal));
   return out;
 }
 function portraitHTML(cal){
@@ -2104,6 +2172,7 @@ function portraitHTML(cal){
       <div class="tablewrap" style="max-height:none;margin-top:6px"><table><thead><tr><th class="num">Threshold</th><th class="num">Groups</th><th class="num">Groups with more than one name</th><th class="num">Names split across groups</th></tr></thead><tbody>${grpRows}</tbody></table></div>
       ${grpDetail}
       <p class="small muted">Sequences are joined when they are within the threshold of each other (single linkage), using each sequence's ${P.k} most similar sequences. Groups are ITS clusters, not species: species with identical ITS fall into one group, and a name split across groups can mean cryptic species, misidentified records or intragenomic variation. Check with other evidence.</p></details>
+    ${gapGeoHTML(cal)}
     ${P.isolated.length?`<details><summary class="small">Sequences with no other sequence within 3% (${P.isolated.length})</summary><p class="small">${P.isolated.slice(0,80).map(x=>`${nm(x)}${x.nearest!=null?` (${fmt(x.nearest,1)}%)`:''}`).join('; ')}</p></details>`:''}
   </section>`;
 }
@@ -2930,7 +2999,7 @@ $('#panel-export').addEventListener('click',e=>{
 });
 $('#printBtn').addEventListener('click',()=>{$('#resTabs button[data-tab=report]').click();setTimeout(()=>window.print(),100);});
 // Update this ID when releasing changes to the comparator. Session format version is separate.
-const COMPARATOR_BUILD='2026-12-04.4';
+const COMPARATOR_BUILD='2026-12-04.5';
 try{const bt=document.getElementById('buildTag');if(bt)bt.textContent=COMPARATOR_BUILD;}catch(e){}
 $('#saveSession').addEventListener('click',()=>{
   const data={version:1,comparatorBuild:COMPARATOR_BUILD,saved:new Date().toISOString(),settings:readSettings(),groupA:state.groupA,groupB:state.groupB,notes:state.notes,cal:state.cal,

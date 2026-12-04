@@ -10,6 +10,7 @@ const IMAGE = `${SITE}/images/share/mycoview-share.jpg`;
 // title: shown in search results and tabs (" · MycoView" is added). Keep title + suffix <= 60 characters.
 // description: the search snippet. Keep it <= 160 characters.
 const tools = {
+  'spot-finder': ['Spot Finder: undersampled places for fungi', 'Find parks with forest like proven fungal sequencing spots but few iNaturalist records. Places you have already observed in are left out automatically.'],
   'rain-pockets': ['Rain Pockets: rain map for mushroom hunters', 'Where did the rain actually fall? A 1 km radar rain map for any period since 2018, the wettest pockets ranked, and your saved spots with soil temperature.'],
   'seasonality-explorer': ['iNat Seasonality Explorer: when fungi fruit', 'When is a mushroom actually found where you hunt? Seasonality graphs from iNaturalist, narrowed by place, observer, years and DNA-barcoded records.'],
   'plan-a-visit': ['Plan a Visit: what fungi fruit here and when', 'Pick a spot and a date: see which fungi were recorded there around that date each year, how regularly, and whether recent and forecast rain is normal.'],

@@ -27,8 +27,8 @@ Route ID; date; start time; walker; minutes walked; **fleshy mushrooms present: 
 - Supported / refuted / inconclusive rules: PREREG.md, test B.
 
 ## Sample size
-At a base rate of about 15% of visits finding fleshy mushrooms, a 5-point difference between Above and Below days needs about 1,800 visits that fall on those labels at 80% power, about 2,700 allowing for visits from the same route being alike. Only visits on Above or Below days count, and about two thirds of days will carry one of those two labels, so plan for about 4,000 scheduled visits, for example **60 routes x 28 weekly visits (about 1,700 per 28 weeks per 60 routes is too few: the plan needs 60 routes x 70 visits or ~140 routes x 28)**. That number is too big for a new club, so the realistic versions are:
-1. **Full:** about 140 routes, one visit a week, 28 weeks.
+At a base rate of about 15% of visits finding fleshy mushrooms, detecting a 5-point difference (15% vs 20%) between Above and Below visits at 80% power needs about 900 visits in each group, 1,800 in all. Allowing for visits on the same route being alike, plan for about 2,700 on Above or Below days. Since about two thirds of days carry one of those two labels, that is about **4,000 scheduled visits**. That is too many for a new club, so the realistic versions are:
+1. **Full:** about 140 routes, one visit a week, 28 weeks (about 3,900 visits).
 2. **Club-sized:** 20 routes, 28 weekly visits (about 560 visits, 370 on Above or Below days). This can only detect a difference of about 12 points or more. It will usually come out inconclusive unless the effect is large, and the write-up will say so. Decide which version to run before the season; both are valid, only the claim differs.
 3. **Add-on:** members who forage anyway log a visit form for every outing, including blank ones. These are not scheduled, so they are reported separately and never used for the primary comparison.
 

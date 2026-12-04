@@ -1,5 +1,5 @@
 """Cross-region replication analysis, exactly as specified in PROTOCOL.md (committed before this was run).
-Usage: python3 analyze.py REGION_DAY_CSV OBS_DIR OUT_DIR      |   python3 analyze.py --selftest"""
+Usage: python3 analyze.py REGION_DAY_CSV OBS_DIR OUT_DIR [group]   |   python3 analyze.py --selftest"""
 import sys, os, json, glob, numpy as np, pandas as pd
 ALPHA = 10.0; NBOOT = 1000; WIN = [(1, 1), (2, 3), (4, 7), (8, 14), (15, 30)]; DEV = list(range(2018, 2026)); MIN_ALL = 50; MIN_GROUP_ALL = 10
 rng = np.random.default_rng(20261204)
@@ -156,15 +156,19 @@ def selftest():
     assert not out['null']['replicates'] and abs(out['null']['r']) < 0.1, 'null region should not replicate'
     assert abs(out['plant']['shuffle_r_mean']) < 0.08, 'shuffle control should be near zero'; print('selftest passed')
 
-def main(csv, obs, outdir):
+def main(csv, obs, outdir, only=None):
     os.makedirs(outdir, exist_ok=True); D = pd.read_csv(csv, parse_dates=['date']); regs = build_regions(D, obs); table = {}; Rall = {}
     for k, (df, g) in regs.items():
-        R = prep_region(df, *g['all']); Rall[k] = R; table[k] = {'all': region_results(R)}
-        for v in ('fleshy', 'woody'): table[k][v] = region_results(prep_region(df, *g[v]))
+        if only == 'group':       # observer-group variant only (run separately because the observer pull finishes later)
+            table[k] = {}
+        else:
+            R = prep_region(df, *g['all']); Rall[k] = R; table[k] = {'all': region_results(R)}
+            for v in ('fleshy', 'woody'): table[k][v] = region_results(prep_region(df, *g[v]))
         if 'group' in g and g['group'][2]['group_fungi'] >= 2000: table[k]['group'] = region_results(prep_region(df, g['group'][0], g['group'][1], True)); table[k]['group_meta'] = {x: g['group'][2][x] for x in ('candidates', 'eligible', 'group_records', 'group_fungi')}
         elif 'group' in g: table[k]['group_meta'] = {x: g['group'][2][x] for x in ('candidates', 'eligible', 'group_records', 'group_fungi')}; table[k]['group'] = None
         print('done', k, flush=True)
-    table['_pooled'] = pooled(Rall, 'all'); json.dump(table, open(f'{outdir}/results.json', 'w'), indent=1, default=float); print('wrote', f'{outdir}/results.json')
+    if only != 'group': table['_pooled'] = pooled(Rall, 'all')
+    fn = f'{outdir}/results_group.json' if only == 'group' else f'{outdir}/results.json'; json.dump(table, open(fn, 'w'), indent=1, default=float); print('wrote', fn)
 
 if __name__ == '__main__':
-    selftest() if sys.argv[1] == '--selftest' else main(*sys.argv[1:4])
+    selftest() if sys.argv[1] == '--selftest' else main(*sys.argv[1:4], only=(sys.argv[4] if len(sys.argv) > 4 else None))

@@ -263,3 +263,27 @@ test('"does not separate" from a group of ITS2-only reads says it rests on ITS2,
     assert.ok(P.t.trust.checks.some(c => c.id === 9));
   });
 });
+
+// ---------- 2026-12-04 genus portrait ----------
+test('genus portrait: finds identical differently named taxa, groups without names, and isolated sequences', async () => {
+  const F5 = FX.fixtures;
+  await withPage({ A: 'x', B: 'y', seqs: [{ label: 'a', group: 'x', raw: F5.base }, { label: 'b', group: 'y', raw: F5.ts1 }] }, {}, async P => {
+    P.w.__F = F5;
+    const out = await P.ev(`(async()=>{const mk=(seq,sp,acc,isType)=>{const or=orient(cleanSeq(seq)),s={id:Math.random(),seq:or.seq,regions:or.regions};prepareWork(s,true);return Object.assign(s,{sp,acc,lab:isType?'GenBank type':'GenBank vouchered',isType,kind:isType?'holotype':'',km:kmerSet(s.work)});};
+      const far=__F.base.split('').map((c,i)=>i%9===4?({A:'C',C:'G',G:'T',T:'A'}[c]||c):c).join('');
+      const st=[{sp:'G alpha',arr:[mk(__F.base,'G alpha','A1',true),mk(__F.ts1,'G alpha','A2',false)]},{sp:'G beta',arr:[mk(__F.base,'G beta','B1',true)]},{sp:'G gamma',arr:[mk(far,'G gamma','C1',false)]}];
+      const cmp=async(a,b)=>{const al=align(a.work,b.work),r=compareAln(al.a,al.b,a,b,STD_OPT);return{pct:r.pct,d:r.d,L:r.L};};
+      return JSON.stringify(await portraitPass(st,cmp,[]));})()`);
+    const r = JSON.parse(out);
+    assert.equal(r.identical.length, 1);
+    assert.deepEqual([r.identical[0].a.sp, r.identical[0].b.sp].sort(), ['G alpha', 'G beta']);
+    assert.equal(r.identical[0].types, 2);
+    const g = r.groups.find(x => x.t === 1.5);
+    assert.equal(g.nGroups, 2);
+    assert.equal(g.multi.length, 1);
+    assert.deepEqual(g.multi[0].names, ['G alpha', 'G beta']);
+    assert.equal(r.isolated.length, 1);
+    assert.equal(r.isolated[0].sp, 'G gamma');
+    assert.deepEqual(r.srcCounts, { 'GenBank type': 2, 'GenBank vouchered': 2 });
+  });
+});

@@ -29,3 +29,12 @@ Run the tests with `npm run test:rain-model`.
 - In leave-one-year-out runs a collector's 75th percentile still comes from all fit years, including the held-out one (small leak).
 - No outlook for May 1-3 is produced on Apr 28-30; the soil curve rises steadily with no sweet spot (a finding, not a bug).
 - Retraining on the corrected definitions was not done; the JSON here predates the fixes.
+
+## Effect of the fixes on the lead-time replay (rerun 2026-12-04)
+
+Same data as the Dec 1 run (fit 2018-2023, test 2024-2025, fungal forays, within-collector AUC gain over season only). The positive rate
+fell to 11.2% with the corrected outcome. Gain by lead, forecast version, old run vs fixed run: day 0 +0.021 → +0.015; day 1 +0.023 → +0.017;
+day 2 +0.019 → +0.015; day 3 +0.020 → +0.015; day 5 +0.022 → +0.016; day 7 +0.022 → +0.018. The fixed run's 95% intervals include 0 at
+day 0, 3, 5 and 7 (lower ends -0.001 to +0.001 on days 1-2). Raw and rescaled forecast rain differ by at most 0.0005 AUC, so that problem did not change
+the ranking. These are not new evidence of skill: the percentile threshold still comes from all fit years, and the earlier review's 2026 holdout was
+not re-run. Per-lead rain scale factors the replay found were 1.4, 1.0, 1.2, 1.2, 1.2, 2.5, 4.3, 4.0 for leads 0-7.

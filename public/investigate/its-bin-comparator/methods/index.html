@@ -42,7 +42,7 @@ nav.toc li{break-inside:avoid}
 <main>
 <a class="back" href="/investigate/its-bin-comparator/">← Back to the ITS Bin Comparator</a>
 <h1>How the ITS Bin Comparator works</h1>
-<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-04.3</strong>, written 4 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
+<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-04.4</strong>, written 4 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
 
 <p class="lede">The tool compares two groups of fungal ITS sequences, usually an iNaturalist provisional name and a described species, and reports how far apart they are on ITS, which positions differ consistently, and whether ITS separates the groups in the sequences supplied. It is a transparent calculator with a stated decision rule. It does not delimit species, and it does not replace morphology, a second gene or phylogenetic analysis.</p>
 
@@ -53,6 +53,7 @@ nav.toc li{break-inside:avoid}
 <li><a href="#count">What counts as a difference</a></li>
 <li><a href="#groups">Group statistics and fixed differences</a></li>
 <li><a href="#haps">Haplotypes and indels</a></li>
+<li><a href="#geo">Place and season</a></li>
 <li><a href="#verdict">The verdict</a></li>
 <li><a href="#support">Evidence support rating</a></li>
 <li><a href="#genus">The genus picture</a></li>
@@ -164,6 +165,49 @@ nav.toc li{break-inside:avoid}
 <p>Placement within a repeat depends on the aligner.</p>
 <h3>Variable sites</h3>
 <p>The variable-site table can be sorted and filtered by region, by substitution or indel, and to sites where sequences carry ambiguity codes. Codes at the same site in several sequences are a sign of variation between ITS copies within one genome.</p>
+
+<h2 id="geo">5b. Place and season</h2>
+<p>This is a descriptive test of whether well-defined haplotypes differ by region, by distance, or by month. It does not enter the verdict. It has three phases.</p>
+<h3>Phase 1: well-defined haplotypes</h3>
+<p>A haplotype is tested only when all three conditions hold:</p>
+<ul>
+<li>It has at least 3 clean reads: full length (5.8S and ITS2 found) with fewer than 3 ambiguity codes.</li>
+<li>It differs from its nearest haplotype by at least one difference under the standard rules (§8): a substitution between definite bases, or an indel that is not a homopolymer indel.</li>
+<li>At least one clean read is not marked as Nanopore, so the difference is not carried by Nanopore error alone.</li>
+</ul>
+<p>Clean iNaturalist reads placed in phase 2 count toward the minimum, if they fit no other haplotype. The nearest haplotype is sought among the 3 most similar by 8-base words.</p>
+<h3>Phase 2: iNaturalist observations placed by sequence</h3>
+<ul>
+<li>The tool fetches iNaturalist observations in the comparison's genus that have a <em>DNA Barcode ITS</em> field, up to the number set (default 600, at most 2000).</li>
+<li>Each sequence is cleaned, oriented and trimmed like the run's own.</li>
+<li>Each is placed into a haplotype when it is identical to every member under the run's counting settings, over at least 90% of the shorter sequence. Candidates are the 3 haplotypes most similar by 8-base words. The name on the observation is not used.</li>
+<li>An observation that fits more than one haplotype is kept under the first; it is not counted toward the minimum in phase 1.</li>
+<li>Observations that fit none are listed with their nearest haplotype.</li>
+<li>Observations already in the run, directly or as a GenBank record whose voucher or title names the iNaturalist observation, are counted once.</li>
+<li>Sequences shorter than 200 bases after trimming are not used.</li>
+</ul>
+<h3>Phase 3: sites and tests</h3>
+<p><strong>Location.</strong> Each record's location comes from:</p>
+<ul>
+<li><strong>iNaturalist:</strong> its coordinates. These count as <em>precise</em> unless the observation is obscured or private, or its positional accuracy is worse than 10 km.</li>
+<li><strong>GenBank:</strong> its <code>lat_lon</code>, or else its country and first subdivision only.</li>
+</ul>
+<p><strong>Region</strong> is the US state or Canadian province where one can be read from the place name, and the country elsewhere.</p>
+<p><strong>Sites.</strong> Records are collapsed into sites before testing, one per haplotype per location:</p>
+<ul>
+<li>precise points within 1 km merge;</li>
+<li>obscured or approximate points within 30 km merge (iNaturalist obscures to a cell about 20 km across);</li>
+<li>records with only a region merge by region.</li>
+</ul>
+<p>Each site takes its most common month.</p>
+<p><strong>Tests.</strong> Each test is run only when at least 2 well-defined haplotypes in scope have at least 3 independent sites with the data it needs. In each, haplotype labels are permuted across sites 999 times with a fixed seed, and p = (1 + number of permutations with a statistic at least as large) / 1000.</p>
+<ul>
+<li><strong>Haplotype by region:</strong> Pearson χ² statistic on the haplotype × region table of sites.</li>
+<li><strong>Isolation by distance:</strong> Mantel correlation, over pairs of sites with precise coordinates, between great-circle distance and the number of differences between their haplotypes (standard rules).</li>
+<li><strong>Haplotype by month:</strong> χ² on haplotype × two-month bins. Labels are permuted only within 5° latitude bands, so a north–south difference in fruiting time is not read as a seasonal difference between haplotypes.</li>
+</ul>
+<p><strong>Scope.</strong> The haplotypes tested can be chosen: within group A, within group B, of A and B, or of every group in the run. Across different species, differences mainly reflect species ranges. To look for structure within one species, test within one group.</p>
+<p><strong>Reading the result.</strong> A small p is a pattern worth following up, not proof of population structure. Where sequences come from reflects where people sequence. In a Laetiporus check (215 iNaturalist observations, 121 placed), the haplotypes of every group differed strongly by region, distance and month, which reflects the species' ranges. The haplotypes within <em>L. sulphureus</em> did not differ (region p = 0.22, distance p = 0.86, month p = 0.79).</p>
 
 <h2 id="verdict">6. The verdict</h2>
 <p>The default settings are a 1.5% cutoff, at least 3 fixed differences, p-distance, ambiguity codes matched if compatible, indels counted once per event, homopolymer indels skipped, and trimming on. The rules are applied in this order, and the first that applies gives the verdict:</p>
@@ -294,7 +338,7 @@ nav.toc li{break-inside:avoid}
 </ul>
 <p class="meta">ITSx and MAFFT were used only in the evaluation, not by the tool.</p>
 
-<script type="application/json" id="methods-constants">{"build":"2026-12-04.3","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9}</script>
+<script type="application/json" id="methods-constants">{"build":"2026-12-04.4","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9,"geo":{"minClean":3,"minSites":3,"siteKm":1,"fuzzKm":30,"perms":999,"latBand":5,"maxAccM":10000}}</script>
 </main>
 </body>
 </html>

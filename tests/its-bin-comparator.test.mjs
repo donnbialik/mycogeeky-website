@@ -76,6 +76,8 @@ async function page(input, settings = {}) {
   for (const [id, v] of Object.entries(st)) { const el = w.document.getElementById(id); if (el.type === 'checkbox') el.checked = !!v; else el.value = v; }
   w.__in = input.seqs; w.__A = input.A; w.__B = input.B;
   const captured = {}; w.download = (name, text) => { captured[name.replace(/_\d{4}-\d{2}-\d{2}/, '')] = text; };
+  // the page runs its built-in examples on load; wait for that run to finish so it cannot race the test's own run
+  await ev(`new Promise(r=>{const t0=Date.now(),t=()=>(state.analysis&&!document.getElementById('runBtn').disabled)||Date.now()-t0>20000?r():setTimeout(t,20);t();})`);
   ev(`state.seqs.length=0;state.nextId=1;alnCache.clear();for(const o of window.__in)addSeq({raw:o.raw,label:o.label,group:o.group,source:'Manual',key:o.key||null,meta:{seqTech:o.tech||''}});renderGroups();`);
   await ev('runAnalysis()');
   ev('state.groupA=window.__A;state.groupB=window.__B;renderResults();');
@@ -304,6 +306,8 @@ test('methods page states the same build, scores, anchors, defaults and portrait
   assert.equal(+pt[1], K.portraitK); assert.deepEqual(JSON.parse(pt[2]), K.portraitT);
   assert.equal(+html.match(/const MAX_RUN=(\d+)/)[1], K.maxRun);
   assert.equal(+html.match(/const HAP_MIN_COVER=([\d.]+)/)[1], K.hapMinCover, 'haplotype coverage');
+  const gm = html.match(/const GEO_MIN_CLEAN=(\d+),GEO_MIN_SITES=(\d+),GEO_SITE_KM=(\d+),GEO_FUZZ_KM=(\d+),GEO_PERMS=(\d+),GEO_LATBAND=(\d+),GEO_MAX_ACC_M=(\d+)/).slice(1).map(Number);
+  assert.deepEqual(gm, [K.geo.minClean, K.geo.minSites, K.geo.siteKm, K.geo.fuzzKm, K.geo.perms, K.geo.latBand, K.geo.maxAccM], 'place and season settings');
   assert.match(html, /href="\/investigate\/its-bin-comparator\/methods\/"/, 'tool links to the methods page');
 });
 
@@ -358,5 +362,54 @@ test('indel catalogue: a read that starts or ends early is not an indel', async 
   await withPage(cs, { setTrim: false }, async P => {
     const ev = JSON.parse(P.ev('JSON.stringify(indelEvents(state.analysis))'));
     assert.equal(ev.length, 0, JSON.stringify(ev.map(e => [e.start, e.len])));
+  });
+});
+
+// ---------- 2026-12-04 step 3: place and season ----------
+test('place and season tests: clear regional separation gives small p; mixed labels give large p; too few sites is not tested', async () => {
+  await withPage({ A: 'x', B: 'y', seqs: [{ label: 'a', group: 'x', raw: FX.fixtures.base }, { label: 'b', group: 'y', raw: FX.fixtures.ts1 }] }, {}, async P => {
+    const run = sites => JSON.parse(P.ev(`JSON.stringify(geoTests(${JSON.stringify(sites)},(a,b)=>a===b?0:5,new Set([1,2])))`));
+    const mk = (h, lat, lng, region, month) => ({ h, lat, lng, precise: true, region, month });
+    const sep = [];
+    for (let i = 0; i < 8; i++) sep.push(mk(1, 41 + i * 0.3, -81 - i * 0.3, 'Ohio, US', 9), mk(2, 34 + i * 0.3, -110 - i * 0.3, 'Arizona, US', 3));
+    const r1 = run(sep);
+    const g = n => r1.find(t => t.name === n);
+    assert.ok(g('Haplotype by region').ok && g('Haplotype by region').p < 0.01, JSON.stringify(g('Haplotype by region')));
+    assert.ok(g('Isolation by distance').p < 0.01 && g('Isolation by distance').stat > 0.5);
+    const mixed = sep.map((s, i) => ({ ...s, h: i % 4 < 2 ? 1 : 2 }));
+    const r2 = run(mixed);
+    assert.ok(r2.find(t => t.name === 'Haplotype by region').p > 0.2, JSON.stringify(r2));
+    assert.ok(r2.find(t => t.name === 'Isolation by distance').p > 0.05);
+    const r3 = run([mk(1, 41, -81, 'Ohio, US', 9), mk(1, 42, -81, 'Ohio, US', 9), mk(2, 34, -110, 'Arizona, US', 3)]);
+    assert.ok(r3.every(t => !t.ok), JSON.stringify(r3));
+    // season within latitude bands: a north-south split with different months is not read as seasonal
+    const ns = [];
+    for (let i = 0; i < 6; i++) ns.push(mk(1, 45 + i * 0.1, -80, 'North', 9), mk(2, 30 + i * 0.1, -80, 'South', 3));
+    assert.ok(run(ns).find(t => t.name === 'Haplotype by month').p > 0.5);
+    // sites: two records of one haplotype 200 m apart are one site; an obscured record within 30 km merges with another obscured one
+    const sites = JSON.parse(P.ev(`JSON.stringify(geoSites([{h:1,lat:41,lng:-81,precise:true,region:'Ohio, US'},{h:1,lat:41.0015,lng:-81,precise:true,region:'Ohio, US'},{h:1,lat:41.1,lng:-81.1,precise:false,region:''},{h:1,lat:41.2,lng:-81.2,precise:false,region:''},{h:1,lat:null,lng:null,precise:false,region:''}]))`));
+    assert.equal(sites.length, 2);
+  });
+});
+test('place and season: an iNaturalist sequence is placed into a haplotype by its sequence, not its name; one already in the run is not counted twice', async () => {
+  const b = FX.fixtures.base, i = b.indexOf('C', 120), t = b.slice(0, i) + 'T' + b.slice(i + 1);
+  const cs = { A: 'A', B: 'B', seqs: [
+    { label: 'a1', group: 'A', raw: b }, { label: 'a2', group: 'A', raw: b }, { label: 'a3', group: 'A', raw: b },
+    { label: 'b1', group: 'B', raw: t }, { label: 'b2', group: 'B', raw: t }, { label: 'b3', group: 'B', raw: t }] };
+  await withPage(cs, {}, async P => {
+    P.w.__obs = [
+      { id: 101, taxon: { name: 'Wrong name' }, location: '41.1,-81.5', observed_on: '2025-09-01', place_guess: 'Akron, Ohio, US', ofvs: [{ name: 'DNA Barcode ITS', value: t }] },
+      { id: 102, taxon: { name: 'Other' }, location: '35,-100', observed_on: '2025-05-01', ofvs: [{ name: 'DNA Barcode ITS', value: FX.fixtures.base.split('').reverse().join('') }] },
+      { id: 103, taxon: { name: 'X' }, ofvs: [{ name: 'Notes', value: 'none' }] }];
+    const r = JSON.parse(await P.ev(`(async()=>{const an=state.analysis;an.items[0].key='inat:999';const {haps}=haplotypes(an);__obs.push({id:999,ofvs:[{name:'DNA Barcode ITS',value:an.items[0].seq}]});const res=await placeObservations(an,haps,__obs,()=>{});const hOf=l=>haps.find(h=>h.members.some(k=>an.items[k].label===l)).id;return JSON.stringify({res,hB:hOf('b1'),def:[...defineHaps(an,haps).values()].map(d=>d.ok)});})()`));
+    assert.equal(r.res.placed.length, 1);
+    assert.equal(r.res.placed[0].id, 101);
+    assert.equal(r.res.placed[0].h, r.hB, 'placed by sequence into the B haplotype despite its name');
+    assert.equal(r.res.placed[0].region, 'OH, US');
+    assert.equal(r.res.placed[0].month, 9);
+    assert.equal(r.res.unmatched.length, 1);
+    assert.equal(r.res.dup.length, 1);
+    assert.equal(r.res.skipped.length, 1);
+    assert.deepEqual(r.def, [true, true]);
   });
 });

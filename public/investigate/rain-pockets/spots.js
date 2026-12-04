@@ -294,7 +294,7 @@ const tier = (v, lo, hi) => v == null || Number.isNaN(v) ? null : v < lo ? -1 : 
 async function conditionsFor(sp, sm) {
   const soil = await (RP.soil ? RP.soil.at(sp.lat, sp.lon) : Promise.resolve(null)).catch(() => null);
   const ratio = sm && sm.n30 > 0.2 ? sm.p30 / sm.n30 : null, pct = soil && soil.pct != null ? soil.pct : null;
-  const t = [tier(ratio, 0.75, 1.25), tier(pct, 33, 67)].filter(x => x != null); if (!t.length) return null;
+  const t = [tier(ratio, 0.8, 1.2), tier(pct, 33, 67)].filter(x => x != null); if (!t.length) return null;
   const lo = t.some(x => x < 0), hi = t.some(x => x > 0);
   return { k: lo && !hi ? 'dry' : hi && !lo ? 'wet' : 'normal', ratio, p30: sm ? sm.p30 : null, n30: sm ? sm.n30 : null, pct };
 }
@@ -882,7 +882,7 @@ MVHelp.init({
   split: '<b>Rain, sleet or snow</b> is worked out from the wet-bulb temperature in each hour it fell (air temperature and dew point from IEM’s hourly analysis): 31.5°F or below counts as snow, up to 33°F as sleet or a mix, warmer as rain. It’s an estimate; no free source reports what actually fell at a spot. Amounts are melted water; snow depth uses a typical 10:1 ratio. In the calendar and charts, days with a high of 34°F or less count as snow or sleet.',
   bars: '<b>Rain over time.</b> Days shows the last 60 days with the daily normal as a dashed line; Months the last 14 months; Years each year since 2019. Purple is snow or sleet (melted), on days with a high of 34°F or less; the grey tick is the normal.',
   quality: '<b>Radar coverage</b> grades how high the nearest NEXRAD radar’s lowest beam passes over this spot, from the radar list IEM publishes. The further from the radar, the higher the beam, and the more low rain and snow it misses. Mountains that block the beam aren’t included.',
-  cond: '<b>Conditions for this time of year.</b> A plain read of how wet the ground has been, from two measured things: the last 30 days of rain against IEM’s climate normal for the same days (under 75% of normal is low, over 125% high) and NASA soil moisture at 10–40 cm as a percentile of normal for the month (below the 33rd is low, above the 67th high). Dry means at least one is low and neither is high; wet the reverse; anything else is about normal. It is not a forecast, and it can’t tell you which spot or day to go: an independent test in December 2026 found no reliable way to pick the better day from weather alone.',
+  cond: '<b>Conditions for this time of year.</b> A plain read of how wet the ground has been, from two measured things: the last 30 days of rain against IEM’s climate normal for the same days (under 80% of normal is low, over 120% high; these split NE Ohio summers and falls into roughly equal thirds) and NASA soil moisture at 10–40 cm as a percentile of normal for the month (below the 33rd is low, above the 67th high). Dry means at least one is low and neither is high; wet the reverse; anything else is about normal. It is not a forecast, and it can’t tell you which spot or day to go: an independent test in December 2026 found no reliable way to pick the better day from weather alone.',
   finds: '<b>Your finds and the rain before them.</b> For each day you recorded fungi near this spot: the rain in the 14 days before and how many days since the last soaking ended. Over enough trips it shows how soon after rain this spot tends to produce for you.',
 });
 

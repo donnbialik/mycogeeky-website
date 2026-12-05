@@ -194,6 +194,13 @@ const padF = (id, name, mgr, shape, extra = {}) => ({ a: Object.assign({ OBJECTI
     eq(V.compact(ob(5, 41, -81, { taxon_geoprivacy: 'obscured' })).obsc, 1);
     const two = V.compact(ob(6, 41, -81, { ofvs: [{ name: 'Provisional Species Name', value: 'Zeta sp. 2' }, { name: 'Provisional Species Name', value: 'Alpha sp. 1' }] })); eq(two.prov, 'Alpha sp. 1'); eq(two.nProv, 2);
   });
+  await t('lichen flag: taxon in or under a lichenized order or basidiolichen genus; stinkhorns and unplaced records are not', () => {
+    eq(V.compact(ob(1, 41, -81, { taxon: { id: 117951, rank: 'genus', name: 'Flavoparmelia', ancestor_ids: [48460, 47170, 48250, 372740, 54743, 952186, 48327, 117951] } })).lich, 1, 'Lecanorales');
+    eq(V.compact(ob(2, 41, -81, { taxon: { id: 175541, rank: 'genus', name: 'Multiclavula', ancestor_ids: [48460, 47170, 47169, 492000, 50814, 175541] } })).lich, 1, 'basidiolichen genus itself');
+    eq(V.compact(ob(3, 41, -81, { taxon: { id: 129993, rank: 'genus', name: 'Pseudocolus', ancestor_ids: [48460, 47170, 47169, 492000, 50814, 891028, 48708, 129993] } })).lich, 0, 'Phallales');
+    eq(V.compact(ob(4, 41, -81, { taxon: { id: 54743, rank: 'class', name: 'Lecanoromycetes', ancestor_ids: [48460, 47170, 48250, 372740, 54743] } })).lich, 0, 'above order: not flagged');
+    eq(V.LICHEN_IDS.size, V.LICHEN_TAXA.length, 'no duplicate ids'); ok(V.FIELDS.includes('taxon.ancestor_ids'));
+  });
   // Region: dense park A (900 records), sparse park B, records far from both parks, and project tags.
   const parkA = { s: 41.0, w: -81.5, n: 41.02, e: -81.48 }, farBox = { s: 41.3, w: -81.2, n: 41.35, e: -81.15 };
   const regionRecs = []; let rid = 1;
@@ -238,6 +245,11 @@ const padF = (id, name, mgr, shape, extra = {}) => ({ a: Object.assign({ OBJECTI
     eq(JSON.stringify(tb.inc.y.slice().sort()), JSON.stringify(tb.taxa.map((x) => x.visitDays).sort()));
     eq(tb.taxa[0].name, 'S1', 'species name preferred over the variety'); eq(tb.incSeq.T, 1); eq(JSON.stringify(tb.incSeq.y), '[1,1]'); eq(tb.sequencingVisitDays, 1);
     eq(tb.months[8].visitDays, 3); eq(JSON.stringify(tb.months[8].years), JSON.stringify({ 2023: 2, 2024: 1 })); eq(tb.months[4].visitDays, 1);
+    const L = (id, u, d, x) => Object.assign(R(id, u, d, x), { lich: 1 });
+    const withL = recs.concat([L(20, 'e', '2024-06-01', sp(30)), L(21, 'a', '2023-09-01', sp(31))]);
+    const on = V.parkTable(withL), off = V.parkTable(withL, { lichens: false });
+    eq(on.lichenRecords, 2); eq(off.lichenRecords, 2); ok(on.lichensIncluded && !off.lichensIncluded); eq(on.visitDays, 6); eq(on.taxa.length, 6);
+    eq(off.visitDays, 5, 'lichen-only visit-day gone'); eq(off.taxa.length, 4); eq(JSON.stringify(off.inc), JSON.stringify(tb.inc), 'identical to never having recorded them');
     const brute = new Map(); for (const r of recs) if (r.d && V.taxonKey(r)) { const k = V.taxonKey(r); if (!brute.has(k)) brute.set(k, new Set()); brute.get(k).add(r.u + r.d); } eq(JSON.stringify([...brute.values()].map((s) => s.size).sort()), JSON.stringify(tb.inc.y.slice().sort()));
   });
   await t('spread: records only in the west half -> that half plus the search radius is visited', () => {
@@ -275,6 +287,10 @@ const padF = (id, name, mgr, shape, extra = {}) => ({ a: Object.assign({ OBJECTI
     eq(a.survey.inc.T, a.survey.visitDays); ok(a.survey.seasonal.neverVisited.includes(5)); eq(a.survey.sequencing.list.find((x) => x.taxonId === 501).stateITS, 0);
     ok(!fake.calls.some((c) => c.path === '/v2/observations' && Number(c.q.swlat) > 41.25), 'the generic park\'s area was not downloaded');
     const cov = FHX.coverage.summarize(a.survey.inc, { B: 0 }); eq(cov.T, a.survey.visitDays); eq(cov.sobs, a.survey.taxa.length);
+    // lichen switch: flag some of park A's records, flip the setting, retabulate without downloading
+    for (const r of run.surveyRecs.get(a.id).recs) if (r.id % 5 === 0) r.lich = 1;
+    const nCalls = fake.calls.length; V.tabulate(run); const withAll = a.survey.records; run.settings.includeLichens = false; V.tabulate(run);
+    eq(withAll, 900); eq(a.survey.records, 720); eq(a.survey.lichenRecords, 180); ok(!a.survey.lichensIncluded); eq(fake.calls.length, nCalls, 'no new requests');
     await FHX.cache.clear(); FHX.cache.set('taxon:Fungi', { id: 47170, name: 'Fungi', rank: 'kingdom' });
     const run2 = P.newRun({ state: 'OH' }); run2.boundary = run.boundary; run2.props = A.fromPadus([padF(1, 'Alpha Woods', 'SDNR', { rings: [sq(-81.5, 41.0, 0.02)] })], 'OH');
     const info2 = await withInat(fakeInat(regionRecs, { fail: (u) => u.pathname.startsWith('/v1/') }), () => V.measure(run2, {}));

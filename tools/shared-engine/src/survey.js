@@ -11,20 +11,34 @@
   const G = FHX.geo, S = FHX.sources, Cv = FHX.coverage;
 
   // ---------------- records ----------------
-  V.FIELDS = 'id,observed_on,location,obscured,positional_accuracy,geoprivacy,taxon_geoprivacy,quality_grade,user.login,taxon.id,taxon.rank,taxon.name,taxon.min_species_taxon_id,ofvs.name,ofvs.value';
+  V.FIELDS = 'id,observed_on,location,obscured,positional_accuracy,geoprivacy,taxon_geoprivacy,quality_grade,user.login,taxon.id,taxon.rank,taxon.name,taxon.min_species_taxon_id,taxon.ancestor_ids,ofvs.name,ofvs.value';
+  /** Lichen-forming groups, for the lichen switch. iNaturalist has no lichen taxon, so a record counts as a
+      lichen when its taxon is in, or under, one of these: the lichenized orders of Lucking, Hodkinson & Leavitt
+      2016 (The Bryologist 119:361-416, as updated in Wijayawardene et al. 2022), and the lichenized genera of
+      orders that are mostly non-lichen (basidiolichens). iNaturalist ids checked 2026-12-04; Graphidales,
+      Gyalectales, Odontotrematales, Thelenellales and Schaereriales are not orders on iNaturalist, and their
+      genera sit under Ostropales or Sarrameanales, which are listed. Approximate at the edges: a few
+      non-lichenized members of these orders (some Ostropales) are caught, and lichenized genera in other
+      mostly non-lichen orders (e.g. Capnodiales, Pleosporales) are missed. Records identified only above
+      order (e.g. "Lecanoromycetes") are not flagged. */
+  V.LICHEN_TAXA = [[117930, 'Acarosporales'], [55452, 'Arthoniales'], [152549, 'Baeomycetales'], [372828, 'Caliciales'], [152550, 'Candelariales'], [791575, 'Coniocybales'], [791201, 'Collemopsidiales'], [791203, 'Eremithallales'], [48327, 'Lecanorales'], [125752, 'Lecideales'], [777018, 'Lepidostromatales'], [791890, 'Leprocaulales'], [152529, 'Lichinales'], [791622, 'Monoblastiales'], [117956, 'Ostropales'], [48712, 'Peltigerales'], [117423, 'Pertusariales'], [117881, 'Pyrenulales'], [117897, 'Rhizocarpales'], [791361, 'Sarrameanales'], [735410, 'Strigulales'], [54755, 'Teloschistales'], [791374, 'Thelocarpales'], [152541, 'Trypetheliales'], [1094443, 'Umbilicariales'], [117869, 'Verrucariales'], [791375, 'Vezdaeales'],
+    [118252, 'Lichenomphalia'], [175541, 'Multiclavula'], [128050, 'Dictyonema'], [491234, 'Cora'], [878763, 'Acantholichen'], [175895, 'Cyphellostereum'], [1029604, 'Corella'], [493228, 'Lepidostroma'], [915657, 'Sulzbacheromyces']];
+  V.LICHEN_IDS = new Set(V.LICHEN_TAXA.map((x) => x[0]));
+  V.LICHEN_LIST_VERSION = 'L1'; // part of the download cache key: change it when the list changes
   V.SPECIES_RANKS = new Set(['species', 'hybrid', 'subspecies', 'variety', 'form', 'infrahybrid']);
   V.normLabel = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
   V.isObscured = (o) => o.obscured === true || ['obscured', 'private'].includes(o.geoprivacy) || ['obscured', 'private'].includes(o.taxon_geoprivacy);
   /** API record -> compact record (what is cached and analysed). sp = species taxon id (infraspecific
       taxa folded in via min_species_taxon_id), prov = provisional name (first in sort order if several),
       its = has a DNA Barcode ITS value longer than 50 characters (the rule Spot Finder uses).
-      Records need V.FIELDS (with taxon.min_species_taxon_id); Spot Finder's S.INAT_FIELDS lacks it. */
+      lich = taxon in or under V.LICHEN_TAXA.
+      Records need V.FIELDS (with taxon.min_species_taxon_id and taxon.ancestor_ids); Spot Finder's S.INAT_FIELDS lacks both. */
   V.compact = function (o) {
     const [lat, lng] = String(o.location || '').split(',').map(Number), t = o.taxon || {}, ofvs = Array.isArray(o.ofvs) ? o.ofvs : [];
     const provs = [...new Set(ofvs.filter((f) => /^provisional species name$/i.test(String(f.name || '').trim()) && String(f.value || '').trim()).map((f) => String(f.value).trim().replace(/\s+/g, ' ')))].sort();
     const its = ofvs.some((f) => /dna barcode its/i.test(String(f.name || '')) && String(f.value || '').trim().length > 50);
     const sp = V.SPECIES_RANKS.has(t.rank) ? t.min_species_taxon_id || t.id || null : null; // without min_species_taxon_id a variety stays its own unit rather than dropping off the list
-    return { id: o.id, d: o.observed_on || null, u: o.user?.login || '', lat: Number.isFinite(lat) ? lat : null, lng: Number.isFinite(lng) ? lng : null, acc: o.positional_accuracy ?? null, obsc: V.isObscured(o) ? 1 : 0, q: o.quality_grade || '', tid: t.id ?? null, sp: sp ?? null, rank: t.rank || '', name: t.name || '', prov: provs[0] || null, nProv: provs.length, its: its ? 1 : 0 };
+    return { id: o.id, d: o.observed_on || null, u: o.user?.login || '', lat: Number.isFinite(lat) ? lat : null, lng: Number.isFinite(lng) ? lng : null, acc: o.positional_accuracy ?? null, obsc: V.isObscured(o) ? 1 : 0, q: o.quality_grade || '', tid: t.id ?? null, sp: sp ?? null, rank: t.rank || '', name: t.name || '', prov: provs[0] || null, nProv: provs.length, its: its ? 1 : 0, lich: V.LICHEN_IDS.has(t.id) || (t.ancestor_ids || []).some((a) => V.LICHEN_IDS.has(a)) ? 1 : 0 };
   };
   /** The record's taxon unit, or null if it is identified only above species (effort, but no list entry). */
   V.taxonKey = (r) => (r.prov ? 'prov:' + V.normLabel(r.prov) : r.sp ? 'sp:' + r.sp : null);
@@ -40,7 +54,7 @@
     const leafCap = q.leafCap ?? 5000, maxDepth = q.maxDepth ?? 6, maxObs = q.maxObs ?? 250000, keep = q.keep || null;
     const base = { taxon_id: String(q.taxonId), per_page: '200', order_by: 'id', order: 'asc', fields: V.FIELDS };
     if (q.d1) base.d1 = q.d1; if (q.d2) base.d2 = q.d2; if (q.quality) base.quality_grade = q.quality; if (q.projectId) base.project_id = String(q.projectId);
-    const keyOf = (bb) => ['region:v1', q.taxonId, q.d1 || '', q.d2 || '', q.quality || '', q.projectId || '', [bb.s, bb.w, bb.n, bb.e].map((x) => x.toFixed(5)).join(',')].join(':');
+    const keyOf = (bb) => ['region:v2', V.LICHEN_LIST_VERSION, q.taxonId, q.d1 || '', q.d2 || '', q.quality || '', q.projectId || '', [bb.s, bb.w, bb.n, bb.e].map((x) => x.toFixed(5)).join(',')].join(':');
     const out = { recs: [], total: 0, truncated: false, pages: 0, leaves: 0, cachedLeaves: 0, failed: [] }, seen = new Set();
     const add = (rs) => { for (const r of rs) if (!seen.has(r.id)) { seen.add(r.id); out.recs.push(r); } };
     const get = async (bb, idAbove) => { const params = Object.assign({}, base, { swlat: bb.s.toFixed(5), swlng: bb.w.toFixed(5), nelat: bb.n.toFixed(5), nelng: bb.e.toFixed(5), id_above: String(idAbove) }); const d = await FHX.fetchJSON(S.ENDPOINTS.inat + '?' + new URLSearchParams(params), { label: 'iNat region', signal: opts.signal }); out.pages++; return d; };
@@ -132,8 +146,11 @@
   /** Visit-days, species list and incidence data for one park's records. Records without a date cannot
       form a visit-day and are counted (noDate) but otherwise left out, so every count here agrees with the
       incidence data. A visit-day with no species-level record still counts as a sample (inc.T).
-      inc: species (Test A); incSeq: visit-days with an ITS record as samples, taxa on those records (Test C). */
-  V.parkTable = function (recs) {
+      inc: species (Test A); incSeq: visit-days with an ITS record as samples, taxa on those records (Test C).
+      opts.lichens === false drops lichen records first, as if they had not been recorded (a visit-day with
+      only lichens then disappears); lichenRecords says how many there were either way. */
+  V.parkTable = function (recsIn, opts = {}) {
+    const lichenRecords = recsIn.filter((r) => r.lich).length, recs = opts.lichens === false ? recsIn.filter((r) => !r.lich) : recsIn;
     const visits = new Map(), taxa = new Map(), users = new Set(); let noDate = 0, keyed = 0, itsRecords = 0, multiProv = 0, first = null, last = null, n = 0;
     for (const r of recs) {
       if (!r.d) { noDate++; continue; }
@@ -154,7 +171,7 @@
     const months = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, visitDays: 0, years: {} }));
     for (const v of vs) { const m = months[Number(v.date.slice(5, 7)) - 1]; if (!m) continue; m.visitDays++; const y = v.date.slice(0, 4); m.years[y] = (m.years[y] || 0) + 1; }
     return {
-      records: n, noDate, observers: users.size, visitDays: vs.length, firstDate: first, lastDate: last,
+      records: n, noDate, lichenRecords, lichensIncluded: opts.lichens !== false, observers: users.size, visitDays: vs.length, firstDate: first, lastDate: last,
       keyedRecords: keyed, keyedShare: n ? keyed / n : null, itsRecords, sequencingVisitDays: seqVs.length, multiProvisional: multiProv,
       inc: { T: inc.T, y: inc.y }, incSeq: { T: incSeq.T, y: incSeq.y },
       taxa: [...taxa.values()].map((t) => ({ key: t.key, kind: t.kind, name: t.name, taxonId: t.taxonId, records: t.records, its: t.its, visitDays: t.days.size, first: t.first, last: t.last })).sort((a, b) => b.visitDays - a.visitDays || b.records - a.records || a.name.localeCompare(b.name)),
@@ -215,7 +232,7 @@
   V.selectParks = (run, opts = {}) => run.props.filter((p) => FHX.analysis.inFocus(p, run.settings) && !FHX.atlas.isGenericName(p.name) && (run.settings.includeEasements || p.dominantFeatClass !== 'Easement') && p.areaKm2 * 100 >= (opts.minAreaHa ?? 0));
   /** Download, assign and tabulate for run.props (from P.buildAtlas or A.fromPadus). Settings used:
       coverageTaxon (default 'Fungi'), d1, d2, quality, projectId, maxAccuracyM, state (for the statewide
-      context). With projectId the download covers the whole state and the parks are those holding any of
+      context), includeLichens (default true; see tabulate). With projectId the download covers the whole state and the parks are those holding any of
       the project's records. Sets p.survey on each park and returns run.survey (provenance and failures). */
   V.measure = async function (run, cb = {}) {
     const s = run.settings, taxon = await S.resolveTaxon(s.coverageTaxon || 'Fungi', { signal: cb.signal });
@@ -230,11 +247,8 @@
     const asg = V.assign(dl.recs, candidates, { maxAccuracyM: s.maxAccuracyM });
     info.assignment = asg.totals;
     const parks = s.projectId ? candidates.filter((p) => asg.byPark.get(p.id)?.recs.length) : candidates;
-    for (const p of parks) {
-      const a = asg.byPark.get(p.id) || { recs: [], obscuredNear: 0, lowAccuracy: 0, accuracyUnknown: 0 };
-      p.survey = Object.assign(V.parkTable(a.recs), { obscuredNear: a.obscuredNear, lowAccuracyExcluded: a.lowAccuracy, accuracyUnknown: a.accuracyUnknown, incomplete: dl.truncated || dl.failed.some((f) => G.bboxIntersects(f.box, p.bbox)) });
-      p.survey.spread = V.spread(p, a.recs);
-    }
+    run.surveyParks = parks; run.surveyRecs = new Map(parks.map((p) => [p.id, asg.byPark.get(p.id) || { recs: [], obscuredNear: 0, lowAccuracy: 0, accuracyUnknown: 0 }]));
+    run.surveyIncomplete = (p) => dl.truncated || dl.failed.some((f) => G.bboxIntersects(f.box, p.bbox));
     info.parks = parks.map((p) => p.id);
     // statewide context; each part may fail alone (its test then cannot be judged)
     try {
@@ -242,10 +256,20 @@
       try { info.fruiting = V.fruitingMonths(await V.monthHistogram(place.id, taxon.id, { signal: cb.signal }), s.fruitingMinShare ?? 0.05); } catch (e) { if (e.kind === 'aborted') throw e; info.errors.push('Monthly records: ' + e.message); }
       try { const its = await V.stateITSCounts(place.id, taxon.id, { signal: cb.signal }); info.stateITS = { species: its.species, complete: its.complete }; run.stateITS = its.counts; } catch (e) { if (e.kind === 'aborted') throw e; info.errors.push('Statewide ITS counts: ' + e.message); }
     } catch (e) { if (e.kind === 'aborted') throw e; info.errors.push('State place: ' + e.message); }
-    for (const p of parks) {
+    V.tabulate(run);
+    return info;
+  };
+  /** (Re)build p.survey for every park from the records already downloaded, with the current settings
+      (includeLichens, default true; wellSequencedMin). Cheap: the page calls it again when a switch changes. */
+  V.tabulate = function (run) {
+    const s = run.settings, info = run.survey || {};
+    for (const p of run.surveyParks || []) {
+      const a = run.surveyRecs.get(p.id), recs = s.includeLichens === false ? a.recs.filter((r) => !r.lich) : a.recs;
+      p.survey = Object.assign(V.parkTable(a.recs, { lichens: s.includeLichens !== false }), { obscuredNear: a.obscuredNear, lowAccuracyExcluded: a.lowAccuracy, accuracyUnknown: a.accuracyUnknown, incomplete: run.surveyIncomplete(p) });
+      p.survey.spread = V.spread(p, recs);
       p.survey.seasonal = info.fruiting ? V.seasonal(p.survey, info.fruiting) : null;
       p.survey.sequencing = V.sequencingPriority(p.survey, run.stateITS || null, { wellSequencedMin: s.wellSequencedMin });
     }
-    return info;
+    return run;
   };
 })(typeof window !== 'undefined' ? window : globalThis);

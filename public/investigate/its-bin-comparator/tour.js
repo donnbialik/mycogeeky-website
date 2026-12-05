@@ -36,8 +36,8 @@
       body: 'Three ways in: <b>iNaturalist</b> (observations that carry an ITS sequence), <b>GenBank</b> (search by name; tick “Type material only” for sequences from type specimens), or <b>Paste or file</b> for FASTA from UNITE, MyCoMap, BOLD or your own sequencing.' },
     { title: 'Fetching from iNaturalist', prep: () => clickTab('#srcTabs', 'inat'), target: () => $('#tab-inat'),
       body: 'Choose what to search by, enter the name, and decide which group the results go into, then press <b>Fetch from iNaturalist</b>. Progress appears under <b>Activity</b>. Each fetch can fill its own group, so you can build Group A and Group B one after the other.' },
-    { title: 'Practise with the example data', target: () => $('#exampleBanner'), skip: () => !visible($('#exampleBanner')),
-      body: 'The page starts with <b>synthetic example sequences</b> so you can try every step safely. They are not real observations. Press <b>Clear examples</b> when you are ready to load your own.' },
+    { title: 'Practise with the example data', target: () => visible($('#exampleBanner')) ? $('#exampleBanner') : $('#loadExamples'),
+      body: 'Press <b>Load example data</b> to add <b>synthetic example sequences</b> and try every step safely. They are not real observations. Press <b>Clear examples</b> when you are ready to work with your own.' },
     { title: '2 · Check your sequences', target: () => cardOf('#seqFilter'),
       body: 'Every sequence you added is listed here. Edit a group name to move a sequence to another group. Untick a sequence to leave it out of the analysis, and note why. Very short or unusual sequences deserve a second look before you run.' },
     { title: 'Identical sequences within a group', target: () => $('.hap') || cardOf('#hapGroup'),
@@ -67,7 +67,7 @@
     resultsTab('sites', 'Detailed results · Variable sites', 'Every position that varies, classified: <b>fixed A–B differences</b> (consistent between the groups), <b>polymorphic within A or B</b>, or variation in other groups only. Fixed differences are the strongest evidence that two groups differ.'),
     resultsTab('export', 'Detailed results · Export and session', 'Download the observation list, pairs, matrix and variable sites as CSV, FASTA (aligned or not) and the report. <b>Save session</b> stores every sequence, group, exclusion, note and setting in one file you can load again later.'),
     { title: 'You are ready',
-      body: 'Try it with the example data: choose two groups and press <b>Run analysis</b>. Or take the <b>real example</b> walkthrough, which compares an iNaturalist provisional with type sequences from GenBank, step by step. To learn how to read the barcode gap graphs, choose <b>How to read the barcode gap graphs</b>. Replay any of them from the <b>Take the tour</b> button.',
+      body: 'Try it with the example data: press <b>Load example data</b> at the top of step 1. Or take the <b>real example</b> walkthrough, which compares an iNaturalist provisional with type sequences from GenBank, step by step. To learn how to read the barcode gap graphs, choose <b>How to read the barcode gap graphs</b>. Replay any of them from the <b>Take the tour</b> button.',
       end: true },
   ];
 
@@ -144,9 +144,9 @@
     { title: 'What a barcode gap is',
       body: `The tool compares every pair of sequences and counts the bases where they differ. There are two kinds of pair. <b>Within a group</b>: both sequences come from the same group (both from A, or both from B). These show how much the sequences in a group vary among themselves. <b>Between groups</b>: one sequence from A and one from B. These show how far apart the two groups are.<br><br>The question is: <b>are the two groups further apart than the sequences inside each group are from each other?</b>${GAP_SKETCH}<b>Barcode gap (top):</b> yes. Even the two most similar A–B sequences differ more than the two most different sequences inside either group. The bars do not touch. This suggests A and B are different species.<br><br><b>Overlap (bottom):</b> no. Some A–B pairs are as similar as sequences inside a group, so ITS alone cannot tell the groups apart. This does <i>not</i> mean they are the same species: closely related species often have nearly identical ITS.<br><br>The tool shows this in three graphs. The next steps explain each one.` },
     { title: 'First, get some results', target: () => cardOf('#groupA'), skip: () => !!takeawayGraph(),
-      body: 'The graphs appear after a run. Choose two groups (the example data has “Example provisional bin” and “Example described species”) and press <b>Run analysis</b>.',
+      body: 'The graphs appear after a run. Choose two groups and press <b>Run analysis</b>, or press <b>Load example data</b> to add synthetic example groups and run them.',
       fill: () => { const n = groupNames(); const a = n.find((g) => g === 'Example provisional bin'), b = n.find((g) => g === 'Example described species');
-        if (a && b) { setVal('#groupA', a); setVal('#groupB', b); } }, fillLabel: 'Choose the example groups for me',
+        if (a && b) { setVal('#groupA', a); setVal('#groupB', b); } else if (typeof window.loadExamples === 'function') window.loadExamples(); }, fillLabel: 'Use the example data for me',
       wait: () => !!takeawayGraph(), waitText: 'Waiting for you to press Run analysis…' },
     { title: 'Graph 1 · Differences within and between', top: true, target: () => takeawayGraph() || $('#takeawayCard'),
       body: 'This is the graph in the quick takeaway. The <b>green bar</b> runs from the fewest to the most differences found between two sequences in the <i>same</i> group (A and B together). The <b>brown bar</b> does the same for A-against-B pairs. The <b>dark line</b> on each bar is the typical (median) pair. The scale counts <b>bases that differ</b>, not percent. Hover a bar for its exact numbers.' },

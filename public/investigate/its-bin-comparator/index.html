@@ -1755,7 +1755,7 @@ async function genusSurvey(){
     gsSet('Listing accepted species…',4);
     let kids=[],off=0,j;
     do{j=await getNet(`${GBIF}/species/${gkey}/children?limit=1000&offset=${off}`,{gap:250});kids.push(...(j.results||[]));off+=1000;}while(!j.endOfRecords&&off<20000&&!gsCancel);
-    const species=kids.filter(t=>t.rank==='SPECIES'&&t.taxonomicStatus==='ACCEPTED').map(t=>({key:t.key,name:t.canonicalName||t.species||t.scientificName,author:t.authorship||'',occ:0,occAll:0,recs:[],syn:new Set(),synAll:[]}));
+    const species=kids.filter(t=>t.rank==='SPECIES'&&t.taxonomicStatus==='ACCEPTED').map(t=>({key:t.key,name:t.canonicalName||t.species||t.scientificName,author:t.authorship||'',occ:0,occAll:0,recs:[],types:[],syn:new Set(),synAll:[]}));
     if(!species.length){log(`GBIF lists no accepted species under ${genus}.`,'warn');return;}
     gsSet('Counting occurrence records by species…',6);
     const facet=async extra=>{const q=new URLSearchParams({genusKey:gkey,limit:'0',facet:'speciesKey',facetLimit:'10000',...extra});const r=await getNet(`${GBIF}/occurrence/search?${q}`,{gap:250});const m=new Map();((r.facets||[])[0]||{counts:[]}).counts.forEach(c=>m.set(String(c.name),c.count));return m;};
@@ -1775,7 +1775,7 @@ async function genusSurvey(){
     }
     const clauses=[`"${genus}"[Organism]`,...chunkArr([...outside],15).map(c=>'('+c.map(n=>`"${n}"[Organism]`).join(' OR ')+')')];
     if(outside.size)notes.push(`${outside.size} synonym${outside.size===1?' in another genus was':'s in other genera were'} searched too.`);
-    const out=await typeSearch({clauses,gbifQ:useVoucher?`genusKey=${gkey}`:null,useText,useVoucher,useINat,inatTaxon:genus,known:[...parseKnown($('#gsKnown').value),...curatedKnown([genus]).filter(c=>!parseKnown($('#gsKnown').value).some(k=>accBase(k.acc)===c.acc))],genusName:genus,nameSet:new Set(byName.keys()),
+    const out=await typeSearch({clauses,gbifQ:`genusKey=${gkey}`,useText,useVoucher,useINat,inatTaxon:genus,known:[...parseKnown($('#gsKnown').value),...curatedKnown([genus]).filter(c=>!parseKnown($('#gsKnown').value).some(k=>accBase(k.acc)===c.acc))],genusName:genus,nameSet:new Set(byName.keys()),
       progress:(m,f)=>gsSet(m,14+80*f),cancel:()=>gsCancel});
     if(gsCancel){log('Genus survey cancelled.','warn');return;}
     gsSet('Matching records to species…',95);
@@ -1783,6 +1783,13 @@ async function genusSurvey(){
     for(const r of out.recs){const s=byName.get((r.ofName||'').toLowerCase())||(r.spec&&byName.get(binomial(r.spec.sci).toLowerCase()));
       if(s){s.recs.push(r);if(r.ofName&&r.ofName.toLowerCase()!==s.name.toLowerCase())s.syn.add(r.ofName);}
       else if(r.ofName&&!/\bsp\.?$/.test(r.ofName)){if(!unmatched.has(r.ofName))unmatched.set(r.ofName,[]);unmatched.get(r.ofName).push(r);}}
+    // 2026-12-04 (Donn): list each species' type specimens from GBIF (herbarium specimens and specimens cited in treatments), so the
+    // herbarium holding the type can be seen; RefSeq sequence records in GBIF duplicate GenBank and are not listed.
+    let typesUnplaced=0;
+    for(const sp of out.specs||[]){if(sp.basis==='MATERIAL_SAMPLE'||/RefSeq/i.test(sp.dataset))continue;
+      const s=byName.get(binomial(sp.verbatimName).toLowerCase())||byName.get(binomial(sp.sci).toLowerCase());if(s)s.types.push(sp);else typesUnplaced++;}
+    species.forEach(s=>s.types.sort((a,b)=>(TYPE_RANK[kindOf(a.typeStatus)]||9)-(TYPE_RANK[kindOf(b.typeStatus)]||9)||(a.basis==='MATERIAL_CITATION')-(b.basis==='MATERIAL_CITATION')));
+    if(typesUnplaced)notes.push(`${typesUnplaced} GBIF type specimen record${typesUnplaced===1?' names':'s name'} no species of this genus (often only the genus, or a name GBIF does not recognize) and ${typesUnplaced===1?'is':'are'} not listed.`);
     let synMatched=0,orphan=0;const names=[...unmatched.keys()].slice(0,150);
     for(const n of names){if(gsCancel)break;
       try{const mt=await getNet(`${GBIF}/species/match?kingdom=Fungi&name=${encodeURIComponent(n)}`,{gap:250});const s=byKey.get(mt.speciesKey)||byKey.get(mt.acceptedUsageKey);
@@ -1800,6 +1807,17 @@ async function genusSurvey(){
   finally{$('#gsGo').disabled=false;$('#gsCancel').disabled=true;setTimeout(()=>$('#gsBar').style.width='0',1200);}
 }
 const pl=(n,s,p)=>`${n} ${n===1?s:(p||s+'s')}`;
+// one line per GBIF type specimen: status, herbarium and catalogue number (linked to GBIF), collector and year, and the source record
+// (MyCoPortal, NYBG, etc.) when GBIF gives one; specimens only cited in a published treatment are marked as such
+function typeSpecCell(s){
+  const T=s.types||[];if(!T.length)return'<span class="muted">none on GBIF</span>';
+  const host=u=>{try{const h=new URL(u).hostname.replace(/^www\./,'');return /mycoportal/.test(h)?'MyCoPortal':/nybg/.test(h)?'NYBG':/plazi/.test(h)?'Plazi':/specieslink/.test(h)?'speciesLink':h;}catch(e){return'';}};
+  const line=sp=>{const kind=kindOf(sp.typeStatus)||sp.typeStatus||'type',cat=String(sp.catalogNumber||''),inst=String(sp.institutionCode||''),herb=(cat&&inst&&cat.toUpperCase().startsWith(inst.toUpperCase())?cat:[inst,cat].filter(Boolean).join(' '))||'no catalogue number';
+    const who=[sp.recordedBy&&String(sp.recordedBy).split(/[;|]/)[0].trim(),sp.year].filter(Boolean).join(', ');
+    const full=n=>{const m=String(n||'').match(/([A-Z][a-z-]+ [a-z-]+(?: (?:var\.|subsp\.|ssp\.|f\.|forma) [a-z-]+)?)/);return m?m[1]:'';},nm=full(sp.verbatimName)||full(sp.sci),filed=nm&&nm.toLowerCase()!==s.name.toLowerCase()?` <span class="muted">as ${esc(nm)}</span>`:'';
+    return`<div><span class="small">${esc(kind[0].toUpperCase()+kind.slice(1))}</span> · <a href="https://www.gbif.org/occurrence/${sp.key}" target="_blank" rel="noopener" title="GBIF record">${esc(herb)}</a>${who?` <span class="small muted">(${esc(who)})</span>`:''}${filed}${sp.basis==='MATERIAL_CITATION'?' <span class="small muted">cited in a treatment</span>':''}${sp.ref?` · <a href="${esc(sp.ref)}" target="_blank" rel="noopener">${esc(host(sp.ref))} record</a>`:''}</div>`;};
+  const shown=T.slice(0,6);return shown.map(line).join('')+(T.length>6?`<div class="small muted">+${T.length-6} more (in the CSV)</div>`:'');
+}
 const ST_LABEL={holotype:'Holotype ITS',isotype:'Isotype ITS (no holotype)',other:'Other type only',none:'No type ITS'};
 function gsBarSVG(c,n){
   const W=640,H=46,order=[['holotype','var(--accent)'],['isotype','var(--g3)'],['other','var(--spore)'],['none','var(--line)']];let x=0,s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px" role="img" aria-label="Type ITS coverage">`;
@@ -1832,15 +1850,16 @@ function renderGS(){
       <button type="button" class="shrink" id="gsCsv">Export table (CSV)</button>
       <button type="button" class="shrink" id="gsToFinder" data-tip="gsToFinder">Send species without type ITS to the type finder</button>
     </div>
-    <div class="tablewrap" style="max-height:560px"><table><thead><tr>${TH('Species','')}${TH(regionName?'Records in region':'Records','gsOcc',1)}${TH('Coverage','gsCov')}${TH('Holotype ITS','holotype')}${TH('Isotype ITS','isotype')}${TH('Other type ITS','gsOther')}<th></th></tr></thead><tbody>
+    <div class="tablewrap" style="max-height:560px"><table><thead><tr>${TH('Species','')}${TH(regionName?'Records in region':'Records','gsOcc',1)}${TH('Coverage','gsCov')}${TH('Holotype ITS','holotype')}${TH('Isotype ITS','isotype')}${TH('Other type ITS','gsOther')}${TH('Type specimens (herbarium)','gsTypeSpec')}<th></th></tr></thead><tbody>
     ${rows.map(s=>{const st=s[key];return`<tr><td><a href="https://www.gbif.org/species/${s.key}" target="_blank" rel="noopener"><em>${esc(s.name)}</em></a> <span class="small muted">${esc(s.author)}</span>${s.syn.size?`<div class="small muted" data-tip="tfOtherName">filed as ${esc([...s.syn].join(', '))}</div>`:''}</td>
       <td class="num">${(regionName?s.occ:s.occAll).toLocaleString()}</td>
       <td><span class="st-${st}">${ST_LABEL[st]}</span>${s.statusStrict!==st?`<div class="small muted" data-tip="evLadder">${s.statusStrict==='none'?'not confirmed':'confirmed: '+ST_LABEL[s.statusStrict].toLowerCase()}</div>`:''}</td>
       <td class="wrapcell">${accs(s,r=>show(r)&&r.kind==='holotype')}</td>
       <td class="wrapcell">${accs(s,r=>show(r)&&r.kind==='isotype')}</td>
       <td class="wrapcell">${s.recs.filter(r=>r.kind!=='holotype'&&r.kind!=='isotype').map(r=>`<div><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.acc)}</a> <span class="small muted">${esc(r.kind)}</span> ${evChip(r)}</div>`).join('')||'<span class="muted">–</span>'}</td>
+      <td class="wrapcell" style="min-width:300px">${typeSpecCell(s)}</td>
       <td>${s.recs.some(show)?`<button type="button" class="shrink" data-gsload="${s.key}">Load best type ITS</button>`:''}</td></tr>`;}).join('')}
-    ${rows.length?'':'<tr><td colspan="7" class="muted">No species in this view.</td></tr>'}
+    ${rows.length?'':'<tr><td colspan="8" class="muted">No species in this view.</td></tr>'}
     </tbody></table></div>`;
   $('#gsFilter').value=filt;$('#gsSort').value=sortBy;
 }
@@ -1849,8 +1868,8 @@ $('#gsCancel').addEventListener('click',()=>{gsCancel=true;});
 $('#gsResults').addEventListener('change',e=>{if(e.target.id==='gsFilter'||e.target.id==='gsSort')renderGS();});
 $('#gsResults').addEventListener('click',e=>{
   const g=state.gs;if(!g)return;
-  if(e.target.id==='gsCsv'){const rows=[['species','authorship','gbif_key','records_in_region','records_global','coverage_all_evidence','coverage_confirmed','holotype_ITS','isotype_ITS','other_type_ITS','notes','filed_under_names']];
-    g.pool.forEach(s=>{const f=fn=>s.recs.filter(fn).map(r=>`${r.acc} [${EV_LABEL[r.ev]}]`).join(' ');rows.push([s.name,s.author,s.key,s.occ,s.occAll,ST_LABEL[s.status],ST_LABEL[s.statusStrict],f(r=>r.kind==='holotype'),f(r=>r.kind==='isotype'),f(r=>r.kind!=='holotype'&&r.kind!=='isotype'),'',[...s.syn].join('; ')]);});
+  if(e.target.id==='gsCsv'){const rows=[['species','authorship','gbif_key','records_in_region','records_global','coverage_all_evidence','coverage_confirmed','holotype_ITS','isotype_ITS','other_type_ITS','notes','filed_under_names','type_specimens_gbif']];
+    g.pool.forEach(s=>{const f=fn=>s.recs.filter(fn).map(r=>`${r.acc} [${EV_LABEL[r.ev]}]`).join(' ');rows.push([s.name,s.author,s.key,s.occ,s.occAll,ST_LABEL[s.status],ST_LABEL[s.statusStrict],f(r=>r.kind==='holotype'),f(r=>r.kind==='isotype'),f(r=>r.kind!=='holotype'&&r.kind!=='isotype'),'',[...s.syn].join('; '),(s.types||[]).map(t=>`${t.typeStatus}: ${[t.institutionCode,t.catalogNumber].filter(Boolean).join(' ')}${t.recordedBy?' ('+t.recordedBy+(t.year?', '+t.year:'')+')':''} https://www.gbif.org/occurrence/${t.key}${t.ref?' '+t.ref:''}`).join(' | ')]);});
     download(`type_ITS_coverage_${g.genus}_${g.region||'global'}${g.country?'_'+g.country:''}.csv`,csv(rows),'text/csv');return;}
   if(e.target.id==='gsToFinder'){const names=g.pool.filter(s=>s.status==='none').map(s=>s.name);$('#tfNames').value=names.join('\n');$('#typeCard').open=true;$('#typeCard').scrollIntoView({behavior:'smooth'});log(`Sent ${names.length} species to the type finder. Press "Find type material" there to see whether GBIF lists their holotype specimens.`);return;}
   const k=e.target.dataset.gsload;if(!k)return;const s=g.species.find(x=>String(x.key)===k);
@@ -2999,7 +3018,7 @@ $('#panel-export').addEventListener('click',e=>{
 });
 $('#printBtn').addEventListener('click',()=>{$('#resTabs button[data-tab=report]').click();setTimeout(()=>window.print(),100);});
 // Update this ID when releasing changes to the comparator. Session format version is separate.
-const COMPARATOR_BUILD='2026-12-04.5';
+const COMPARATOR_BUILD='2026-12-04.6';
 try{const bt=document.getElementById('buildTag');if(bt)bt.textContent=COMPARATOR_BUILD;}catch(e){}
 $('#saveSession').addEventListener('click',()=>{
   const data={version:1,comparatorBuild:COMPARATOR_BUILD,saved:new Date().toISOString(),settings:readSettings(),groupA:state.groupA,groupB:state.groupB,notes:state.notes,cal:state.cal,
@@ -3311,7 +3330,9 @@ async function gbIds(term,max){
   return(s.esearchresult&&s.esearchresult.idlist)||[];
 }
 /* ---------- shared type-material search ---------- */
-const TYPE_STATUSES=['HOLOTYPE','ISOTYPE','EPITYPE','NEOTYPE','LECTOTYPE','ISOLECTOTYPE','PARATYPE','SYNTYPE','TYPE'];
+// 2026-12-04: GBIF's type-status vocabulary is title case ('Holotype'); the upper-case values used before now match nothing, which
+// silently emptied the herbarium type-specimen step (GBIF holds about 82,000 fungal holotype specimens).
+const TYPE_STATUSES=['Holotype','Isotype','Epitype','Isoepitype','Neotype','Isoneotype','Lectotype','Isolectotype','Paratype','Syntype','Isosyntype','Type','Extype','Exholotype'];
 const TYPE_WORDS='(holotype OR holotypus OR isotype OR epitype OR isoepitype OR neotype OR lectotype OR paratype OR syntype OR "ex-type" OR "type specimen" OR "type material")';
 const ITS_Q='(ITS[All Fields] OR "internal transcribed spacer"[All Fields] OR 5.8S[All Fields]) AND 250:5000[SLEN]';
 const BROAD_LEN='250:8000[SLEN]';
@@ -3320,7 +3341,7 @@ const EV_RANK={ncbi:0,voucher:1,user:2,text:3,inat:4};
 const EV_LABEL={ncbi:'NCBI-verified',voucher:'herbarium match',curated:'curated list',self:'marked by you',user:'you listed it',text:'record wording',inat:'iNaturalist note'};
 const ncbiLink=t=>`https://www.ncbi.nlm.nih.gov/nuccore/?term=${encodeURIComponent(t)}`;
 const chunkArr=(a,n)=>{const o=[];for(let i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o;};
-function mapSpec(o){return{key:o.key,typeStatus:[].concat(o.typeStatus||[]).join(', ').toLowerCase(),institutionCode:o.institutionCode||'',collectionCode:o.collectionCode||'',catalogNumber:o.catalogNumber||'',recordedBy:o.recordedBy||'',year:o.year||'',country:o.country||o.countryCode||'',locality:o.locality||'',sci:o.scientificName||'',verbatimName:o.verbatimScientificName||'',seqs:o.associatedSequences||''};}
+function mapSpec(o){return{key:o.key,basis:o.basisOfRecord||'',dataset:o.datasetName||'',ref:/^https?:\/\//.test(o.references||'')?o.references:'',typeStatus:[].concat(o.typeStatus||[]).join(', ').toLowerCase(),institutionCode:o.institutionCode||'',collectionCode:o.collectionCode||'',catalogNumber:o.catalogNumber||'',recordedBy:o.recordedBy||'',year:o.year||'',country:o.country||o.countryCode||'',locality:o.locality||'',sci:o.scientificName||'',verbatimName:o.verbatimScientificName||'',seqs:o.associatedSequences||''};}
 async function esummaryDocs(ids){
   const out=[];
   for(const c of chunkArr(ids,200)){const j=await getNet(`${EU}/esummary.fcgi?db=nucleotide&retmode=json&id=${c.join(',')}&tool=its_bin_comparator`,{gap:400});for(const u of(j.result&&j.result.uids)||[])out.push({id:u,...j.result[u]});}
@@ -3522,7 +3543,7 @@ function renderTF(){
     const enc=encodeURIComponent(r.name),mt=r.gbif&&r.gbif.match;
     let nameNote='';
     if(mt){if(mt.matchType==='NONE')nameNote='GBIF does not recognize this name.';else if(mt.status==='SYNONYM')nameNote=`GBIF treats this name as a synonym; type specimens are listed under the accepted name${mt.species?` (${esc(mt.species)})`:''}.`;else if(mt.matchType==='FUZZY')nameNote=`GBIF matched a similar name: ${esc(mt.scientificName)}. Check the spelling.`;}
-    const links=`<div class="tf-links"><a href="https://www.ncbi.nlm.nih.gov/nuccore/?term=${encodeURIComponent(`"${r.name}"[Organism] AND sequence_from_type[Filter]`)}" target="_blank" rel="noopener">GenBank type records</a><a href="https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?name=${enc}" target="_blank" rel="noopener">NCBI Taxonomy</a>${r.gbif&&r.gbif.key?`<a href="https://www.gbif.org/occurrence/search?taxon_key=${r.gbif.key}&type_status=HOLOTYPE&type_status=ISOTYPE&type_status=EPITYPE&type_status=NEOTYPE&type_status=LECTOTYPE&type_status=PARATYPE" target="_blank" rel="noopener">GBIF type specimens</a>`:''}<a href="https://www.indexfungorum.org/" target="_blank" rel="noopener">Index Fungorum</a><a href="https://www.mycobank.org/" target="_blank" rel="noopener">MycoBank</a><a href="https://unite.ut.ee/" target="_blank" rel="noopener">UNITE</a><a href="https://mycomap.com/" target="_blank" rel="noopener">MyCoMap</a></div>`;
+    const links=`<div class="tf-links"><a href="https://www.ncbi.nlm.nih.gov/nuccore/?term=${encodeURIComponent(`"${r.name}"[Organism] AND sequence_from_type[Filter]`)}" target="_blank" rel="noopener">GenBank type records</a><a href="https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?name=${enc}" target="_blank" rel="noopener">NCBI Taxonomy</a>${r.gbif&&r.gbif.key?`<a href="https://www.gbif.org/occurrence/search?taxon_key=${r.gbif.key}&type_status=Holotype&type_status=Isotype&type_status=Epitype&type_status=Neotype&type_status=Lectotype&type_status=Paratype" target="_blank" rel="noopener">GBIF type specimens</a>`:''}<a href="https://www.indexfungorum.org/" target="_blank" rel="noopener">Index Fungorum</a><a href="https://www.mycobank.org/" target="_blank" rel="noopener">MycoBank</a><a href="https://unite.ut.ee/" target="_blank" rel="noopener">UNITE</a><a href="https://mycomap.com/" target="_blank" rel="noopener">MyCoMap</a></div>`;
     const best=r.gb.find(g=>(g.ev==='ncbi'||g.ev==='voucher'||g.ev==='curated')&&(g.kind==='holotype'||g.kind==='isotype'||g.kind==='epitype'||g.kind==='neotype'||g.kind==='lectotype'));
     const holo=(r.gbif&&r.gbif.specs||[]).find(s=>/holotype/.test(s.typeStatus));
     let summary;
@@ -3724,6 +3745,7 @@ const TIPS={
  alnCol:'Column number in the multiple alignment, counting gaps.',
  tabHaps:'Sequences collapsed into haplotypes (identical under the counting settings), with names, places and years; and every indel in the alignment, with its length, region and whether it is a homopolymer indel.',
  siteAmb:'How many sequences have an ambiguity code (such as Y or R) at this site. Codes at the same site in several sequences can mean real variation between ITS copies within one genome.',
+ gsTypeSpec:'Type specimens of this species (or filed under one of its synonyms) that GBIF lists from herbaria and from published treatments: type status, herbarium and catalogue number, collector and year. The catalogue number opens the GBIF record; where GBIF names the source portal (MyCoPortal, NYBG and others), a second link opens the specimen there. Having a type specimen listed does not mean it has been sequenced.',
  hapDefined:'Well defined: at least 3 clean full-length reads, at least one real difference (a substitution or a non-homopolymer indel) from the nearest haplotype, and at least one clean read not from Nanopore. Only these are tested by place and season.',
  hapId:'Haplotype number, in the order haplotypes were found: clean full-length reads first.',hapN:'Sequences placed in this haplotype.',hapGroups:'Which groups these sequences are in, with counts.',
  hapTaxa:'The names on the source records (iNaturalist taxon or GenBank organism), with counts.',hapPlaces:'Place from the iNaturalist observation, or country from the GenBank record.',hapYears:'Year observed (iNaturalist) or collected (GenBank), where recorded.',

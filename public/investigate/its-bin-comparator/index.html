@@ -86,7 +86,8 @@ button.theme{font-size:12px}
 aside,main{display:flex;flex-direction:column;gap:16px;min-width:0}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between}
-#quickTrim>*{flex:0 0 auto;width:auto}#quickTrim>#qtMsg{flex:1 1 220px}#quickTrim label{margin:0}
+#quickTrim>*{flex:0 0 auto;width:auto}
+.mapcta{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:4px 0 10px;padding:10px 14px;border:1.5px solid var(--accent,#d4a72c);border-radius:8px;background:color-mix(in srgb,var(--accent,#d4a72c) 10%,transparent)}.mapcta[hidden]{display:none}.mapcta>span{flex:1 1 380px}.maptab{font-weight:700}#quickTrim>#qtMsg{flex:1 1 220px}#quickTrim label{margin:0}
 
 label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
 label.inline{flex-direction:row;align-items:center;gap:7px;color:var(--ink)}
@@ -631,6 +632,7 @@ details.trim>summary h3{display:inline;margin:0}
 
   <div class="card" id="resultsTabsCard">
     <div class="card-head"><h2>Detailed results</h2><span class="small muted">Full report, every pair, the alignment and each variable position</span></div>
+    <div class="mapcta" id="mapCta" hidden><span><strong>Haplotype map:</strong> see where and when each haplotype in this run has been found, with iNaturalist observations placed by sequence.</span><button type="button" class="primary shrink" id="mapCtaBtn">Open the haplotype map</button></div>
     <div class="tabs" role="tablist" id="resTabs" aria-label="Detailed results">
       <button type="button" role="tab" id="resTabs-report" aria-controls="panel-report" aria-selected="true" tabindex="0" data-tab="report">Report</button>
       <button type="button" role="tab" id="resTabs-pairs" aria-controls="panel-pairs" aria-selected="false" tabindex="-1" data-tab="pairs" data-tip="tabPairs">Pairs</button>
@@ -638,6 +640,7 @@ details.trim>summary h3{display:inline;margin:0}
       <button type="button" role="tab" id="resTabs-aln" aria-controls="panel-aln" aria-selected="false" tabindex="-1" data-tab="aln" data-tip="tabAln">Alignment</button>
       <button type="button" role="tab" id="resTabs-sites" aria-controls="panel-sites" aria-selected="false" tabindex="-1" data-tab="sites" data-tip="tabSites">Variable sites</button>
       <button type="button" role="tab" id="resTabs-haps" aria-controls="panel-haps" aria-selected="false" tabindex="-1" data-tab="haps" data-tip="tabHaps">Haplotypes and indels</button>
+      <button type="button" role="tab" id="resTabs-map" aria-controls="panel-map" aria-selected="false" tabindex="-1" data-tab="map" data-tip="tabMap"><span class="maptab">Haplotype map</span></button>
       <button type="button" role="tab" id="resTabs-export" aria-controls="panel-export" aria-selected="false" tabindex="-1" data-tab="export">Export and session</button>
     </div>
 
@@ -709,16 +712,21 @@ details.trim>summary h3{display:inline;margin:0}
         <label class="inline shrink"><input type="checkbox" id="indelNoHP"> Hide homopolymer indels</label>
       </div>
       <div class="tablewrap"><table id="indelTable"></table></div>
-      <h3 style="margin:8px 0 0">Place and season</h3>
-      <p class="small">Finds iNaturalist observations in this genus that carry an ITS sequence, places each one into a haplotype above <em>by its sequence</em> (the same identity rule; the name on the observation is not used), then tests whether well-defined haplotypes differ by region, by distance, or by month.</p>
+      <p class="hint">An indel here is a run of adjacent alignment columns in which the same sequences have a gap while others have bases. It is read from the centre-star alignment, so its exact placement within a repeat can differ from another aligner. A homopolymer indel is one whose bases are all one base in a run of at least three; these are the commonest sequencing errors and are skipped in distances when “Ignore homopolymer indels” is on.</p>
+    </div>
+
+    <div id="panel-map" role="tabpanel" aria-labelledby="resTabs-map" class="respanel" hidden style="flex-direction:column;gap:10px">
+      <h3 style="margin:0">Haplotype map: place and season</h3>
+      <p class="small">Shows where and when each well-defined haplotype has been found. The tool finds iNaturalist observations in this genus that carry an ITS sequence and places each one into a haplotype from this run <em>by its sequence</em> (the name on the observation is not used). It then draws every haplotype as a cloud on a map, and tests whether haplotypes differ by region, by distance, or by month.</p>
+      <p class="small muted">A haplotype is well defined when at least 3 clean full-length reads are identical and it differs from its nearest haplotype by a real substitution or indel, not only by homopolymer length or ambiguity codes. Random trimming splits haplotypes, so for this map trim as little as you can.</p>
       <div class="row">
         <label>Observations to check, at most<input type="number" id="geoMax" value="600" min="50" max="2000" step="50"></label>
         <label>Test haplotypes<select id="geoScope"><option value="A">within group A</option><option value="B">within group B</option><option value="AB" selected>of groups A and B</option><option value="all">of every group</option></select></label>
-        <button type="button" class="primary shrink" id="geoGo">Find iNaturalist ITS observations and test</button>
+        <label class="inline shrink" data-tip="geoNeedSanger"><input type="checkbox" id="geoNeedSanger"> Require a non-Nanopore read</label>
+        <button type="button" class="primary shrink" id="geoGo">Find iNaturalist ITS observations and draw the map</button>
         <span id="geoStatus" class="small muted"></span>
       </div>
       <div id="geoResult"></div>
-      <p class="hint">An indel here is a run of adjacent alignment columns in which the same sequences have a gap while others have bases. It is read from the centre-star alignment, so its exact placement within a repeat can differ from another aligner. A homopolymer indel is one whose bases are all one base in a run of at least three; these are the commonest sequencing errors and are skipped in distances when “Ignore homopolymer indels” is on.</p>
     </div>
 
     <div id="panel-export" role="tabpanel" aria-labelledby="resTabs-export" class="respanel" hidden style="flex-direction:column;gap:12px">
@@ -1558,6 +1566,7 @@ function groupStats(an,A,B,metric){
 /* ---------- results rendering ---------- */
 let currentRes='report';
 function renderResults(){
+  if($('#mapCta'))$('#mapCta').hidden=!state.analysis;
   renderTakeaway();renderReport();renderPairs();renderMatrix();renderSites();renderHaps();if(typeof renderInatComment==='function')renderInatComment();
   if(currentRes==='aln')renderAln();else alnDirty=true;
 }
@@ -2721,8 +2730,12 @@ function indelEvents(an){
 const GEO_MIN_CLEAN=3,GEO_MIN_SITES=3,GEO_SITE_KM=1,GEO_FUZZ_KM=30,GEO_PERMS=999,GEO_LATBAND=5,GEO_MAX_ACC_M=10000;
 const isNanoporeSeq=s=>/nanopore|\bont\b|minion|flongle|promethion|gridion/i.test((s.meta&&s.meta.seqTech)||'');
 // placed: iNaturalist reads placed into haplotypes (phase 2); their clean reads count toward the minimum, under the same rules
+// Nanopore-only haplotypes count by default (build 2026-12-05.4): three identical reads that differ from every
+// neighbour by a substitution or a non-homopolymer indel are unlikely to share a random error, and homopolymer
+// length (Nanopore's systematic error) is never counted as the defining difference. The old rule is an option.
 function defineHaps(an,haps,placed){
-  if(!placed&&an._def&&an._defN===haps.length)return an._def;
+  const needSanger=!!($('#geoNeedSanger')&&$('#geoNeedSanger').checked);
+  if(!placed&&an._def&&an._defN===haps.length&&an._defS===needSanger)return an._def;
   const out=new Map(),rep=h=>an.items[h.rep];
   for(const h of haps){
     const clean=h.members.filter(k=>!partialKind(an.items[k].regions)&&ambCount(an.items[k])<3),nonNanoRun=clean.filter(k=>!isNanoporeSeq(an.items[k]));
@@ -2733,10 +2746,10 @@ function defineHaps(an,haps,placed){
     const why=[];
     if(nClean<GEO_MIN_CLEAN)why.push(`${nClean} clean full-length read${nClean===1?'':'s'} (needs ${GEO_MIN_CLEAN})`);
     if(Number.isFinite(solid)&&solid<1)why.push('differs from its nearest haplotype only by homopolymer indels or ambiguity codes');
-    if(nClean&&!nNonNano)why.push('only Nanopore reads');
-    out.set(h.id,{ok:!why.length,why,clean:nClean,fromINat:pc.length,solid:Number.isFinite(solid)?solid:null});
+    if(needSanger&&nClean&&!nNonNano)why.push('only Nanopore reads');
+    out.set(h.id,{ok:!why.length,why,clean:nClean,fromINat:pc.length,solid:Number.isFinite(solid)?solid:null,nanoOnly:!!nClean&&!nNonNano});
   }
-  if(!placed){an._def=out;an._defN=haps.length;}return out;
+  if(!placed){an._def=out;an._defN=haps.length;an._defS=needSanger;}return out;
 }
 const US_ST={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming',PR:'Puerto Rico'};
 const CA_PR={AB:'Alberta',BC:'British Columbia',MB:'Manitoba',NB:'New Brunswick',NL:'Newfoundland and Labrador',NS:'Nova Scotia',NT:'Northwest Territories',NU:'Nunavut',ON:'Ontario',PE:'Prince Edward Island',QC:'Quebec',SK:'Saskatchewan',YT:'Yukon'};
@@ -2861,7 +2874,7 @@ function geoTests(sites,hapDist0,tested){
   return res;
 }
 // ---------- place and season: haplotype cloud map (build 2026-12-04.7; shading by number of sites 2026-12-05.1) ----------
-const GEO_CLOUD_KM=150,GEO_CLOUD_OPTS=[50,100,150,250,400];
+const GEO_CLOUD_KM=150,GEO_CLOUD_OPTS=[50,100,150,250,400],GEO_CLOUD_FIRST=6;
 const geoMX=(lng,z)=>256*2**z*(lng+180)/360;
 const geoMY=(lat,z)=>{const s=Math.sin(Math.max(-85,Math.min(85,lat))*Math.PI/180);return 256*2**z*(0.5-Math.log((1+s)/(1-s))/(4*Math.PI));};
 const geoLng=(x,z)=>x/(256*2**z)*360-180;
@@ -2889,7 +2902,9 @@ function geoCloudMap(host,sites,haps,colorOf){
   const V=state.geoView||(state.geoView={hidden:new Set(),bw:GEO_CLOUD_KM,dots:true,approx:true,view:null});
   if(!V.scale)V.scale='count';
   const key=pts.map(s=>s.h+':'+s.lat.toFixed(3)+','+s.lng.toFixed(3)).sort().join('|');
-  if(V.key!==key){V.key=key;V.view=null;}
+  // new data: with many haplotypes, open on the 6 with most sites so the clouds stay readable
+  if(V.key!==key){V.key=key;V.view=null;V.hidden=new Set();V.auto=false;
+    if(haps.length>GEO_CLOUD_FIRST+2){const n=h=>pts.filter(s=>s.h===h).length,keep=new Set([...haps].sort((a,b)=>n(b)-n(a)||a-b).slice(0,GEO_CLOUD_FIRST));haps.forEach(h=>{if(!keep.has(h))V.hidden.add(h);});V.auto=true;}}
   const W=900,H=520,CELL=5,gw=Math.ceil(W/CELL),gh=Math.ceil(H/CELL);
   const fit=()=>{const lo=pts.map(s=>s.lng),la=pts.map(s=>s.lat),w=Math.min(...lo),e=Math.max(...lo),s=Math.min(...la),n=Math.max(...la);
     let z=10;while(z>1&&(geoMX(e,z)-geoMX(w,z)>W*0.8||geoMY(s,z)-geoMY(n,z)>H*0.8))z--;
@@ -2899,6 +2914,7 @@ function geoCloudMap(host,sites,haps,colorOf){
   host.innerHTML=`<div style="display:flex;flex-direction:column;gap:6px;max-width:${W}px">
     <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center" role="group" aria-label="Haplotypes on the map">${haps.map(chip).join('')}
       <button type="button" class="shrink" data-all="1" style="padding:3px 9px;font-size:12.5px">All</button><button type="button" class="shrink" data-all="0" style="padding:3px 9px;font-size:12.5px">None</button></div>
+    ${V.auto?`<p class="small muted" style="margin:0">${haps.length} haplotypes: showing the ${GEO_CLOUD_FIRST} with the most sites. Use the buttons, or All, to show others.</p>`:''}
     <div style="display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center" class="small">
       <label class="inline shrink" style="display:inline-flex;gap:6px;align-items:center;flex-direction:row">Cloud width <select id="geoBw" style="width:auto">${GEO_CLOUD_OPTS.map(k=>`<option value="${k}"${k===V.bw?' selected':''}>${k} km</option>`).join('')}</select></label>
       <label class="inline shrink" style="display:inline-flex;gap:6px;align-items:center;flex-direction:row">Shading <select id="geoScale" style="width:auto"><option value="count"${V.scale==='count'?' selected':''}>By number of sites</option><option value="own"${V.scale==='own'?' selected':''}>Each haplotype to its own peak</option></select></label>
@@ -2946,8 +2962,8 @@ function geoCloudMap(host,sites,haps,colorOf){
   const redraw=()=>{if(!raf)raf=requestAnimationFrame(draw);};
   draw();
   const toXY=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];};
-  host.querySelectorAll('.geochip').forEach(b=>b.addEventListener('click',()=>{const h=+b.dataset.h;V.hidden.has(h)?V.hidden.delete(h):V.hidden.add(h);geoCloudMap(host,sites,haps,colorOf);}));
-  host.querySelectorAll('[data-all]').forEach(b=>b.addEventListener('click',()=>{V.hidden=b.dataset.all==='1'?new Set():new Set(haps);geoCloudMap(host,sites,haps,colorOf);}));
+  host.querySelectorAll('.geochip').forEach(b=>b.addEventListener('click',()=>{V.auto=false;const h=+b.dataset.h;V.hidden.has(h)?V.hidden.delete(h):V.hidden.add(h);geoCloudMap(host,sites,haps,colorOf);}));
+  host.querySelectorAll('[data-all]').forEach(b=>b.addEventListener('click',()=>{V.auto=false;V.hidden=b.dataset.all==='1'?new Set():new Set(haps);geoCloudMap(host,sites,haps,colorOf);}));
   host.querySelector('#geoBw').addEventListener('change',e=>{V.bw=+e.target.value;geoCloudMap(host,sites,haps,colorOf);});
   host.querySelector('#geoScale').addEventListener('change',e=>{V.scale=e.target.value;geoCloudMap(host,sites,haps,colorOf);});
   host.querySelector('#geoDots').addEventListener('change',e=>{V.dots=e.target.checked;redraw();});
@@ -2990,7 +3006,7 @@ function renderGeo(){
   const P=G.res,nPlacedT=P.placed.filter(r=>tested.has(r.h)).length;
   el.innerHTML=`<div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
     <p class="small">Checked ${G.checked} of ${G.total} iNaturalist ${esc(G.genus)} observations with ITS. <strong>${P.placed.length}</strong> matched a haplotype here (${nPlacedT} a well-defined one); ${P.unmatched.length} matched none; ${P.dup.length} ${P.dup.length===1?'was':'were'} already in the run${P.dup.length?' (counted once)':''}; ${P.skipped.length} could not be used. ${tested.size} haplotype${tested.size===1?' is':'s are'} well defined and in scope (${esc(scopeTxt)})${promoted.length?` (${promoted.map(h=>'H'+h).join(', ')} only once clean iNaturalist reads that fit no other haplotype are counted)`:''}; with the run's own located sequences they have ${sites.length} independent site${sites.length===1?'':'s'}.</p>
-    ${tested.size?`<div class="tablewrap" style="max-height:none"><table><thead><tr><th>Haplotype</th><th class="num">Records</th><th class="num">Independent sites</th><th class="num">Sites with precise coordinates</th><th>Regions</th><th>Records by month</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="small muted">No well-defined haplotype to place.</p>'}
+    ${tested.size?`<div class="tablewrap" style="max-height:none"><table><thead><tr><th>Haplotype</th><th class="num">Records</th><th class="num">Independent sites</th><th class="num">Sites with precise coordinates</th><th>Regions</th><th>Records by month</th></tr></thead><tbody>${rows}</tbody></table></div>`:geoNoneHTML(an,haps,runDef,inScope)}
     ${tested.size?`<div id="geoMap"></div>${tested.size>GEO_COLS.length?'<p class="small muted">Colours repeat after 12 haplotypes.</p>':''}`:''}
     <p class="small muted">Filled points: precise coordinates. Open points: obscured or approximate locations, used in the tests for region and month only. Points are sites, not records: records of one haplotype within ${GEO_SITE_KM} km are one site.</p>
     <h4 style="margin:4px 0 0">Tests: well-defined haplotypes ${esc(scopeTxt)}</h4>
@@ -3003,6 +3019,15 @@ function renderGeo(){
   if(tested.size)geoCloudMap($('#geoMap'),sites,[...tested],colorOf);
   $('#geoCsv').addEventListener('click',()=>download(`its_place_season_${new Date().toISOString().slice(0,10)}.csv`,`# ITS Bin Comparator ${COMPARATOR_BUILD}; iNaturalist observations placed into haplotypes by sequence; sites = same haplotype within ${GEO_SITE_KM} km\n`+csv([['source','id_or_label','haplotype','well_defined','also_fits','name_on_record','lat','lng','precise','region','date','month','url'],...recs.map(r=>[r.src||'',r.id||r.label||'','H'+r.h,tested.has(r.h)?'yes':'no',(r.fits||[]).filter(x=>x!==r.h).map(x=>'H'+x).join(' '),r.taxon||'',r.lat??'',r.lng??'',r.precise?'yes':'no',r.region||'',r.date||'',r.month||'',r.url||''])]),'text/csv'));
 }
+// Why nothing could be mapped: tallies the reasons over haplotypes in scope with 2 or more reads, and notes trimming.
+function geoNoneHTML(an,haps,def,inScope){
+  const multi=haps.filter(h=>inScope(h)&&h.members.length>=2),tally=new Map();
+  multi.forEach(h=>def.get(h.id).why.forEach(w=>{const k=w.replace(/^\d+ clean full-length reads? \(needs \d+\)$/,'fewer than '+GEO_MIN_CLEAN+' clean full-length reads');tally.set(k,(tally.get(k)||0)+1);}));
+  const trimmed=state.seqs.filter(s=>!s.include&&/^Trimmed/.test(s.reason||'')).length,single=haps.filter(h=>inScope(h)&&h.members.length===1).length;
+  return`<div class="small"><p><strong>No well-defined haplotype to map.</strong> In scope: ${haps.filter(inScope).length} haplotypes, ${single} of them a single read${multi.length?`; of the ${multi.length} with 2 or more reads:`:'.'}</p>${tally.size?`<ul>${[...tally.entries()].sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<li>${v}: ${esc(k)}</li>`).join('')}</ul>`:''}${trimmed?`<p class="flag warn">${trimmed} sequences are trimmed out of this run. Trimming at random splits haplotypes into pieces too small to count; include as many sequences as the 400 limit allows (Quick trim: keep only Fair or better first), then run again.</p>`:''}${$('#geoNeedSanger')&&$('#geoNeedSanger').checked?'<p class="muted">“Require a non-Nanopore read” is ticked; unticking it lets haplotypes known only from Nanopore reads count.</p>':''}${state.geo&&$('#geoScope').value!=='all'?'<p class="muted">Setting Test haplotypes to “of every group” widens the scope.</p>':''}</div>`;
+}
+function openMapTab(){const b=$('#resTabs-map');if(!b)return;b.click();const p=$('#panel-map');if(p)p.scrollIntoView({behavior:'smooth',block:'start'});}
+$('#mapCtaBtn').addEventListener('click',openMapTab);
 async function geoRun(){
   const an=state.analysis;if(!an){log('Run the analysis first.','warn');return;}
   const genus=genusForComparison(state.groupA,state.groupB,an);if(!genus){log('Could not tell the genus of this comparison.','warn');return;}
@@ -3019,7 +3044,7 @@ async function geoRun(){
   }catch(e){prog('Failed: '+e.message);log('Place and season: '+e.message,'warn');}
   finally{$('#geoGo').disabled=false;}
 }
-function renderGeoHook(){const b=$('#geoGo');if(b&&!b.dataset.wired){b.dataset.wired='1';b.addEventListener('click',geoRun);$('#geoScope').addEventListener('change',renderGeo);}}
+function renderGeoHook(){const b=$('#geoGo');if(b&&!b.dataset.wired){b.dataset.wired='1';b.addEventListener('click',geoRun);$('#geoScope').addEventListener('change',renderGeo);$('#geoNeedSanger').addEventListener('change',()=>{renderHaps();renderGeo();});}}
 const INDEL_CLS={fixed:'Fixed A–B',withinA:'Varies within A',withinB:'Varies within B',withinAB:'Varies within A and B',partial:'Differs, but not every A and B sequence covers it',other:'Other groups only'};
 function renderHaps(){
   const an=state.analysis;
@@ -3033,7 +3058,7 @@ function renderHaps(){
   const hs=$('#hapShow').value,show=haps.filter(h=>!hs||(hs==='AB'&&(inG(h,A)||inG(h,B)))||(hs==='shared'&&h.groups.length>1));
   const list=(arr,max=4)=>arr.slice(0,max).map(([v,n])=>`${esc(v)}${n>1?` (${n})`:''}`).join(', ')+(arr.length>max?` +${arr.length-max}`:'');
   $('#hapTable').innerHTML=`<thead><tr>${TH('Haplotype','hapId')}${TH('Sequences','hapN',1)}${TH('Groups','hapGroups')}${TH('Names on records','hapTaxa')}${TH('Places','hapPlaces')}${TH('Years','hapYears')}${TH('Nearest other haplotype','hapNearest')}${TH('Well defined','hapDefined')}${TH('Notes','hapNotes')}${TH('Members','hapMembers')}</tr></thead><tbody>`+
-    show.map(h=>`<tr><td><strong>H${h.id}</strong></td><td class="num">${h.members.length}</td><td>${h.groups.map(([g,n])=>`<span class="gdot" style="background:${gColor(g)}"></span>${esc(g)} (${n})`).join('<br>')}</td><td>${list(h.taxa)||'<span class="muted">none</span>'}</td><td>${list(h.places)||'<span class="muted">not recorded</span>'}</td><td>${list(h.years,6)||'<span class="muted">not recorded</span>'}</td><td>${h.nearest?`H${h.nearest.id}: ${h.nearest.d} difference${h.nearest.d===1?'':'s'} (${fmt(h.nearest.pct)}%)`:'<span class="muted">none</span>'}</td><td class="small">${(()=>{const d=def.get(h.id);return d.ok?'<strong>yes</strong>':`no: ${esc(d.why.join('; '))}`;})()}</td><td class="small">${[h.partial.length?`${h.partial.length} partial read${h.partial.length===1?'':'s'}`:'',h.uncertain.length?`${h.uncertain.length} also fit${h.uncertain.length===1?'s':''} ${[...new Set(h.uncertain.flatMap(k=>of[k].fits.filter(x=>x!==h.id)))].map(x=>'H'+x).join(', ')}`:'',h.mixed.length?`${h.mixed.length} with 3+ ambiguity codes`:''].filter(Boolean).join('; ')}</td><td class="small">${h.members.slice(0,12).map(lab).join(', ')}${h.members.length>12?` +${h.members.length-12} more`:''}</td></tr>`).join('')+
+    show.map(h=>`<tr><td><strong>H${h.id}</strong></td><td class="num">${h.members.length}</td><td>${h.groups.map(([g,n])=>`<span class="gdot" style="background:${gColor(g)}"></span>${esc(g)} (${n})`).join('<br>')}</td><td>${list(h.taxa)||'<span class="muted">none</span>'}</td><td>${list(h.places)||'<span class="muted">not recorded</span>'}</td><td>${list(h.years,6)||'<span class="muted">not recorded</span>'}</td><td>${h.nearest?`H${h.nearest.id}: ${h.nearest.d} difference${h.nearest.d===1?'':'s'} (${fmt(h.nearest.pct)}%)`:'<span class="muted">none</span>'}</td><td class="small">${(()=>{const d=def.get(h.id);return d.ok?`<strong>yes</strong>${d.nanoOnly?' <span class="muted">(Nanopore reads only)</span>':''}`:`no: ${esc(d.why.join('; '))}`;})()}</td><td class="small">${[h.partial.length?`${h.partial.length} partial read${h.partial.length===1?'':'s'}`:'',h.uncertain.length?`${h.uncertain.length} also fit${h.uncertain.length===1?'s':''} ${[...new Set(h.uncertain.flatMap(k=>of[k].fits.filter(x=>x!==h.id)))].map(x=>'H'+x).join(', ')}`:'',h.mixed.length?`${h.mixed.length} with 3+ ambiguity codes`:''].filter(Boolean).join('; ')}</td><td class="small">${h.members.slice(0,12).map(lab).join(', ')}${h.members.length>12?` +${h.members.length-12} more`:''}</td></tr>`).join('')+
     (show.length?'':'<tr><td colspan="10" class="muted">No haplotypes in this view.</td></tr>')+'</tbody>';
   const gl=[...new Set(an.items.map(s=>s.group))].sort((a,b)=>(a===A?-2:a===B?-1:0)-(b===A?-2:b===B?-1:0)||(a<b?-1:1));
   $('#hapGroupTable').innerHTML=`<thead><tr><th>Haplotype</th>${gl.map(g=>`<th class="num"><span class="gdot" style="background:${gColor(g)}"></span>${esc(g)}</th>`).join('')}</tr></thead><tbody>`+haps.map(h=>`<tr><td>H${h.id}</td>${gl.map(g=>`<td class="num">${inG(h,g)||''}</td>`).join('')}</tr>`).join('')+'</tbody>';
@@ -3129,7 +3154,7 @@ $('#panel-export').addEventListener('click',e=>{
 });
 $('#printBtn').addEventListener('click',()=>{$('#resTabs button[data-tab=report]').click();setTimeout(()=>window.print(),100);});
 // Update this ID when releasing changes to the comparator. Session format version is separate.
-const COMPARATOR_BUILD='2026-12-05.3';
+const COMPARATOR_BUILD='2026-12-05.4';
 try{const bt=document.getElementById('buildTag');if(bt)bt.textContent=COMPARATOR_BUILD;}catch(e){}
 $('#saveSession').addEventListener('click',()=>{
   const data={version:1,comparatorBuild:COMPARATOR_BUILD,saved:new Date().toISOString(),settings:readSettings(),groupA:state.groupA,groupB:state.groupB,notes:state.notes,cal:state.cal,
@@ -3892,6 +3917,8 @@ const TIPS={
  ITS2:'The second spacer, between 5.8S and the large-subunit gene. Variable, usually a bit less than ITS1.',
  flank:'Outside ITS (bits of the neighboring genes), or on a sequence whose 5.8S was not found.',
  alnCol:'Column number in the multiple alignment, counting gaps.',
+ tabMap:'Where and when each well-defined haplotype has been found: iNaturalist observations placed by sequence, a cloud map with a toggle per haplotype, and tests by region, distance and month.',
+ geoNeedSanger:'When ticked, a haplotype counts as well defined only if at least one of its clean reads is not Nanopore (the rule before build 2026-12-05.4). Off by default: three identical reads that differ from their neighbours by more than homopolymer length are already good evidence.',
  tabHaps:'Sequences collapsed into haplotypes (identical under the counting settings), with names, places and years; and every indel in the alignment, with its length, region and whether it is a homopolymer indel.',
  siteAmb:'How many sequences have an ambiguity code (such as Y or R) at this site. Codes at the same site in several sequences can mean real variation between ITS copies within one genome.',
  gsTypeSpec:'Type specimens of this species (or filed under one of its synonyms) that GBIF lists from herbaria and from published treatments: type status, herbarium and catalogue number, collector and year. The catalogue number opens the GBIF record; where GBIF names the source portal (MyCoPortal, NYBG and others), a second link opens the specimen there. Having a type specimen listed does not mean it has been sequenced.',

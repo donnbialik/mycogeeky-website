@@ -42,7 +42,7 @@ nav.toc li{break-inside:avoid}
 <main>
 <a class="back" href="/investigate/its-bin-comparator/">← Back to the ITS Bin Comparator</a>
 <h1>How the ITS Bin Comparator works</h1>
-<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-05.3</strong>, written 4–5 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
+<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-05.4</strong>, written 4–5 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
 
 <p class="lede">The tool compares two groups of fungal ITS sequences, usually an iNaturalist provisional name and a described species, and reports how far apart they are on ITS, which positions differ consistently, and whether ITS separates the groups in the sequences supplied. It is a transparent calculator with a stated decision rule. It does not delimit species, and it does not replace morphology, a second gene or phylogenetic analysis.</p>
 <p>It also offers descriptive views, none of which changes the verdict: haplotypes and an indel catalogue (§5a), a test of whether haplotypes differ by place or season using iNaturalist sequences placed by sequence (§5b), and a genus picture that describes ITS variation across a genus, including barcode gaps compared over all and over nearby sequences (§8).</p>
@@ -169,15 +169,16 @@ nav.toc li{break-inside:avoid}
 <h3>Variable sites</h3>
 <p>The variable-site table can be sorted and filtered by region, by substitution or indel, and to sites where sequences carry ambiguity codes. Codes at the same site in several sequences are a sign of variation between ITS copies within one genome.</p>
 
-<h2 id="geo">5b. Place and season</h2>
+<h2 id="geo">5b. Place and season (the Haplotype map tab)</h2>
 <p>This is a descriptive test of whether well-defined haplotypes differ by region, by distance, or by month. It does not enter the verdict. It has three phases.</p>
 <h3>Phase 1: well-defined haplotypes</h3>
-<p>A haplotype is tested only when all three conditions hold:</p>
+<p>A haplotype is tested only when both conditions hold:</p>
 <ul>
 <li>It has at least 3 clean reads: full length (5.8S and ITS2 found) with fewer than 3 ambiguity codes.</li>
 <li>It differs from its nearest haplotype by at least one difference under the standard rules (§8): a substitution between definite bases, or an indel that is not a homopolymer indel.</li>
-<li>At least one clean read is not marked as Nanopore, so the difference is not carried by Nanopore error alone.</li>
 </ul>
+<p><strong>Nanopore reads.</strong> Until build 2026-12-05.3 a third condition required at least one clean read not marked as Nanopore. It is now an option (<em>Require a non-Nanopore read</em>), off by default. Three identical reads that differ from every neighbouring haplotype by a substitution or a non-homopolymer indel are unlikely to share a random error, and homopolymer length, Nanopore's systematic error, never counts as the defining difference. Haplotypes known only from Nanopore reads are marked as such in the haplotype table. In a test on 400 iNaturalist sequences of <em>Mycena</em> sp. 'IN10' (83% Nanopore), the old rule removed 12 of the 33 haplotypes with 3 or more reads.</p>
+<p><strong>Trimming.</strong> Random trimming splits haplotypes. In the same <em>Mycena</em> test, trimming at random to 400, 250 and 150 sequences left 10, 2 and 1 well-defined haplotypes under the old rule. When nothing can be mapped, the tool lists why for each haplotype with 2 or more reads and says whether sequences were trimmed out.</p>
 <p>Clean iNaturalist reads placed in phase 2 count toward the minimum, if they fit no other haplotype. The nearest haplotype is sought among the 3 most similar by 8-base words.</p>
 <h3>Phase 2: iNaturalist observations placed by sequence</h3>
 <ul>
@@ -220,6 +221,7 @@ nav.toc li{break-inside:avoid}
 <li><strong>Shading, each to its own peak (option).</strong> Each haplotype is scaled to its own densest point in view, so every range shows equally and colour depth says nothing about how many sites a haplotype has.</li>
 <li>Either way, cells below 3% of full colour are left clear.</li>
 <li><strong>Counting.</strong> Sites are counted, not records, so a much-collected spot does not dominate a cloud.</li>
+<li><strong>Opening view.</strong> With more than 8 haplotypes, the map opens showing the 6 with the most sites; the others are a click away.</li>
 <li><strong>Readout.</strong> Pointing at the map lists the haplotypes present there (at least 10% colour), or the site under the pointer. With shading by number of sites, each is given as about how many of its sites are close by (the summed density, rounded); with each to its own peak, as core (at least 60% of its peak), within (25–60%) or edge (10–25%).</li>
 </ul>
 <h2 id="verdict">6. The verdict</h2>
@@ -425,10 +427,11 @@ nav.toc li{break-inside:avoid}
 <tr><td>2026-12-05.1</td><td>Cloud map: shading by number of sites on one shared scale is now the default, so a well-sampled haplotype looks stronger than one known from a single site. Scaling each haplotype to its own peak remains as an option. Tests are unchanged.</td></tr>
 <tr><td>2026-12-05.2</td><td>The page opens empty; the synthetic example data loads only from the <em>Load example data</em> button (step 1). No change to any calculation.</td></tr>
 <tr><td>2026-12-05.3</td><td>Quick trim: <em>Keep only Fair or better</em> and <em>Trim at random</em> to a chosen size, one click each, with undo. Trim a large set gains a Weak-reference rule and a random-sample cap (now the default; oldest-first remains). The search for identical sequences within a group now has the same 400-sequence limit as a run and shows its progress; before, a large group could run for a very long time.</td></tr>
+<tr><td>2026-12-05.4</td><td>Place and season moves to its own results tab, <em>Haplotype map</em>, with a highlighted button above the results tabs after every run. The requirement for a non-Nanopore read in a well-defined haplotype becomes an option, off by default. When nothing can be mapped, the tool says why. With more than 8 haplotypes the map opens on the 6 with the most sites.</td></tr>
 </tbody></table>
 <p>From build 2026-12-04.2 onward, the verdict's rules (§6) and the evidence-support rules (§7) are as described here; later builds added descriptive views and, in 2026-12-04.6, restored GBIF type-specimen matching, which can raise type coverage and the Reference anchoring check. On the benchmark at default settings, the verdict changed between 2026-12-03.2 and 2026-12-04.1 (wrong calls 25 → 18). It has not changed since.</p>
 
-<script type="application/json" id="methods-constants">{"build":"2026-12-05.3","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9,"geo":{"minClean":3,"minSites":3,"siteKm":1,"fuzzKm":30,"perms":999,"latBand":5,"maxAccM":10000,"cloudKm":150},"gapLocalKm":500,"gapMinPairs":10,"gapMinSpecies":3}</script>
+<script type="application/json" id="methods-constants">{"build":"2026-12-05.4","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9,"geo":{"minClean":3,"minSites":3,"siteKm":1,"fuzzKm":30,"perms":999,"latBand":5,"maxAccM":10000,"cloudKm":150},"gapLocalKm":500,"gapMinPairs":10,"gapMinSpecies":3}</script>
 </main>
 </body>
 </html>

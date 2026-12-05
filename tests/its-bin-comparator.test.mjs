@@ -416,6 +416,26 @@ test('place and season: an iNaturalist sequence is placed into a haplotype by it
   });
 });
 
+// ---------- 2026-12-05.4: Nanopore-only haplotypes ----------
+test('well-defined haplotypes: Nanopore-only haplotypes count by default and are marked; the old rule is an option; the map has its own tab', async () => {
+  const b = FX.fixtures.base, i = b.indexOf('C', 120), t = b.slice(0, i) + 'T' + b.slice(i + 1);
+  const cs = { A: 'A', B: 'B', seqs: [
+    { label: 'a1', group: 'A', raw: b, tech: 'Nanopore' }, { label: 'a2', group: 'A', raw: b, tech: 'Nanopore' }, { label: 'a3', group: 'A', raw: b, tech: 'Nanopore' },
+    { label: 'b1', group: 'B', raw: t, tech: 'Nanopore' }, { label: 'b2', group: 'B', raw: t, tech: 'Nanopore' }, { label: 'b3', group: 'B', raw: t, tech: 'Nanopore' }] };
+  await withPage(cs, {}, async P => {
+    const get = () => JSON.parse(P.ev("(()=>{const an=state.analysis;an._def=null;const H=haplotypes(an).haps;return JSON.stringify([...defineHaps(an,H).values()].map(d=>({ok:d.ok,nano:d.nanoOnly,why:d.why})));})()"));
+    const d1 = get();
+    assert.equal(d1.length, 2);
+    assert.ok(d1.every(d => d.ok && d.nano), JSON.stringify(d1));
+    P.ev("document.getElementById('geoNeedSanger').checked=true");
+    const d2 = get();
+    assert.ok(d2.every(d => !d.ok && d.why.includes('only Nanopore reads')), JSON.stringify(d2));
+    P.ev("document.getElementById('geoNeedSanger').checked=false");
+    assert.ok(P.ev("!!document.getElementById('resTabs-map')&&!!document.querySelector('#panel-map #geoGo')"), 'map tab holds the controls');
+    assert.equal(P.ev("document.getElementById('mapCta').hidden"), false, 'banner shows after a run');
+  });
+});
+
 // ---------- 2026-12-05.3: quick trim ----------
 test('quick trim: Fair or better drops only Weak references; random trim reaches the size, repeats exactly, and keeps type material; haplotype search refuses over 400', async () => {
   const b = FX.fixtures.base, seqs = [];

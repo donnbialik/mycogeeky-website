@@ -416,6 +416,36 @@ test('place and season: an iNaturalist sequence is placed into a haplotype by it
   });
 });
 
+// ---------- 2026-12-05.3: quick trim ----------
+test('quick trim: Fair or better drops only Weak references; random trim reaches the size, repeats exactly, and keeps type material; haplotype search refuses over 400', async () => {
+  const b = FX.fixtures.base, seqs = [];
+  for (let i = 0; i < 30; i++) seqs.push({ label: 'a' + i, group: 'A', raw: b });
+  for (let i = 0; i < 6; i++) seqs.push({ label: 'b' + i, group: 'B', raw: FX.fixtures.ts1 });
+  await withPage({ A: 'A', B: 'B', seqs }, {}, async P => {
+    const levels = JSON.parse(P.ev("JSON.stringify(state.seqs.map(s=>refStrength(s).level))"));
+    const weak = levels.filter(l => l === 'weak').length;
+    const nRef = P.ev("planTrim({...QT_OFF,trimRef:true}).drop.length");
+    assert.equal(nRef, weak, 'drops exactly the Weak ones');
+    assert.ok(JSON.parse(P.ev("JSON.stringify(planTrim({...QT_OFF,trimRef:true}).drop.every(d=>refStrength(d.s).level==='weak'))")));
+    P.ev("state.seqs[0].meta.gbStatus='type'");
+    const r1 = JSON.parse(P.ev("JSON.stringify(planTrim({...QT_OFF,trimOld:true,trimCapHow:'random',trimMax:'12'}).drop.map(d=>d.s.label))"));
+    const r2 = JSON.parse(P.ev("JSON.stringify(planTrim({...QT_OFF,trimOld:true,trimCapHow:'random',trimMax:'12'}).drop.map(d=>d.s.label))"));
+    assert.equal(r1.length, 36 - 12, 'reaches the size');
+    assert.deepEqual(r1, r2, 'repeatable');
+    assert.ok(!r1.includes('a0'), 'type material kept');
+    assert.ok(r1.filter(l => l.startsWith('a')).length > r1.filter(l => l.startsWith('b')).length, 'largest group trimmed first');
+    const n = P.ev("quickTrim('cap',12)");
+    assert.equal(n, 24); assert.equal(P.ev('state.seqs.filter(s=>s.include).length'), 12);
+    P.ev("document.getElementById('qtUndo').click()");
+    assert.equal(P.ev('state.seqs.filter(s=>s.include).length'), 36, 'undo');
+    // haplotype search size limit
+    P.ev(`for(let i=0;i<401;i++)addSeq({raw:${JSON.stringify(b)},label:'h'+i,group:'Big',source:'Manual',meta:{}})`);
+    const r = await P.ev("hapRun('Big','core',true,false)");
+    assert.equal(r, null);
+    assert.match(P.ev("document.getElementById('hapResult').textContent"), /limit is 400/);
+  });
+});
+
 // ---------- 2026-12-05.2: example data only on request ----------
 test('the page opens empty; Load example data adds the synthetic groups, runs them, and Clear examples keeps real sequences', async () => {
   const html = readFileSync(PAGE, 'utf8');

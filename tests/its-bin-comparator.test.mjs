@@ -308,6 +308,7 @@ test('methods page states the same build, scores, anchors, defaults and portrait
   assert.equal(+html.match(/const HAP_MIN_COVER=([\d.]+)/)[1], K.hapMinCover, 'haplotype coverage');
   const gm = html.match(/const GEO_MIN_CLEAN=(\d+),GEO_MIN_SITES=(\d+),GEO_SITE_KM=(\d+),GEO_FUZZ_KM=(\d+),GEO_PERMS=(\d+),GEO_LATBAND=(\d+),GEO_MAX_ACC_M=(\d+)/).slice(1).map(Number);
   assert.deepEqual(gm, [K.geo.minClean, K.geo.minSites, K.geo.siteKm, K.geo.fuzzKm, K.geo.perms, K.geo.latBand, K.geo.maxAccM], 'place and season settings');
+  assert.equal(+html.match(/const GEO_CLOUD_KM=(\d+)/)[1], K.geo.cloudKm, 'cloud width');
   assert.deepEqual(html.match(/const GAP_LOCAL_KM=(\d+),GAP_MIN_PAIRS=(\d+),GAP_MIN_SPECIES=(\d+)/).slice(1).map(Number), [K.gapLocalKm, K.gapMinPairs, K.gapMinSpecies], 'gap and geography settings');
   assert.match(html, /href="\/investigate\/its-bin-comparator\/methods\/"/, 'tool links to the methods page');
 });
@@ -412,6 +413,24 @@ test('place and season: an iNaturalist sequence is placed into a haplotype by it
     assert.equal(r.res.dup.length, 1);
     assert.equal(r.res.skipped.length, 1);
     assert.deepEqual(r.def, [true, true]);
+  });
+});
+
+// ---------- 2026-12-04.7: haplotype cloud map ----------
+test('cloud map: map projection round-trips; each cloud peaks at 1 on its densest site, fades with distance, and approximate sites spread wider', async () => {
+  await withPage({ A: 'x', B: 'y', seqs: [{ label: 'a', group: 'x', raw: FX.fixtures.base }, { label: 'b', group: 'y', raw: FX.fixtures.ts1 }] }, {}, async P => {
+    const r = JSON.parse(P.ev(`(()=>{const z=6,rt=[geoLng(geoMX(-81.5,z),z),geoLat(geoMY(41.1,z),z)];
+      const cell=(lat,lng)=>({lat,lng,cos:Math.cos(lat*Math.PI/180)});
+      const cells=[cell(41,-81),cell(41,-81.9),cell(41,-84),cell(41,-90),cell(44,-81)];
+      const g1=[...geoCloudGrid([{lat:41,lng:-81,precise:true},{lat:41,lng:-81.02,precise:true}],cells,100)];
+      const gp=[...geoCloudGrid([{lat:41,lng:-81,precise:true}],cells,50)],ga=[...geoCloudGrid([{lat:41,lng:-81,precise:false}],cells,50)];
+      return JSON.stringify({rt,g1,gp,ga,empty:[...geoCloudGrid([],cells,100)]});})()`));
+    assert.ok(Math.abs(r.rt[0] + 81.5) < 1e-9 && Math.abs(r.rt[1] - 41.1) < 1e-9, JSON.stringify(r.rt));
+    assert.equal(Math.max(...r.g1), 1, 'scaled to its own peak');
+    assert.ok(r.g1[0] > r.g1[1] && r.g1[1] > r.g1[2], 'fades with distance');
+    assert.equal(r.g1[3], 0, 'nothing beyond three widths');
+    assert.ok(r.ga[1] > r.gp[1], 'approximate site spreads wider');
+    assert.ok(r.empty.every(v => v === 0));
   });
 });
 

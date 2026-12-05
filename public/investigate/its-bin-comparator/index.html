@@ -2844,7 +2844,7 @@ function geoTests(sites,hapDist0,tested){
       res.push({name:'Haplotype by month',ok:true,stat:o,statName:'χ²',p:permP(o,lab,L=>chiStat(L,cat),rnd,band),nSites:u.ss.length,nHaps:u.haps.length,detail:`two-month bins; labels shuffled only within ${GEO_LATBAND}° latitude bands, so a north–south difference is not read as a seasonal one`});}}
   return res;
 }
-// ---------- place and season: haplotype cloud map (build 2026-12-04.7) ----------
+// ---------- place and season: haplotype cloud map (build 2026-12-04.7; shading by number of sites 2026-12-05.1) ----------
 const GEO_CLOUD_KM=150,GEO_CLOUD_OPTS=[50,100,150,250,400];
 const geoMX=(lng,z)=>256*2**z*(lng+180)/360;
 const geoMY=(lat,z)=>{const s=Math.sin(Math.max(-85,Math.min(85,lat))*Math.PI/180);return 256*2**z*(0.5-Math.log((1+s)/(1-s))/(4*Math.PI));};
@@ -2852,20 +2852,26 @@ const geoLng=(x,z)=>x/(256*2**z)*360-180;
 const geoLat=(y,z)=>{const n=Math.PI-2*Math.PI*y/(256*2**z);return 180/Math.PI*Math.atan(Math.sinh(n));};
 const hexRGB=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');if(!m)return[128,128,128];const v=parseInt(m[1],16);return[v>>16&255,v>>8&255,v&255];};
 // Density of one haplotype's sites on a grid of cell centres: a Gaussian of width bw km round each site
-// (widened by the coordinate fuzz for approximate sites), scaled so the haplotype's own peak is 1.
-function geoCloudGrid(pts,cells,bw){
+// (widened by the coordinate fuzz for approximate sites). raw: the plain sum, in which each site adds up to 1;
+// otherwise scaled so the haplotype's own peak is 1.
+function geoCloudGrid(pts,cells,bw,raw){
   const out=new Float32Array(cells.length);if(!pts.length)return out;
   for(const s of pts){const h=s.precise?bw:Math.sqrt(bw*bw+GEO_FUZZ_KM*GEO_FUZZ_KM),k=-1/(2*h*h),lim=9*h*h,cl=Math.cos(s.lat*Math.PI/180);
     for(let i=0;i<cells.length;i++){const c=cells[i],dy=(c.lat-s.lat)*110.57;if(dy*dy>lim)continue;const dx=(c.lng-s.lng)*111.32*(cl+c.cos)/2,d2=dx*dx+dy*dy;if(d2<lim)out[i]+=Math.exp(d2*k);}}
+  if(raw)return out;
   let mx=0;for(const v of out)if(v>mx)mx=v;if(mx>0)for(let i=0;i<out.length;i++)out[i]/=mx;
   return out;
 }
+// Shared reference for shading by number of sites: the highest summed density any haplotype reaches at one of its own
+// sites. It does not depend on the view or on which haplotypes are shown, so toggling or panning never rescales.
+function geoCloudRef(groups,bw){let mx=0;for(const g of groups){if(!g.length)continue;const cells=g.map(s=>({lat:s.lat,lng:s.lng,cos:Math.cos(s.lat*Math.PI/180)}));for(const v of geoCloudGrid(g,cells,bw,true))if(v>mx)mx=v;}return mx||1;}
 const geoTileCache=new Map();
 function geoCloudMap(host,sites,haps,colorOf){
   if(!host)return;
   const pts=sites.filter(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lng));
   if(!pts.length){host.innerHTML='<p class="small muted">No site has coordinates, so there is nothing to map.</p>';return;}
   const V=state.geoView||(state.geoView={hidden:new Set(),bw:GEO_CLOUD_KM,dots:true,approx:true,view:null});
+  if(!V.scale)V.scale='count';
   const key=pts.map(s=>s.h+':'+s.lat.toFixed(3)+','+s.lng.toFixed(3)).sort().join('|');
   if(V.key!==key){V.key=key;V.view=null;}
   const W=900,H=520,CELL=5,gw=Math.ceil(W/CELL),gh=Math.ceil(H/CELL);
@@ -2879,6 +2885,7 @@ function geoCloudMap(host,sites,haps,colorOf){
       <button type="button" class="shrink" data-all="1" style="padding:3px 9px;font-size:12.5px">All</button><button type="button" class="shrink" data-all="0" style="padding:3px 9px;font-size:12.5px">None</button></div>
     <div style="display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center" class="small">
       <label class="inline shrink" style="display:inline-flex;gap:6px;align-items:center;flex-direction:row">Cloud width <select id="geoBw" style="width:auto">${GEO_CLOUD_OPTS.map(k=>`<option value="${k}"${k===V.bw?' selected':''}>${k} km</option>`).join('')}</select></label>
+      <label class="inline shrink" style="display:inline-flex;gap:6px;align-items:center;flex-direction:row">Shading <select id="geoScale" style="width:auto"><option value="count"${V.scale==='count'?' selected':''}>By number of sites</option><option value="own"${V.scale==='own'?' selected':''}>Each haplotype to its own peak</option></select></label>
       <label class="inline shrink"><input type="checkbox" id="geoDots"${V.dots?' checked':''}> Show sites</label>
       <label class="inline shrink"><input type="checkbox" id="geoApprox"${V.approx?' checked':''}> Include approximate locations</label></div>
     <div style="position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface-2)">
@@ -2888,15 +2895,19 @@ function geoCloudMap(host,sites,haps,colorOf){
         <button type="button" class="shrink" data-zoom="-1" aria-label="Zoom out" title="Zoom out" style="width:30px;padding:2px 0">−</button>
         <button type="button" class="shrink" data-zoom="0" aria-label="Fit all sites" title="Fit all sites" style="width:30px;padding:2px 0">⟲</button></div></div>
     <p class="small" id="geoHover" style="min-height:1.4em;margin:0"><span class="muted">Point at the map to see which haplotypes are found there. Drag to move; use + and − to zoom.</span></p>
-    <p class="small muted" style="margin:0">Each cloud is a smoothed picture of where one haplotype's sites are: a ${V.bw} km-wide blur round every site, scaled so each haplotype's densest point is fully coloured. A faint, wide cloud means few or scattered sites, not a weak haplotype; read site counts from the table. Sites, not records, are counted, so a much-collected spot does not dominate. Approximate locations get a wider blur (plus ${GEO_FUZZ_KM} km). Where clouds overlap, the haplotypes have been found in the same area. The clouds are a description only; the tests below are run on the sites. Basemap © Esri and its data providers.</p></div>`;
+    <p class="small muted" style="margin:0">Each cloud is a smoothed picture of where one haplotype's sites are: a ${V.bw} km-wide blur round every site. ${V.scale==='count'?'Shading is by number of sites: the deeper the colour, the more sites of that haplotype lie close together, on one scale for every haplotype, so a well-sampled haplotype looks stronger than one known from a single site. The scale is a square root, so a lone site still shows.':'Each haplotype is scaled to its own densest point, so every range shows equally; colour depth does not show how many sites a haplotype has, so read site counts from the table.'} Sites, not records, are counted, so a much-collected spot does not dominate. Approximate locations get a wider blur (plus ${GEO_FUZZ_KM} km). Where clouds overlap, the haplotypes have been found in the same area. The clouds are a description only; the tests below are run on the sites. Basemap © Esri and its data providers.</p></div>`;
   const cv=host.querySelector('#geoCanvas'),ctx=cv.getContext('2d');
   const dark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches;};
-  let grids=null,gridKey='',raf=0;
+  let raws=null,peaks=null,ref=1,gridKey='',raf=0;
   const origin=()=>({ox:V.view.cx-W/2,oy:V.view.cy-H/2,z:V.view.z});
   const visible=()=>haps.filter(h=>!V.hidden.has(h));
   const build=()=>{const {ox,oy,z}=origin(),k=[ox.toFixed(1),oy.toFixed(1),z,V.bw,V.approx].join();if(k===gridKey)return;gridKey=k;
     const cells=new Array(gw*gh);for(let j=0;j<gh;j++){const lat=geoLat(oy+(j+.5)*CELL,z),c=Math.cos(lat*Math.PI/180);for(let i=0;i<gw;i++)cells[j*gw+i]={lat,lng:geoLng(ox+(i+.5)*CELL,z),cos:c};}
-    grids=new Map(haps.map(h=>[h,geoCloudGrid(pts.filter(s=>s.h===h&&(V.approx||s.precise)),cells,V.bw)]));};
+    const use=h=>pts.filter(s=>s.h===h&&(V.approx||s.precise));
+    raws=new Map(haps.map(h=>[h,geoCloudGrid(use(h),cells,V.bw,true)]));ref=geoCloudRef(haps.map(use),V.bw);
+    peaks=new Map(haps.map(h=>{let m=0;for(const v of raws.get(h))if(v>m)m=v;return[h,m||1];}));};
+  // displayed strength, 0 to 1
+  const shade=(h,i)=>{const r=raws.get(h)[i];return V.scale==='own'?r/peaks.get(h):Math.min(1,Math.sqrt(r/ref));};
   const small=document.createElement('canvas');small.width=gw;small.height=gh;const sctx=small.getContext('2d');
   const draw=()=>{raf=0;const {ox,oy,z}=origin(),n=2**z;
     ctx.clearRect(0,0,W,H);ctx.fillStyle=dark()?'#1b1f22':'#e9ecea';ctx.fillRect(0,0,W,H);
@@ -2908,8 +2919,8 @@ function geoCloudMap(host,sites,haps,colorOf){
     build();
     const order=visible().sort((a,b)=>pts.filter(s=>s.h===b).length-pts.filter(s=>s.h===a).length);
     ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-    for(const h of order){const g=grids.get(h),[r,gg,b]=hexRGB(colorOf(h)),img=sctx.createImageData(gw,gh);
-      for(let i=0;i<g.length;i++){const v=g[i];if(v<0.03)continue;const o=i*4;img.data[o]=r;img.data[o+1]=gg;img.data[o+2]=b;img.data[o+3]=Math.round(255*Math.min(1,0.12+0.7*Math.pow(v,0.75)));}
+    for(const h of order){const n=gw*gh,[r,gg,b]=hexRGB(colorOf(h)),img=sctx.createImageData(gw,gh);
+      for(let i=0;i<n;i++){const v=shade(h,i);if(v<0.03)continue;const o=i*4;img.data[o]=r;img.data[o+1]=gg;img.data[o+2]=b;img.data[o+3]=Math.round(255*Math.min(1,0.12+0.7*Math.pow(v,0.75)));}
       sctx.putImageData(img,0,0);ctx.globalAlpha=0.8;ctx.drawImage(small,0,0,gw*CELL,gh*CELL);}
     ctx.restore();
     if(V.dots){const vis=new Set(order);for(const s of pts){if(!vis.has(s.h))continue;const x=geoMX(s.lng,z)-ox,y=geoMY(s.lat,z)-oy;if(x<-8||y<-8||x>W+8||y>H+8)continue;
@@ -2922,6 +2933,7 @@ function geoCloudMap(host,sites,haps,colorOf){
   host.querySelectorAll('.geochip').forEach(b=>b.addEventListener('click',()=>{const h=+b.dataset.h;V.hidden.has(h)?V.hidden.delete(h):V.hidden.add(h);geoCloudMap(host,sites,haps,colorOf);}));
   host.querySelectorAll('[data-all]').forEach(b=>b.addEventListener('click',()=>{V.hidden=b.dataset.all==='1'?new Set():new Set(haps);geoCloudMap(host,sites,haps,colorOf);}));
   host.querySelector('#geoBw').addEventListener('change',e=>{V.bw=+e.target.value;geoCloudMap(host,sites,haps,colorOf);});
+  host.querySelector('#geoScale').addEventListener('change',e=>{V.scale=e.target.value;geoCloudMap(host,sites,haps,colorOf);});
   host.querySelector('#geoDots').addEventListener('change',e=>{V.dots=e.target.checked;redraw();});
   host.querySelector('#geoApprox').addEventListener('change',e=>{V.approx=e.target.checked;redraw();});
   host.querySelectorAll('[data-zoom]').forEach(b=>b.addEventListener('click',()=>{const d=+b.dataset.zoom;
@@ -2932,11 +2944,11 @@ function geoCloudMap(host,sites,haps,colorOf){
   const hov=host.querySelector('#geoHover');
   cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();
     if(drag){V.view.cx=drag.cx-(e.clientX-drag.x)*W/r.width;V.view.cy=drag.cy-(e.clientY-drag.y)*H/r.height;redraw();return;}
-    const [x,y]=toXY(e),{ox,oy,z}=origin();if(!grids)return;const i=Math.min(gw-1,Math.floor(x/CELL)),j=Math.min(gh-1,Math.floor(y/CELL)),lat=geoLat(oy+y,z),lng=geoLng(ox+x,z);
-    const here=visible().map(h=>[h,grids.get(h)[j*gw+i]]).filter(([,v])=>v>=0.1).sort((a,b)=>b[1]-a[1]);
-    const word=v=>v>=0.6?'core':v>=0.25?'within':'edge';
+    const [x,y]=toXY(e),{ox,oy,z}=origin();if(!raws)return;const i=Math.min(gw-1,Math.floor(x/CELL)),j=Math.min(gh-1,Math.floor(y/CELL)),lat=geoLat(oy+y,z),lng=geoLng(ox+x,z);
+    const ci=j*gw+i,here=visible().map(h=>[h,shade(h,ci),raws.get(h)[ci]]).filter(([,v])=>v>=0.1).sort((a,b)=>b[1]-a[1]);
+    const word=(v,r)=>V.scale==='own'?(v>=0.6?'core':v>=0.25?'within':'edge'):r>=1.5?`about ${Math.round(r)} sites close by`:r>=0.5?'1 site close by':'edge';
     const near=V.dots?pts.filter(s=>!V.hidden.has(s.h)&&Math.hypot(geoMX(s.lng,z)-ox-x,geoMY(s.lat,z)-oy-y)<7):[];
-    hov.innerHTML=`<span class="muted">${Math.abs(lat).toFixed(1)}°${lat>=0?'N':'S'} ${Math.abs(lng).toFixed(1)}°${lng>=0?'E':'W'}:</span> `+(near.length?near.map(s=>`<strong>H${s.h}</strong> site${s.region?' · '+esc(s.region):''}${s.precise?'':' · approximate'} · ${s.n} record${s.n===1?'':'s'}`).join('; '):here.length?here.map(([h,v])=>`<span class="gdot" style="background:${colorOf(h)}"></span>H${h} <span class="muted">(${word(v)})</span>`).join(' &nbsp;'):'<span class="muted">no selected haplotype nearby</span>');});
+    hov.innerHTML=`<span class="muted">${Math.abs(lat).toFixed(1)}°${lat>=0?'N':'S'} ${Math.abs(lng).toFixed(1)}°${lng>=0?'E':'W'}:</span> `+(near.length?near.map(s=>`<strong>H${s.h}</strong> site${s.region?' · '+esc(s.region):''}${s.precise?'':' · approximate'} · ${s.n} record${s.n===1?'':'s'}`).join('; '):here.length?here.map(([h,v,r])=>`<span class="gdot" style="background:${colorOf(h)}"></span>H${h} <span class="muted">(${word(v,r)})</span>`).join(' &nbsp;'):'<span class="muted">no selected haplotype nearby</span>');});
   cv.addEventListener('pointerleave',()=>{if(!drag)hov.innerHTML='<span class="muted">Point at the map to see which haplotypes are found there. Drag to move; use + and − to zoom.</span>';});
 }
 const GEO_COLS=['#1D6B55','#C3362B','#2C66C4','#C98A00','#7A5BA8','#6E8F1F','#B0407A','#2E9AB5','#8A5A2B','#E0702A','#3B3F8C','#5FA37A'];
@@ -3101,7 +3113,7 @@ $('#panel-export').addEventListener('click',e=>{
 });
 $('#printBtn').addEventListener('click',()=>{$('#resTabs button[data-tab=report]').click();setTimeout(()=>window.print(),100);});
 // Update this ID when releasing changes to the comparator. Session format version is separate.
-const COMPARATOR_BUILD='2026-12-04.7';
+const COMPARATOR_BUILD='2026-12-05.1';
 try{const bt=document.getElementById('buildTag');if(bt)bt.textContent=COMPARATOR_BUILD;}catch(e){}
 $('#saveSession').addEventListener('click',()=>{
   const data={version:1,comparatorBuild:COMPARATOR_BUILD,saved:new Date().toISOString(),settings:readSettings(),groupA:state.groupA,groupB:state.groupB,notes:state.notes,cal:state.cal,

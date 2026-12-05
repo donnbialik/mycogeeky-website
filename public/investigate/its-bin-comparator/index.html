@@ -86,6 +86,7 @@ button.theme{font-size:12px}
 aside,main{display:flex;flex-direction:column;gap:16px;min-width:0}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between}
+#quickTrim>*{flex:0 0 auto;width:auto}#quickTrim>#qtMsg{flex:1 1 220px}#quickTrim label{margin:0}
 
 label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
 label.inline{flex-direction:row;align-items:center;gap:7px;color:var(--ink)}
@@ -427,6 +428,15 @@ details.trim>summary h3{display:inline;margin:0}
     </div>
     <div class="tablewrap"><table id="seqTable"></table></div>
     <p class="hint">Edit a group name to move a sequence. Untick to exclude it and note why. Region lengths come from conserved 5.8S and flanking SSU/LSU motifs and are approximate.</p>
+    <div class="row" id="quickTrim" hidden style="align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap">
+      <span class="small"><b>Quick trim:</b></span>
+      <button type="button" class="shrink" id="qtRef" data-tip="qtRef">Keep only Fair or better</button>
+      <span class="small muted">or</span>
+      <label class="inline shrink" style="flex-direction:row;align-items:center;gap:6px">keep at most <input type="number" id="qtN" value="150" min="2" max="400" step="1" style="width:80px"></label>
+      <button type="button" class="shrink" id="qtCap" data-tip="qtCap">Trim at random</button>
+      <button type="button" class="shrink ghost" id="qtUndo">Undo</button>
+      <span class="small" id="qtMsg"></span>
+    </div>
     <details class="trim" id="trimBox">
       <summary><h3>Trim a large set</h3><span class="small muted" id="trimCount"></span></summary>
       <p class="hint">One run can include up to 400 sequences; more than 150 takes longer. Choose what to drop. Sequences are excluded, not deleted, each with a note saying why, and <b>Undo last trim</b> puts them back.</p>
@@ -436,6 +446,7 @@ details.trim>summary h3{display:inline;margin:0}
         <label class="inline shrink"><input type="checkbox" id="trimKeepTypes" checked> Never drop type material or picked A/B sequences</label>
       </div>
       <div class="trimrules">
+        <label class="inline"><input type="checkbox" id="trimRef"> Weak references (keeps Strong, Good and Fair; see the Reference column)</label>
         <label class="inline"><input type="checkbox" id="trimQC" checked> QC problems: 5.8S not found, or more than 1% N</label>
         <label class="inline"><input type="checkbox" id="trimPartial" checked> Partial reads: ITS1 or ITS2 not complete</label>
         <label class="inline"><input type="checkbox" id="trimLen"> Short (under 350 bp), or long (over 1,500 bp) with no ITS found <span class="small muted">(long records whose ITS was found are kept)</span></label>
@@ -443,7 +454,7 @@ details.trim>summary h3{display:inline;margin:0}
         <label class="inline"><input type="checkbox" id="trimDup" checked> Identical copies beyond <input type="number" id="trimDupN" value="2" min="1" max="50" style="width:60px"> per haplotype in a group (keeps type, vouchered, Sanger and newest first)</label>
         <label class="inline"><input type="checkbox" id="trimPlaceOn"> Places not matching <input type="text" id="trimPlace" placeholder="e.g. Ohio; Michigan; Ontario" style="width:240px"> <span class="small muted">(sequences with no place are kept)</span></label>
         <label class="inline"><input type="checkbox" id="trimTechOn"> Sequencing technology other than <select id="trimTech"></select></label>
-        <label class="inline"><input type="checkbox" id="trimOld" checked> Then the oldest observations until the limit is reached, taken from the largest groups first <span class="small muted">(undated sequences are kept)</span></label>
+        <label class="inline"><input type="checkbox" id="trimOld" checked> Then drop <select id="trimCapHow" style="width:auto"><option value="random" selected>a random sample</option><option value="oldest">the oldest observations</option></select> until the limit is reached, taken from the largest groups first <span class="small muted">(the random sample is repeatable: the same set each time; with oldest, undated sequences are kept)</span></label>
       </div>
       <div class="row">
         <button type="button" class="shrink" id="trimPreview">Preview</button>
@@ -1696,7 +1707,7 @@ async function findHaplotypes(g,strict){
     if(!al){al=align(a.work,b.work);alnCache.set(k1,al);}
     const r=compareAln(al.a,al.b,A,B,opt);
     same[i][j]=same[j][i]=r.d===0&&r.L>=0.9*Math.min(a.work.length,b.work.length);
-    if(++k%20===0){$('#runInfo').textContent=`Checking ${g} for identical sequences…`;await sleep(0);}
+    if(++k%20===0){$('#runInfo').textContent=`Checking ${g} for identical sequences… ${Math.round(100*k/(n*(n-1)/2))}% of ${(n*(n-1)/2).toLocaleString()} pairs`;await sleep(0);}
   }
   const order=items.map((s,i)=>i).sort((x,y)=>items[y].work.length-items[x].work.length),clusters=[];
   for(const i of order){const c=clusters.find(c=>c.every(j=>same[i][j]));if(c)c.push(i);else clusters.push([i]);}
@@ -1704,6 +1715,11 @@ async function findHaplotypes(g,strict){
   return{items,clusters:clusters.map(c=>c.map(i=>items[i]))};
 }
 async function hapRun(g,mode,strict,run=true){
+  // same size limit as a run: every pair is aligned, so 484 sequences would mean about 117,000 alignments
+  const nIn=state.seqs.filter(s=>s.include&&(s.hapBase||s.group)===g).length;
+  if(nIn>MAX_RUN){
+    $('#hapResult').innerHTML=`<p class="flag bad">${esc(g)} has ${nIn} included sequences. Finding identical sequences compares every pair, so the limit is ${MAX_RUN}, as for a run. Use <b>Quick trim</b> above (keep only Fair or better, or trim at random) or <b>Trim a large set</b>, then try again.</p>`;
+    log(`Haplotypes: ${g} has ${nIn} sequences, over the ${MAX_RUN} limit. Trim first.`,'bad');renderTrimCount();openTrim();return null;}
   const {items,clusters}=await findHaplotypes(g,strict);
   if(items.length<2){$('#hapResult').innerHTML=`<p class="muted">${esc(g)} needs at least two included sequences.</p>`;return null;}
   // restore any previous split of this group
@@ -3113,7 +3129,7 @@ $('#panel-export').addEventListener('click',e=>{
 });
 $('#printBtn').addEventListener('click',()=>{$('#resTabs button[data-tab=report]').click();setTimeout(()=>window.print(),100);});
 // Update this ID when releasing changes to the comparator. Session format version is separate.
-const COMPARATOR_BUILD='2026-12-05.2';
+const COMPARATOR_BUILD='2026-12-05.3';
 try{const bt=document.getElementById('buildTag');if(bt)bt.textContent=COMPARATOR_BUILD;}catch(e){}
 $('#saveSession').addEventListener('click',()=>{
   const data={version:1,comparatorBuild:COMPARATOR_BUILD,saved:new Date().toISOString(),settings:readSettings(),groupA:state.groupA,groupB:state.groupB,notes:state.notes,cal:state.cal,
@@ -3204,6 +3220,7 @@ function renderTrimCount(){
   el.textContent=`${inc} sequence${inc===1?'':'s'} included${inc>MAX_RUN?` · over the ${MAX_RUN} limit for one run`:inc>LARGE_RUN?' · over 150: a run will take longer':''}`;
   el.className=inc>MAX_RUN?'small flag bad':'small muted';
   if(inc>MAX_RUN&&$('#trimBox'))$('#trimBox').open=true;
+  const qb=$('#quickTrim');if(qb){const undo=state.seqs.some(s=>s.trimTag);qb.hidden=!(inc>LARGE_RUN||undo);$('#qtUndo').disabled=!undo;}
   const g=$('#trimGroup'),cur=g.value;g.innerHTML='<option value="">All groups</option>'+groups().map(x=>`<option${x===cur?' selected':''}>${esc(x)}</option>`).join('');
   const t=$('#trimTech'),ct=t.value;t.innerHTML=techs().map(x=>`<option${x===ct?' selected':''}>${esc(x)}</option>`).join('');
   $('#trimUndo').disabled=!state.seqs.some(s=>s.trimTag);
@@ -3211,34 +3228,41 @@ function renderTrimCount(){
 const sDate=s=>/^\d{4}/.test(s.meta.date||'')?s.meta.date:'';
 const isTypeSeq=s=>s.meta.gbStatus==='type';
 function keepRank(s){return(isTypeSeq(s)?8:0)+((s.meta.vouchers||[]).length?4:0)+(s.tech==='Sanger'?2:0);}
-function planTrim(){
-  const scope=$('#trimGroup').value,max=Math.max(2,Math.min(MAX_RUN,+$('#trimMax').value||150)),protect=$('#trimKeepTypes').checked;
+// o: optional settings that override the form (used by Quick trim), keyed by control id.
+const TRIM_SEED=20261205;
+function planTrim(o){
+  const O=o||{},tv=(id,k)=>id in O?O[id]:($('#'+id)||{})[k];
+  const scope=tv('trimGroup','value'),max=Math.max(2,Math.min(MAX_RUN,+tv('trimMax','value')||150)),protect=tv('trimKeepTypes','checked');
   const inScope=s=>s.include&&(!scope||s.group===scope);
   const cand=state.seqs.filter(inScope);const drop=new Map();
   const can=s=>!drop.has(s.id)&&!(protect&&(isTypeSeq(s)||s.pick));
   const mark=(s,why)=>{if(can(s))drop.set(s.id,{s,why});};
   const r=s=>s.regions||{};
-  if($('#trimQC').checked)cand.forEach(s=>{if(r(s).s58Start==null||r(s).its2Start==null)mark(s,'QC: 5.8S not found');else if(s.qc.npct>1)mark(s,`QC: ${s.qc.npct.toFixed(1)}% N`);});
-  if($('#trimPartial').checked)cand.forEach(s=>{if(r(s).its1Start==null||r(s).its2End==null)mark(s,`partial read: ${r(s).its1Start==null?'start of ITS1':'end of ITS2'} missing`);});
-  if($('#trimLen').checked)cand.forEach(s=>{if(s.qc.len<350)mark(s,'short (under 350 bp)');else if(s.qc.len>1500&&(s.regions.s58Start==null||s.regions.its2Start==null))mark(s,'long (over 1,500 bp), ITS not found');});
-  if($('#trimAmb').checked)cand.forEach(s=>{if(s.qc.amb>=3)mark(s,`${s.qc.amb} ambiguity codes`);});
-  if($('#trimPlaceOn').checked){const terms=$('#trimPlace').value.split(/[;\n]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+  if(tv('trimRef','checked'))cand.forEach(s=>{if(refStrength(s).level==='weak')mark(s,'Weak reference');});
+  if(tv('trimQC','checked'))cand.forEach(s=>{if(r(s).s58Start==null||r(s).its2Start==null)mark(s,'QC: 5.8S not found');else if(s.qc.npct>1)mark(s,`QC: ${s.qc.npct.toFixed(1)}% N`);});
+  if(tv('trimPartial','checked'))cand.forEach(s=>{if(r(s).its1Start==null||r(s).its2End==null)mark(s,`partial read: ${r(s).its1Start==null?'start of ITS1':'end of ITS2'} missing`);});
+  if(tv('trimLen','checked'))cand.forEach(s=>{if(s.qc.len<350)mark(s,'short (under 350 bp)');else if(s.qc.len>1500&&(s.regions.s58Start==null||s.regions.its2Start==null))mark(s,'long (over 1,500 bp), ITS not found');});
+  if(tv('trimAmb','checked'))cand.forEach(s=>{if(s.qc.amb>=3)mark(s,`${s.qc.amb} ambiguity codes`);});
+  if(tv('trimPlaceOn','checked')){const terms=tv('trimPlace','value').split(/[;\n]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
     if(terms.length)cand.forEach(s=>{const p=(s.meta.place||'').toLowerCase();if(p&&!terms.some(t=>p.includes(t)))mark(s,`place: ${s.meta.place}`);});}
-  if($('#trimTechOn').checked){const keep=$('#trimTech').value;cand.forEach(s=>{if(s.tech!==keep)mark(s,`technology: ${s.tech}`);});}
-  if($('#trimDup').checked){const per=Math.max(1,+$('#trimDupN').value||2),byKey=new Map();
+  if(tv('trimTechOn','checked')){const keep=tv('trimTech','value');cand.forEach(s=>{if(s.tech!==keep)mark(s,`technology: ${s.tech}`);});}
+  if(tv('trimDup','checked')){const per=Math.max(1,+tv('trimDupN','value')||2),byKey=new Map();
     cand.filter(s=>!drop.has(s.id)).forEach(s=>{const k=s.group+'\u0000'+s.seq;(byKey.get(k)||byKey.set(k,[]).get(k)).push(s);});
     for(const list of byKey.values()){if(list.length<=per)continue;
       list.sort((a,b)=>keepRank(b)-keepRank(a)||sDate(b).localeCompare(sDate(a))||a.id-b.id);
       list.slice(per).forEach(s=>mark(s,`identical copy (${list.length} identical in the group; ${per} kept)`));}}
   const left=()=>cand.filter(s=>!drop.has(s.id));
   let short=0;
-  if($('#trimOld').checked){
+  if(tv('trimOld','checked')){
+    const random=tv('trimCapHow','value')!=='oldest',rnd=mulberry32(TRIM_SEED);
     const totalIncluded=()=>state.seqs.filter(s=>s.include&&!drop.has(s.id)).length;
     const target=scope?max:max;const count=scope?()=>left().length:totalIncluded;
     while(count()>target){
       const byG=new Map();left().forEach(s=>{(byG.get(s.group)||byG.set(s.group,[]).get(s.group)).push(s);});
       const gs=[...byG.entries()].sort((a,b)=>b[1].length-a[1].length);let took=false;
-      for(const [,list] of gs){const dated=list.filter(s=>sDate(s)&&can(s)).sort((a,b)=>sDate(a).localeCompare(sDate(b))||a.id-b.id);
+      for(const [,list] of gs){
+        if(random){const pool=list.filter(can).sort((a,b)=>a.id-b.id);if(pool.length){mark(pool[Math.floor(rnd()*pool.length)],'not in the random sample');took=true;break;}continue;}
+        const dated=list.filter(s=>sDate(s)&&can(s)).sort((a,b)=>sDate(a).localeCompare(sDate(b))||a.id-b.id);
         if(dated.length){mark(dated[0],`oldest (${dated[0].meta.date})`);took=true;break;}}
       if(!took)break;}
   }
@@ -3254,14 +3278,31 @@ $('#trimPreview').addEventListener('click',()=>{
     +(P.drop.length?`<details><summary>Show the list</summary><ol class="trimlist">${P.drop.map(d=>`<li>${esc(d.s.label)} <span class="muted">· ${esc(d.s.group)} · ${esc(d.why)}</span></li>`).join('')}</ol></details>`:'');
   $('#trimApply').disabled=!P.drop.length;
 });
-['trimGroup','trimMax','trimKeepTypes','trimQC','trimPartial','trimLen','trimAmb','trimDup','trimDupN','trimPlaceOn','trimPlace','trimTechOn','trimTech','trimOld'].forEach(id=>{const el=$('#'+id);if(el)el.addEventListener('change',()=>{trimPlan=null;$('#trimApply').disabled=true;$('#trimResult').innerHTML='<p class="muted">Settings changed: press Preview.</p>';});});
-$('#trimApply').addEventListener('click',()=>{
-  if(!trimPlan)return;const tag=Date.now();
+['trimGroup','trimMax','trimKeepTypes','trimRef','trimCapHow','trimQC','trimPartial','trimLen','trimAmb','trimDup','trimDupN','trimPlaceOn','trimPlace','trimTechOn','trimTech','trimOld'].forEach(id=>{const el=$('#'+id);if(el)el.addEventListener('change',()=>{trimPlan=null;$('#trimApply').disabled=true;$('#trimResult').innerHTML='<p class="muted">Settings changed: press Preview.</p>';});});
+function applyTrim(plan){
+  const tag=Date.now();
   state.seqs.forEach(s=>{if(s.trimTag)delete s.trimTag;});   // undo covers the latest trim only
-  trimPlan.drop.forEach(({s,why})=>{s.prevReason=s.reason;s.include=false;s.reason=`Trimmed: ${why}`;s.trimTag=tag;});
-  log(`Excluded ${trimPlan.drop.length} sequences. ${state.seqs.filter(s=>s.include).length} remain included.`,'good');
+  plan.drop.forEach(({s,why})=>{s.prevReason=s.reason;s.include=false;s.reason=`Trimmed: ${why}`;s.trimTag=tag;});
+  const left=state.seqs.filter(s=>s.include).length;
+  log(`Excluded ${plan.drop.length} sequences. ${left} remain included.`,'good');
   trimPlan=null;$('#trimApply').disabled=true;$('#trimResult').innerHTML='';renderAll();markStale();
-});
+  return left;
+}
+$('#trimApply').addEventListener('click',()=>{if(trimPlan)applyTrim(trimPlan);});
+// Quick trim (build 2026-12-05.3): one click, every other rule off; type material and picked A/B rows stay protected
+// when that box is ticked. Undo puts the excluded sequences back.
+const QT_OFF={trimGroup:'',trimRef:false,trimQC:false,trimPartial:false,trimLen:false,trimAmb:false,trimDup:false,trimPlaceOn:false,trimTechOn:false,trimOld:false};
+function quickTrim(kind,n){
+  const o=kind==='ref'?{...QT_OFF,trimRef:true}:{...QT_OFF,trimOld:true,trimCapHow:'random',trimMax:String(Math.max(2,Math.min(MAX_RUN,+n||150)))};
+  const P=planTrim(o),msg=$('#qtMsg');
+  if(!P.drop.length){msg.innerHTML=`<span class="muted">${kind==='ref'?'No Weak references to drop.':'Already within that size.'}</span>`;return 0;}
+  const left=applyTrim(P);
+  msg.innerHTML=`Excluded ${P.drop.length} ${kind==='ref'?'Weak reference'+(P.drop.length===1?'':'s'):'by random sample'}; ${left} remain.`+(left>MAX_RUN?` <span class="flag bad">Still over the ${MAX_RUN} limit: trim at random too.</span>`:P.short?` <span class="flag warn">${P.short} over your size, all protected (type material or picked rows).</span>`:'');
+  return P.drop.length;
+}
+$('#qtRef').addEventListener('click',()=>quickTrim('ref'));
+$('#qtCap').addEventListener('click',()=>quickTrim('cap',$('#qtN').value));
+$('#qtUndo').addEventListener('click',()=>{$('#trimUndo').click();$('#qtMsg').innerHTML='';});
 $('#trimUndo').addEventListener('click',()=>{
   let n=0;state.seqs.forEach(s=>{if(s.trimTag){s.include=true;s.reason=s.prevReason||'';delete s.trimTag;delete s.prevReason;n++;}});
   log(`Undo: ${n} sequence${n===1?'':'s'} included again.`,'good');renderAll();markStale();
@@ -3794,6 +3835,8 @@ const TIPS={
  include:'Untick to leave a sequence out of the analysis without deleting it.',
  seqCol:'The observation or record. Click to open it on its source site.',
  groupCol:'Which group this sequence belongs to. Type a new name to move it.',
+ qtRef:'Excludes every included sequence whose Reference grade is Weak, keeping Strong, Good and Fair. Type material and picked A/B rows are kept while “Never drop type material” is ticked. Undo puts them back.',
+ qtCap:'Brings the included set down to this many by a random sample, taken from the largest groups first so small groups keep their sequences. The sample is repeatable: the same set each time. Type material and picked A/B rows are kept while “Never drop type material” is ticked. Undo puts them back.',
  loadExamples:'Adds a small set of synthetic sequences (two groups) and runs the comparison, so you can try every step. They are not real observations; Clear examples removes them. Sequences you have added are kept.',
  source:'Where the sequence came from: iNat, GenBank, Manual (pasted) or Example (synthetic demo).',
  len:'Number of bases in the sequence as loaded.',

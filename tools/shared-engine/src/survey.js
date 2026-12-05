@@ -247,7 +247,7 @@
     const asg = V.assign(dl.recs, candidates, { maxAccuracyM: s.maxAccuracyM });
     info.assignment = asg.totals;
     const parks = s.projectId ? candidates.filter((p) => asg.byPark.get(p.id)?.recs.length) : candidates;
-    run.surveyParks = parks; run.surveyRecs = new Map(parks.map((p) => [p.id, asg.byPark.get(p.id) || { recs: [], obscuredNear: 0, lowAccuracy: 0, accuracyUnknown: 0 }]));
+    run.surveyAll = dl.recs; run.surveyParks = parks; run.surveyRecs = new Map(parks.map((p) => [p.id, asg.byPark.get(p.id) || { recs: [], obscuredNear: 0, lowAccuracy: 0, accuracyUnknown: 0 }]));
     run.surveyIncomplete = (p) => dl.truncated || dl.failed.some((f) => G.bboxIntersects(f.box, p.bbox));
     info.parks = parks.map((p) => p.id);
     // statewide context; each part may fail alone (its test then cannot be judged)

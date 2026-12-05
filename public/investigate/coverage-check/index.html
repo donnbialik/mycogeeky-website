@@ -177,13 +177,13 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
 <p><b>Parks</b> are protected areas mapped in PAD-US 4.1 (USGS), with their real boundaries, the same as in Spot Finder. Every iNaturalist fungus record inside a boundary counts for that park; obscured records cannot be placed and records less precise than 500 m are left out (both are counted).</p>
 <p><b>A visit</b> is one observer on one date at one park (a visit-day). You choose which visits count: forays (5+ species recorded that day), sequencing visits (at least one DNA Barcode ITS record) or every visit.</p>
 <p><b>A find</b> is a species or provisional name recorded for the first time anywhere in the area you chose, or a taxon’s first ITS sequence in the area. Provisional names count as species.</p>
-<p><b>The bar</b> compares finds per visit at each park, over the last 3 years, with finds per visit at lightly visited parks in the same area (fewer than 20 earlier visit-days): a full bar means recent visits there found as much as visits to a fresh place. Each park’s rate is pulled toward the fresh-place rate by 10 visits’ worth of evidence, so a park cools only after enough visits that came back empty, and parks with few visits stay near the top. Half the bar is species, half first sequences (adjustable). The scale is a working one, not a published standard: still hot 80+, warm 50+, cooling 25+, cold below.</p>
+<p><b>The bar</b> compares finds per visit at each park, over the last 3 years, with finds per visit at lightly visited parks in the same area (fewer than 20 earlier visit-days): a full bar means recent visits there found as much as visits to a fresh place. For forays and sequencing visits, each park’s rate is pulled toward the fresh-place rate by 10 visits’ worth of evidence, so a park cools only after enough visits that came back empty, and parks with few visits stay near the top. Every visit is scored on the plain rate instead, because the backtest showed the pull made that mode useless. Half the bar is species, half first sequences (adjustable). The scale is a working one, not a published standard: still hot 80+, warm 50+, cooling 25+, cold below.</p>
 <p><b>Arrows</b> compare finds per visit now with the 3 years before: falling means less than half, rising more than double. They need 5 visits in each period.</p>
 <p><b>Next steps</b> come from the same records: fruiting months (months holding 5% or more of the state’s fungus records) with no visits, species seen at the park with no ITS record there (fewest statewide first), and the share of the park within 250 m of any record.</p>
 <p><b>Coverage</b> in each park’s details is the estimated chance that the next species recorded there is already on its list (Chao et al. 2014), with the Chao2 estimate of total species. Tested on Summit County parks, it was optimistic: later visits found about 1.7 times the new species it predicted, so it is shown as background, not as a verdict.</p>
 </div></details>
 <details class="drawer"><summary>What it can’t tell you</summary><div class="in" style="max-width:860px">
-<p><b>It is a record, not a forecast.</b> Parks in 11 northeast Ohio counties were rated as of December 2023 and compared with what their next three years of visits found. <b>Forays:</b> of the 14 parks with 5+ forays both before and after, higher-rated parks tended to keep producing more (rank correlation 0.40), but with so few parks that could be chance. <b>Every visit:</b> across 154 parks the rating did not predict at all, because parks with a few casual visits and no finds start near the top and then keep finding nothing. The strongest sign of future finds was whether later visits included sequencing (rank correlation 0.78 for forays): what a park gives next depends mostly on who goes and what they sequence. Sequencing visits are still too few to test.</p>
+<p><b>It is a record, not a forecast.</b> Parks in 11 northeast Ohio counties were rated as of December 2023 and compared with what their next three years of visits found. <b>Forays:</b> of the 14 parks with 5+ forays both before and after, higher-rated parks tended to keep producing more (rank correlation 0.40), but with so few parks that could be chance. <b>Every visit:</b> across 154 parks the rating first used here did not predict at all, because parks with a few casual visits and no finds started near the top and then kept finding nothing; it is now scored on the plain past rate, and rerun on the same data the rating then predicted weakly (rank correlation 0.17). The strongest sign of future finds was whether later visits included sequencing (rank correlation 0.78 for forays): what a park gives next depends mostly on who goes and what they sequence. Sequencing visits are still too few to test.</p>
 <p>It measures what iNaturalist observers record and sequence, not the fungi that are there. Crusts, tiny and underground fungi are under-recorded everywhere.</p>
 <p>Who visits differs between places: busy parks get many casual one-photo visits, quiet ones get keen surveyors. Forays and sequencing visits compare like with like better than every visit.</p>
 <p>Fruiting varies a lot from year to year; a park that cools after two dry years may warm again.</p>
@@ -2038,8 +2038,9 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
      'foray'      visit-days with at least minForaySpecies species-level taxa recorded (default 5)
      'sequencing' visit-days with at least one ITS-sequenced record
    The rating is deliberately conservative about cooling: each park's rate is shrunk toward the fresh-place
-   rate by `prior` visit-days' worth of evidence (default 10), so a park cools only when it has enough
-   visits of the chosen kind that keep coming back empty. All qualifying visits in the last returnsMaxYears
+   rate by `prior` visit-days' worth of evidence (default 10 for forays and sequencing visits; 0, the plain
+   rate, for every visit), so a park cools only when it has enough visits of the chosen kind that keep
+   coming back empty. All qualifying visits in the last returnsMaxYears
    count (returnsVisits can cap them, but a cap also caps how far a park can cool: with N visits and no
    finds the score bottoms out at 100 * prior / (N + prior)). The trend compares the find rate per visit
    with the same number of years before. The scale is a working scale, not a published one. */
@@ -2109,14 +2110,19 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
 
   /** The rating bar for one park: 0-100 and a label. Each part = 100 x min(1, shrunk rate / fresh-place rate),
       shrunk rate = (finds + prior x fresh rate) / (visits + prior). Overall = weighted mean of the general
-      and sequencing parts (returnsWeightSeq); a part whose fresh-place rate is 0 or unknown is left out. */
+      and sequencing parts (returnsWeightSeq); a part whose fresh-place rate is 0 or unknown is left out.
+      The prior ("presumed hot until shown otherwise") applies to forays and sequencing visits. Every visit is
+      scored on the plain rate (prior 0): in the 11-county backtest the shrinkage made that mode useless
+      (parks with a few casual, empty visits sat near the top: rank correlation with later finds 0.02 over
+      154 parks); scored on the plain rate the bar reaches 0.17 (the uncapped plain rate itself, 0.24). With prior 0 and no visits there is no rating. */
+  R.priorFor = (ret, s = {}) => (s && s.returnsPrior != null ? s.returnsPrior : ret.mode === 'all' ? 0 : R.DEFAULTS.returnsPrior);
   R.score = function (ret, base, s = {}) {
-    const k = opt(s, 'returnsPrior'), w = opt(s, 'returnsWeightSeq');
-    const part = (finds, b) => (b > 0 ? 100 * Math.min(1, (finds + k * b) / (ret.effort + k) / b) : null);
+    const k = R.priorFor(ret, s), w = opt(s, 'returnsWeightSeq');
+    const part = (finds, b) => (b > 0 && ret.effort + k > 0 ? 100 * Math.min(1, (finds + k * b) / (ret.effort + k) / b) : null);
     const general = part(ret.newArea, base.general), seq = part(ret.newSeq, base.seq);
     const parts = [[general, 1 - w], [seq, w]].filter(([v, wt]) => v != null && wt > 0);
     const score = parts.length ? parts.reduce((a, [v, wt]) => a + v * wt, 0) / parts.reduce((a, [, wt]) => a + wt, 0) : null;
-    return { score, general, seq, label: R.label(score), fewVisits: ret.effort < 5 };
+    return { score, general, seq, label: !ret.effort && !k ? 'no visits' : R.label(score), fewVisits: ret.effort < 5, prior: k };
   };
   R.label = (x) => (x == null ? 'no baseline' : x >= 80 ? 'still hot' : x >= 50 ? 'warm' : x >= 25 ? 'cooling' : 'cold');
 
@@ -2270,7 +2276,7 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
     const L = listed(), j = order(L.filter(judged)), few = order(L.filter((p) => !judged(p)));
     $('groups').innerHTML =
       '<div class="group"><h3>Rated (' + j.length + ')</h3><p>Parks with 5 or more ' + esc(EFFORT[run.returnsInfo.mode][1]) + ' in the last ' + run.settings.returnsMaxYears + ' years.</p>' + (j.length ? j.map(row).join('') : '<p class="dim">None yet. Try “Every visit”, or a longer window in Adjust.</p>') + '</div>' +
-      '<div class="group"><h3>Too few ' + esc(EFFORT[run.returnsInfo.mode][1]) + ' to judge (' + few.length + ')</h3><p>Not enough evidence yet that they have cooled. Parks with no fungus records at all are left out: <a href="/investigate/spot-finder/">Spot Finder</a> looks for those.</p>' + (few.length ? '<details class="drawer" style="margin-top:4px"><summary>Show ' + few.length + ' parks</summary><div class="in">' + few.map(row).join('') + '</div></details>' : '') + '</div>';
+      '<div class="group"><h3>Too few ' + esc(EFFORT[run.returnsInfo.mode][1]) + ' to judge (' + few.length + ')</h3><p>' + (run.returnsInfo.mode === 'all' ? 'Fewer than 5 visits in the period: their plain rate is shown but too thin to go on.' : 'Not enough evidence yet that they have cooled.') + ' Parks with no fungus records at all are left out: <a href="/investigate/spot-finder/">Spot Finder</a> looks for those.</p>' + (few.length ? '<details class="drawer" style="margin-top:4px"><summary>Show ' + few.length + ' parks</summary><div class="in">' + few.map(row).join('') + '</div></details>' : '') + '</div>';
   }
   const arrowHTML = (t, what) => (!t ? '' : '<span class="arrow ' + (t.direction === 'falling' ? 'down' : t.direction === 'rising' ? 'up' : '') + '" data-help="' + esc(what + ' per visit: ' + fmt(t.was, 2) + ' in the earlier period, ' + fmt(t.now, 2) + ' now.') + '">' + (t.direction === 'falling' ? '↓ ' : t.direction === 'rising' ? '↑ ' : '→ ') + what + ' ' + t.direction + '</span>');
   function meter(p) {

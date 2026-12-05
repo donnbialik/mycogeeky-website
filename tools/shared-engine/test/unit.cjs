@@ -353,6 +353,14 @@ const padF = (id, name, mgr, shape, extra = {}) => ({ a: Object.assign({ OBJECTI
     const noSeq = RT.score({ effort: 30, newArea: 3, newSeq: 0 }, { general: 0.5, seq: 0 }); eq(noSeq.seq, null); near(noSeq.score, noSeq.general, 1e-12);
     near(RT.score({ effort: 30, newArea: 3, newSeq: 0 }, base, { returnsWeightSeq: 1, returnsPrior: 20 }).score, mined.seq, 1e-9);
   });
+  await t('every visit is scored on the plain rate (no presumed-hot prior); forays keep the prior', () => {
+    const base = { general: 0.5, seq: 0.1 };
+    const raw = RT.score({ mode: 'all', effort: 4, newArea: 0, newSeq: 0 }, base); eq(raw.prior, 0); eq(raw.score, 0, 'four empty visits: plain rate 0'); eq(raw.label, 'cold');
+    const half = RT.score({ mode: 'all', effort: 20, newArea: 5, newSeq: 1 }, base); near(half.general, 50, 1e-9); near(half.seq, 50, 1e-9);
+    const none = RT.score({ mode: 'all', effort: 0, newArea: 0, newSeq: 0 }, base); eq(none.score, null); eq(none.label, 'no visits');
+    const foray = RT.score({ mode: 'foray', effort: 4, newArea: 0, newSeq: 0 }, base); eq(foray.prior, 10); near(foray.score, 100 * 10 / 14, 1e-9);
+    eq(RT.score({ mode: 'all', effort: 4, newArea: 0, newSeq: 0 }, base, { returnsPrior: 10 }).prior, 10, 'an explicit prior still wins');
+  });
   await t('measure: a mined park cools, a fresh one stays hot, the effort kind changes what counts', () => {
     const recs = []; let id = 1; const busy = [], quiet = [];
     for (let i = 0; i < 400; i++) { const d = '20' + String(16 + Math.floor(i / 40)).padStart(2, '0') + '-0' + (1 + (i % 9)) + '-1' + (i % 10); const r = cr(id++, 'b' + (i % 7), d, 1 + (i % 15), { its: i % 50 === 0 ? 1 : 0 }); busy.push(r); }

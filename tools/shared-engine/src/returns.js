@@ -9,8 +9,9 @@
      'foray'      visit-days with at least minForaySpecies species-level taxa recorded (default 5)
      'sequencing' visit-days with at least one ITS-sequenced record
    The rating is deliberately conservative about cooling: each park's rate is shrunk toward the fresh-place
-   rate by `prior` visit-days' worth of evidence (default 10), so a park cools only when it has enough
-   visits of the chosen kind that keep coming back empty. All qualifying visits in the last returnsMaxYears
+   rate by `prior` visit-days' worth of evidence (default 10 for forays and sequencing visits; 0, the plain
+   rate, for every visit), so a park cools only when it has enough visits of the chosen kind that keep
+   coming back empty. All qualifying visits in the last returnsMaxYears
    count (returnsVisits can cap them, but a cap also caps how far a park can cool: with N visits and no
    finds the score bottoms out at 100 * prior / (N + prior)). The trend compares the find rate per visit
    with the same number of years before. The scale is a working scale, not a published one. */
@@ -80,14 +81,19 @@
 
   /** The rating bar for one park: 0-100 and a label. Each part = 100 x min(1, shrunk rate / fresh-place rate),
       shrunk rate = (finds + prior x fresh rate) / (visits + prior). Overall = weighted mean of the general
-      and sequencing parts (returnsWeightSeq); a part whose fresh-place rate is 0 or unknown is left out. */
+      and sequencing parts (returnsWeightSeq); a part whose fresh-place rate is 0 or unknown is left out.
+      The prior ("presumed hot until shown otherwise") applies to forays and sequencing visits. Every visit is
+      scored on the plain rate (prior 0): in the 11-county backtest the shrinkage made that mode useless
+      (parks with a few casual, empty visits sat near the top: rank correlation with later finds 0.02 over
+      154 parks); scored on the plain rate the bar reaches 0.17 (the uncapped plain rate itself, 0.24). With prior 0 and no visits there is no rating. */
+  R.priorFor = (ret, s = {}) => (s && s.returnsPrior != null ? s.returnsPrior : ret.mode === 'all' ? 0 : R.DEFAULTS.returnsPrior);
   R.score = function (ret, base, s = {}) {
-    const k = opt(s, 'returnsPrior'), w = opt(s, 'returnsWeightSeq');
-    const part = (finds, b) => (b > 0 ? 100 * Math.min(1, (finds + k * b) / (ret.effort + k) / b) : null);
+    const k = R.priorFor(ret, s), w = opt(s, 'returnsWeightSeq');
+    const part = (finds, b) => (b > 0 && ret.effort + k > 0 ? 100 * Math.min(1, (finds + k * b) / (ret.effort + k) / b) : null);
     const general = part(ret.newArea, base.general), seq = part(ret.newSeq, base.seq);
     const parts = [[general, 1 - w], [seq, w]].filter(([v, wt]) => v != null && wt > 0);
     const score = parts.length ? parts.reduce((a, [v, wt]) => a + v * wt, 0) / parts.reduce((a, [, wt]) => a + wt, 0) : null;
-    return { score, general, seq, label: R.label(score), fewVisits: ret.effort < 5 };
+    return { score, general, seq, label: !ret.effort && !k ? 'no visits' : R.label(score), fewVisits: ret.effort < 5, prior: k };
   };
   R.label = (x) => (x == null ? 'no baseline' : x >= 80 ? 'still hot' : x >= 50 ? 'warm' : x >= 25 ? 'cooling' : 'cold');
 

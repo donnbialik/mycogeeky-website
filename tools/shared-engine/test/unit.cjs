@@ -165,6 +165,122 @@ const padF = (id, name, mgr, shape, extra = {}) => ({ a: Object.assign({ OBJECTI
     eq(r.toTarget[0.8].extra, 0); near(r.toTarget[0.9].extra, 15.3238, 1e-3); ok(r.toTarget[0.9].range[0] < 15.32 && r.toTarget[0.9].range[1] > 15.32); ok(!r.toTarget[0.9].beyondDouble);
     eq(CV.summarize(tiny, { B: 0 }).toTarget[0.9].range, null);
   });
+  console.log('survey data (region download, parks, visit-day tables)');
+  const V = FHX.survey;
+  // Fake iNaturalist: v2 observations by bbox / id_above / project_id; v1 places, histogram, species_counts.
+  const fakeInat = (records, o = {}) => { const calls = []; const fn = async (url) => {
+    const u = new URL(url), q = Object.fromEntries(u.searchParams); calls.push({ path: u.pathname, q });
+    if (o.fail && o.fail(u, q)) return res(502, {});
+    if (u.pathname === '/v2/observations') {
+      const [s, w, n, e] = ['swlat', 'swlng', 'nelat', 'nelng'].map((k) => Number(q[k]));
+      const inBox = records.filter((r) => { const [la, ln] = r.location.split(',').map(Number); return la >= s && la <= n && ln >= w && ln <= e && (!q.project_id || r._project === q.project_id); }).sort((a, b) => a.id - b.id);
+      return res(200, { total_results: inBox.length, results: inBox.filter((r) => r.id > Number(q.id_above || 0)).slice(0, Number(q.per_page)) });
+    }
+    if (u.pathname === '/v1/places/autocomplete') return res(200, { results: [{ id: 10, name: 'Oregon', admin_level: 10, ancestor_place_ids: [97394, 1, 10] }, { id: 2816, name: 'Ohio', admin_level: 20, ancestor_place_ids: [97394, 1, 20, 2816] }, { id: 31, name: 'Ohio', admin_level: 10, ancestor_place_ids: [97394, 1, 31] }] });
+    if (u.pathname === '/v1/observations/histogram') return res(200, { results: { month_of_year: { 1: 10, 2: 10, 3: 20, 4: 40, 5: 60, 6: 30, 7: 40, 8: 90, 9: 200, 10: 300, 11: 150, 12: 50 } } });
+    if (u.pathname === '/v1/observations/species_counts') { const all = o.itsCounts || [], page = Number(q.page), per = Number(q.per_page); return res(200, { total_results: all.length, results: all.slice((page - 1) * per, page * per).map(([id, c]) => ({ taxon: { id }, count: c })) }); }
+    return res(404, {});
+  }; fn.calls = calls; return fn; };
+  const ob = (id, lat, lng, x = {}) => Object.assign({ id, location: lat + ',' + lng, observed_on: '2024-09-1' + (id % 3), positional_accuracy: 30, user: { login: 'u' + (id % 4) }, taxon: { id: 500 + (id % 7), rank: 'species', name: 'Sp ' + (500 + (id % 7)), min_species_taxon_id: 500 + (id % 7) }, ofvs: [] }, x);
+  const withInat = async (fake, fn) => { const rf = FHX.fetchImpl, rs = FHX.sleep; FHX.fetchImpl = fake; FHX.sleep = async () => {}; FHX.HOST_INTERVAL_MS['api.inaturalist.org'] = 0; try { return await fn(); } finally { FHX.fetchImpl = rf; FHX.sleep = rs; FHX.HOST_INTERVAL_MS['api.inaturalist.org'] = 1100; } };
+  const ITS = 'ACGT'.repeat(40);
+  await t('compact: provisional name wins and is normalised; varieties fold into their species; genus has no unit; ITS needs > 50 characters', () => {
+    const a = V.compact(ob(1, 41, -81, { taxon: { id: 47, rank: 'genus', name: 'Mycena' }, ofvs: [{ name: 'Provisional Species Name', value: ' Mycena  sp. IN10 ' }, { name: 'DNA Barcode ITS', value: ITS }] }));
+    eq(a.prov, 'Mycena sp. IN10'); eq(a.sp, null); eq(a.its, 1); eq(V.taxonKey(a), 'prov:mycena sp. in10');
+    const v = V.compact(ob(2, 41, -81, { taxon: { id: 321524, rank: 'variety', name: 'Amanita muscaria guessowii', min_species_taxon_id: 48715 } })); eq(v.sp, 48715); eq(V.taxonKey(v), 'sp:48715'); eq(V.compact(ob(8, 41, -81, { taxon: { id: 321524, rank: 'variety', name: 'A. m. guessowii' } })).sp, 321524, 'missing min_species_taxon_id: own unit, not dropped');
+    eq(V.taxonKey(V.compact(ob(3, 41, -81, { taxon: { id: 47, rank: 'genus', name: 'Mycena', min_species_taxon_id: 47 } }))), null);
+    eq(V.compact(ob(4, 41, -81, { ofvs: [{ name: 'DNA Barcode ITS', value: 'ACGT' }] })).its, 0);
+    eq(V.taxonKey(V.compact(ob(7, 41, -81, { taxon: { id: 48715, rank: 'species', name: 'Amanita muscaria', min_species_taxon_id: 48715 }, ofvs: [{ name: 'Provisional Species Name', value: 'Amanita sp. A01' }] }))), 'prov:amanita sp. a01', 'a provisional name beats a species-rank ID');
+    eq(V.compact(ob(5, 41, -81, { taxon_geoprivacy: 'obscured' })).obsc, 1);
+    const two = V.compact(ob(6, 41, -81, { ofvs: [{ name: 'Provisional Species Name', value: 'Zeta sp. 2' }, { name: 'Provisional Species Name', value: 'Alpha sp. 1' }] })); eq(two.prov, 'Alpha sp. 1'); eq(two.nProv, 2);
+  });
+  // Region: dense park A (900 records), sparse park B, records far from both parks, and project tags.
+  const parkA = { s: 41.0, w: -81.5, n: 41.02, e: -81.48 }, farBox = { s: 41.3, w: -81.2, n: 41.35, e: -81.15 };
+  const regionRecs = []; let rid = 1;
+  for (let i = 0; i < 900; i++) regionRecs.push(ob(rid++, 41.001 + (i % 30) * 0.0006, -81.499 + Math.floor(i / 30) * 0.0006, { _project: i % 2 ? 'p1' : 'p2' }));
+  for (let i = 0; i < 40; i++) regionRecs.push(ob(rid++, 41.001 + i * 0.0004, -81.299, { _project: 'p1' }));
+  for (let i = 0; i < 300; i++) regionRecs.push(ob(rid++, 41.31 + (i % 10) * 0.003, -81.19 + Math.floor(i / 10) * 0.001));
+  const keepAB = [parkA, { s: 41.0, w: -81.3, n: 41.02, e: -81.28 }], region = { s: 40.95, w: -81.55, n: 41.4, e: -81.1 };
+  await t('download: quadtree skips boxes with no park, gets every park record once with no per-park cap, then reruns from cache', async () => {
+    await FHX.cache.clear(); const fake = fakeInat(regionRecs);
+    const r = await withInat(fake, () => V.download({ bbox: region, keep: keepAB, taxonId: 47170, leafCap: 300, maxDepth: 6 }));
+    const ids = new Set(r.recs.map((x) => x.id)); eq(ids.size, r.recs.length, 'no duplicates');
+    ok(regionRecs.slice(0, 940).every((x) => ids.has(x.id)), 'all 940 park-area records present'); ok(!regionRecs.slice(940).some((x) => ids.has(x.id)), 'far-away box never fetched'); ok(!r.truncated); eq(r.failed.length, 0);
+    ok(fake.calls.every((c) => c.q.fields.includes('taxon.min_species_taxon_id')));
+    const n1 = fake.calls.length, again = await withInat(fake, () => V.download({ bbox: region, keep: keepAB, taxonId: 47170, leafCap: 300, maxDepth: 6 }));
+    eq(fake.calls.length, n1, 'rerun made no requests'); eq(again.recs.length, r.recs.length); eq(again.cachedLeaves, again.leaves);
+    // one leaf holding all 900 records of park A: paged by id_above in 5 requests (4 x 200 + 100), no cap
+    const f2 = fakeInat(regionRecs), one = await withInat(f2, () => V.download({ bbox: parkA, taxonId: 9, leafCap: 5000 }));
+    eq(one.recs.length, 900); eq(one.pages, 5); eq(JSON.stringify(f2.calls.map((c) => Number(c.q.id_above))), JSON.stringify([0, 200, 400, 600, 800]));
+  });
+  await t('download: project filter, safety limit reported as truncation (partial leaf not cached), failed box reported and others kept', async () => {
+    await FHX.cache.clear(); let fake = fakeInat(regionRecs);
+    const p = await withInat(fake, () => V.download({ bbox: region, taxonId: 1, projectId: 'p1', leafCap: 5000 })); eq(p.recs.length, 450 + 40); ok(fake.calls.every((c) => c.q.project_id === 'p1'));
+    await FHX.cache.clear(); fake = fakeInat(regionRecs);
+    const tr = await withInat(fake, () => V.download({ bbox: region, keep: keepAB, taxonId: 2, leafCap: 5000, maxObs: 400 })); ok(tr.truncated); ok(tr.recs.length >= 400 && tr.recs.length < 940);
+    const n = fake.calls.length; await withInat(fake, () => V.download({ bbox: region, keep: keepAB, taxonId: 2, leafCap: 5000, maxObs: 400 })); ok(fake.calls.length > n, 'partial leaf was not cached');
+    await FHX.cache.clear(); fake = fakeInat(regionRecs, { fail: (u, q) => Number(q.swlng) > -81.35 });
+    const f = await withInat(fake, () => V.download({ bbox: region, keep: keepAB, taxonId: 3, leafCap: 300 })); ok(f.failed.length >= 1); ok(regionRecs.slice(0, 900).every((x) => f.recs.some((y) => y.id === x.id)), 'park A complete despite the failure elsewhere');
+  });
+  const propsAB = A.fromPadus([padF(1, 'Alpha Woods', 'SDNR', { rings: [sq(-81.5, 41.0, 0.02)] }), padF(2, 'Beta Woods', 'SDNR', { rings: [sq(-81.3, 41.0, 0.02)] })], 'OH');
+  await t('assign: outside, obscured (counted near the park, never placed), low accuracy, unknown accuracy, no location', () => {
+    const recs = [ob(1, 41.01, -81.49), ob(2, 41.01, -81.49, { obscured: true }), ob(3, 41.01, -81.49, { positional_accuracy: 900 }), ob(4, 41.01, -81.49, { positional_accuracy: null }), ob(5, 41.5, -81.0), ob(6, 41.01, -81.29), { id: 7, location: null }].map(V.compact);
+    const a = V.assign(recs, propsAB); eq(JSON.stringify(a.totals), JSON.stringify({ records: 7, obscured: 1, noLocation: 1, outside: 1, lowAccuracy: 1, placed: 3 }));
+    const A0 = a.byPark.get(propsAB[0].id); eq(A0.recs.length, 2); eq(A0.obscuredNear, 1); eq(A0.lowAccuracy, 1); eq(A0.accuracyUnknown, 1); eq(a.byPark.get(propsAB[1].id).recs.length, 1);
+  });
+  await t('park table: visit-day = observer + date; visit-days with no species still count; incidence agrees with the species list and a brute recount', () => {
+    const R = (id, u, d, x = {}) => V.compact(ob(id, 41.01, -81.49, Object.assign({ user: { login: u }, observed_on: d }, x)));
+    const sp = (tid) => ({ taxon: { id: tid, rank: 'species', name: 'S' + tid, min_species_taxon_id: tid } }), genus = { taxon: { id: 9, rank: 'genus', name: 'G' } };
+    const recs = [R(1, 'a', '2023-09-01', sp(1)), R(2, 'a', '2023-09-01', sp(1)), R(3, 'a', '2023-09-01', sp(2)), R(4, 'b', '2023-09-01', sp(1)), R(5, 'a', '2023-10-05', genus), R(6, 'c', '2024-09-20', Object.assign(sp(3), { ofvs: [{ name: 'DNA Barcode ITS', value: ITS }] })), R(7, 'c', '2024-09-20', Object.assign({}, genus, { ofvs: [{ name: 'Provisional Species Name', value: 'G sp. X' }, { name: 'DNA Barcode ITS', value: ITS }] })), R(8, 'd', null, sp(4)), R(9, 'b', '2024-05-02', { taxon: { id: 77, rank: 'variety', name: 'S1 var. v', min_species_taxon_id: 1 } })];
+    const tb = V.parkTable(recs);
+    eq(tb.records, 8); eq(tb.noDate, 1); eq(tb.visitDays, 5); eq(tb.observers, 3); eq(tb.keyedRecords, 7); eq(tb.inc.T, 5, 'the genus-only visit counts');
+    eq(JSON.stringify(tb.taxa.map((x) => [x.key, x.visitDays])), JSON.stringify([['sp:1', 3], ['prov:g sp. x', 1], ['sp:2', 1], ['sp:3', 1]]));
+    eq(JSON.stringify(tb.inc.y.slice().sort()), JSON.stringify(tb.taxa.map((x) => x.visitDays).sort()));
+    eq(tb.taxa[0].name, 'S1', 'species name preferred over the variety'); eq(tb.incSeq.T, 1); eq(JSON.stringify(tb.incSeq.y), '[1,1]'); eq(tb.sequencingVisitDays, 1);
+    eq(tb.months[8].visitDays, 3); eq(JSON.stringify(tb.months[8].years), JSON.stringify({ 2023: 2, 2024: 1 })); eq(tb.months[4].visitDays, 1);
+    const brute = new Map(); for (const r of recs) if (r.d && V.taxonKey(r)) { const k = V.taxonKey(r); if (!brute.has(k)) brute.set(k, new Set()); brute.get(k).add(r.u + r.d); } eq(JSON.stringify([...brute.values()].map((s) => s.size).sort()), JSON.stringify(tb.inc.y.slice().sort()));
+  });
+  await t('spread: records only in the west half -> that half plus the search radius is visited', () => {
+    const p = propsAB[0], recs = []; for (let i = 0; i < 20; i++) for (let j = 0; j < 10; j++) recs.push({ lat: 41.0005 + i * 0.001, lng: -81.4995 + j * 0.001 });
+    // records span longitudes -81.4995..-81.4905; the 250 m radius (0.003 deg at 41 N) reaches -81.4875, i.e. 62.5% of the park's width
+    const s = V.spread(p, recs); ok(s.n >= 10, 'n=' + s.n); near(s.share, 0.625, 0.08); const one = [{ lat: 41.01, lng: -81.49 }], s1 = V.spread(p, one); ok(s1.visited > 0); for (const [la, ln, v] of s1.points) { const d = FHX.km({ lat: la, lng: ln }, one[0]); if (Math.abs(d - 0.25) > 0.002) eq(v, d <= 0.25 ? 1 : 0, 'point at ' + d.toFixed(3) + ' km'); } eq(s.points.length, s.n); eq(V.spread(p, []).share, 0);
+  });
+  await t('fruiting months from the state histogram; seasonal gaps named', () => {
+    const f = V.fruitingMonths([10, 10, 20, 40, 60, 30, 40, 90, 200, 300, 150, 50]); eq(JSON.stringify(f.months), '[5,8,9,10,11,12]', 'May 6%, Dec exactly 5% in; Apr and Jul 4% out'); near(f.shares[9], 0.3, 1e-12);
+    const table = { months: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, visitDays: 0, years: {} })) }; table.months[8] = { month: 9, visitDays: 4, years: { 2023: 3, 2024: 1 } }; table.months[9] = { month: 10, visitDays: 1, years: { 2024: 1 } };
+    const s = V.seasonal(table, f); eq(JSON.stringify(s.neverVisited), '[5,8,11,12]'); eq(JSON.stringify(s.oneYearOnly), JSON.stringify([{ month: 10, year: 2024 }])); eq(s.minYears, 0);
+  });
+  await t('sequencing priority: unsequenced-in-state first, unknown counts last (never zero), well-sequenced flagged', () => {
+    const table = { taxa: [{ key: 'sp:1', kind: 'species', name: 'A', taxonId: 1, its: 0, visitDays: 5 }, { key: 'sp:2', kind: 'species', name: 'B', taxonId: 2, its: 0, visitDays: 1 }, { key: 'sp:3', kind: 'species', name: 'C', taxonId: 3, its: 2, visitDays: 1 }, { key: 'prov:x', kind: 'provisional', name: 'X', taxonId: null, its: 0, visitDays: 2 }, { key: 'sp:4', kind: 'species', name: 'D', taxonId: 4, its: 0, visitDays: 3 }] };
+    const r = V.sequencingPriority(table, new Map([[1, 25], [4, 3]])); eq(JSON.stringify(r.list.map((x) => [x.name, x.stateITS, x.wellSequenced])), JSON.stringify([['B', 0, false], ['D', 3, false], ['A', 25, true], ['X', null, false]]));
+    eq(r.sequencedHere, 1); near(r.shareSequenced, 0.2, 1e-12); eq(r.noneInState, 1); ok(V.sequencingPriority(table, null).list.every((x) => x.stateITS === null), 'failed statewide query -> unknown');
+  });
+  await t('statewide context: state place by admin level (not a same-name county or a guessed id), histogram, paged ITS counts', async () => {
+    await FHX.cache.clear(); const its = Array.from({ length: 1203 }, (_, i) => [1000 + i, i % 9]), fake = fakeInat([], { itsCounts: its });
+    await withInat(fake, async () => {
+      eq((await V.statePlace('Ohio')).id, 31); const h = await V.monthHistogram(31, 47170); eq(h.length, 12); eq(h[9], 300);
+      const c = await V.stateITSCounts(31, 47170); eq(c.species, 1203); ok(c.complete); eq(c.counts.get(1005), 5);
+      const sc = fake.calls.filter((x) => x.path.endsWith('species_counts')); eq(sc.length, 3); ok(sc.every((x) => 'field:DNA Barcode ITS' in x.q && x.q.place_id === '31'));
+      let threw = false; try { await V.statePlace('Atlantis'); } catch (e) { threw = /no state place/.test(e.message); } ok(threw);
+    });
+  });
+  await t('measure: end to end on two parks; failed statewide queries leave Test B/C data empty, not zero', async () => {
+    await FHX.cache.clear(); FHX.cache.set('taxon:Fungi', { id: 47170, name: 'Fungi', rank: 'kingdom' });
+    const extra = [ob(5001, 41.01, -81.29, { ofvs: [{ name: 'DNA Barcode ITS', value: ITS }] }), ob(5002, 41.01, -81.29, { obscured: true })];
+    const run = P.newRun({ state: 'OH' }); run.boundary = { name: 'Ohio', shape: { rings: [sq(-82, 40.5, 1.5)] } }; run.props = A.fromPadus([padF(1, 'Alpha Woods', 'SDNR', { rings: [sq(-81.5, 41.0, 0.02)] }), padF(2, 'Beta Woods', 'SDNR', { rings: [sq(-81.3, 41.0, 0.02)] }), padF(3, 'Unknown Park', 'CITY', { rings: [sq(-81.2, 41.31, 0.02)] })], 'OH');
+    const fake = fakeInat(regionRecs.concat(extra), { itsCounts: [[500, 4], [501, 0]] });
+    const info = await withInat(fake, () => V.measure(run, {}));
+    eq(info.parksConsidered, 2, 'generic name skipped'); eq(info.statePlace.id, 31); eq(JSON.stringify(info.fruiting.months), '[5,8,9,10,11,12]'); eq(info.errors.length, 0);
+    const [a, b] = run.props; eq(a.survey.records, 900); eq(b.survey.records, 41); eq(b.survey.obscuredNear, 1); eq(b.survey.itsRecords, 1); ok(a.survey.spread.share > 0.5); ok(!a.survey.incomplete);
+    eq(a.survey.inc.T, a.survey.visitDays); ok(a.survey.seasonal.neverVisited.includes(5)); eq(a.survey.sequencing.list.find((x) => x.taxonId === 501).stateITS, 0);
+    ok(!fake.calls.some((c) => c.path === '/v2/observations' && Number(c.q.swlat) > 41.25), 'the generic park\'s area was not downloaded');
+    const cov = FHX.coverage.summarize(a.survey.inc, { B: 0 }); eq(cov.T, a.survey.visitDays); eq(cov.sobs, a.survey.taxa.length);
+    await FHX.cache.clear(); FHX.cache.set('taxon:Fungi', { id: 47170, name: 'Fungi', rank: 'kingdom' });
+    const run2 = P.newRun({ state: 'OH' }); run2.boundary = run.boundary; run2.props = A.fromPadus([padF(1, 'Alpha Woods', 'SDNR', { rings: [sq(-81.5, 41.0, 0.02)] })], 'OH');
+    const info2 = await withInat(fakeInat(regionRecs, { fail: (u) => u.pathname.startsWith('/v1/') }), () => V.measure(run2, {}));
+    eq(info2.errors.length, 1); ok(/State place/.test(info2.errors[0])); eq(run2.props[0].survey.seasonal, null); ok(run2.props[0].survey.sequencing.list.every((x) => x.stateITS === null)); eq(run2.props[0].survey.records, 900);
+  });
+
   await t('helpers: lgamma and normal quantile', () => { near(CV.lgamma(10), Math.log(362880), 1e-12); near(CV.lgamma(1001), 5912.128178488163, 1e-8); near(CV.qnorm(0.975), 1.959963984540054, 1e-8); near(CV.qnorm(0.005), -2.5758293035489, 1e-8); });
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed' + (fail ? ': ' + failures.join('; ') : ''));

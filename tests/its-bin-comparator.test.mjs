@@ -447,3 +447,28 @@ test('gap and geography: pooled distance test finds distance-linked variation an
     assert.ok(un.p > 0.05, JSON.stringify(un));
   });
 });
+
+// ---------- 2026-12-04 GBIF type specimens ----------
+test('GBIF type-status values are title case (GBIF vocabulary); upper case matches nothing', () => {
+  const ts = vm.runInNewContext(html.match(/const TYPE_STATUSES=(\[[^\]]+\])/)[1]);
+  assert.ok(ts.includes('Holotype') && ts.includes('Isotype') && ts.includes('Lectotype'));
+  assert.ok(ts.every(t => t !== t.toUpperCase()), JSON.stringify(ts));
+  assert.doesNotMatch(html, /type_status=HOLOTYPE/);
+});
+test('type-specimen cell shows status, herbarium and catalogue number, collector, filed name, and a MyCoPortal link when GBIF gives one', async () => {
+  await withPage({ A: 'x', B: 'y', seqs: [{ label: 'a', group: 'x', raw: FX.fixtures.base }, { label: 'b', group: 'y', raw: FX.fixtures.ts1 }] }, {}, async P => {
+    const s = { name: 'Humidicutis marginata', types: [
+      { key: 1, typeStatus: 'holotype', institutionCode: 'NYSM', catalogNumber: 'NYSf1863', recordedBy: 'Peck, Charles H.', year: '', basis: 'PRESERVED_SPECIMEN', verbatimName: 'Hygrophorus marginatus Peck', sci: '', ref: 'https://mycoportal.org/portal/collections/individual/index.php?occid=2208980' },
+      { key: 2, typeStatus: 'isotype', institutionCode: 'MICH', catalogNumber: 'MICH-10907', recordedBy: 'A. H. Smith', year: 1949, basis: 'PRESERVED_SPECIMEN', verbatimName: '', sci: 'Humidicutis marginata (Peck) Singer', ref: '' },
+      { key: 3, typeStatus: 'holotype', institutionCode: 'J', catalogNumber: 'UCH9223', recordedBy: '', year: 2017, basis: 'MATERIAL_CITATION', verbatimName: '', sci: 'Humidicutis marginata', ref: 'https://treatment.plazi.org/id/X' }] };
+    const out = P.ev(`typeSpecCell(${JSON.stringify(s)})`);
+    assert.match(out, /Holotype<\/span> · <a href="https:\/\/www\.gbif\.org\/occurrence\/1"[^>]*>NYSM NYSf1863<\/a>/);
+    assert.match(out, /Peck, Charles H\./);
+    assert.match(out, /as Hygrophorus marginatus/);
+    assert.match(out, /href="https:\/\/mycoportal\.org\/portal\/collections\/individual\/index\.php\?occid=2208980"[^>]*>MyCoPortal record/);
+    assert.match(out, />MICH-10907<\/a>/, 'catalogue number that already starts with the herbarium code is not doubled');
+    assert.match(out, /cited in a treatment/);
+    assert.match(out, /Plazi record/);
+    assert.match(P.ev(`typeSpecCell({name:'X y',types:[]})`), /none on GBIF/);
+  });
+});

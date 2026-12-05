@@ -42,7 +42,7 @@ nav.toc li{break-inside:avoid}
 <main>
 <a class="back" href="/investigate/its-bin-comparator/">← Back to the ITS Bin Comparator</a>
 <h1>How the ITS Bin Comparator works</h1>
-<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-04.5</strong>, written 4 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
+<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-04.6</strong>, written 4 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
 
 <p class="lede">The tool compares two groups of fungal ITS sequences, usually an iNaturalist provisional name and a described species, and reports how far apart they are on ITS, which positions differ consistently, and whether ITS separates the groups in the sequences supplied. It is a transparent calculator with a stated decision rule. It does not delimit species, and it does not replace morphology, a second gene or phylogenetic analysis.</p>
 <p>It also offers descriptive views, none of which changes the verdict: haplotypes and an indel catalogue (§5a), a test of whether haplotypes differ by place or season using iNaturalist sequences placed by sequence (§5b), and a genus picture that describes ITS variation across a genus, including barcode gaps compared over all and over nearby sequences (§8).</p>
@@ -291,6 +291,13 @@ nav.toc li{break-inside:avoid}
 <p><strong>Name-bearing types</strong> are those that fix or interpret a name under the ICN (Art. 9): holotype, isotype, lectotype, isolectotype, neotype, isoneotype, epitype, isoepitype, ex-type cultures, and NCBI type material of unstated kind. Only these count as verified type material for the rating and the genus picture. Paratypes and syntypes are shown as type material that does not fix the name and are treated like vouchers.</p>
 <p>The kind is read from the GenBank <code>type_material</code> qualifier, or from the record's wording where there is none; wording alone is shown as a claim, not as verified. Paratype is checked first, so a “culture from paratype” stays a paratype. Then come iso- forms before their base term, and cultures (ex-holotype and similar) as ex-type.</p>
 <p>When GBIF treats a searched name as a synonym, the type finder says so and does not search the accepted name unless the user adds it.</p>
+<h3>Type specimens from GBIF</h3>
+<p>The genus survey and the type finder collect type specimens from GBIF (holotype, isotype, epitype, neotype, lectotype, their iso- forms, paratype, syntype, and type of unstated kind). They use these specimens in two ways:</p>
+<ul>
+<li><strong>Voucher matching:</strong> a GenBank record whose specimen voucher matches a type specimen's herbarium and catalogue number counts as sequenced type material.</li>
+<li><strong>Type specimens column:</strong> the genus survey lists each species' type specimens, including those filed under a synonym. Each entry gives the type status, herbarium code and catalogue number, collector and year. It links to the GBIF record and, where GBIF gives one, to the source record (for example MyCoPortal or the NYBG virtual herbarium).</li>
+</ul>
+<p>Specimens that GBIF has only from a published treatment (Plazi) are marked as cited in a treatment. GBIF records that come from NCBI RefSeq are sequence records, not specimens, and are not listed. A type specimen being listed does not mean it has been sequenced.</p>
 
 <h2 id="validation">10. Validation</h2>
 <p>An independent evaluation was made on 4 December 2026, against the previous build and then against this one. Its data, scripts and results are in the MycoView project files.</p>
@@ -398,10 +405,15 @@ nav.toc li{break-inside:avoid}
 </ul></td></tr>
 <tr><td>2026-12-04.4</td><td>Place and season: well-defined haplotypes, iNaturalist sequences placed by sequence, and permutation tests by region, distance and month.</td></tr>
 <tr><td>2026-12-04.5</td><td>Barcode gaps and geography in the genus picture.</td></tr>
+<tr><td>2026-12-04.6</td><td>
+<ul>
+<li><strong>Fix:</strong> GBIF now writes type status in title case (“Holotype”). The upper-case values the tool used matched nothing, so herbarium type specimens and voucher matching had silently returned nothing. For example, Laetiporus in North America went from 0 to 46 type specimens, and holotype-or-isotype coverage from 1 to 2 of 8 species.</li>
+<li>The genus survey now lists each species' type specimens, with links to GBIF and the source record.</li>
+</ul></td></tr>
 </tbody></table>
-<p>From build 2026-12-04.2 onward, the verdict's rules (§6) and the evidence-support rules (§7) are as described here; later builds added descriptive views only. On the benchmark at default settings, the verdict changed between 2026-12-03.2 and 2026-12-04.1 (wrong calls 25 → 18). It has not changed since.</p>
+<p>From build 2026-12-04.2 onward, the verdict's rules (§6) and the evidence-support rules (§7) are as described here; later builds added descriptive views and, in 2026-12-04.6, restored GBIF type-specimen matching, which can raise type coverage and the Reference anchoring check. On the benchmark at default settings, the verdict changed between 2026-12-03.2 and 2026-12-04.1 (wrong calls 25 → 18). It has not changed since.</p>
 
-<script type="application/json" id="methods-constants">{"build":"2026-12-04.5","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9,"geo":{"minClean":3,"minSites":3,"siteKm":1,"fuzzKm":30,"perms":999,"latBand":5,"maxAccM":10000},"gapLocalKm":500,"gapMinPairs":10,"gapMinSpecies":3}</script>
+<script type="application/json" id="methods-constants">{"build":"2026-12-04.6","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9,"geo":{"minClean":3,"minSites":3,"siteKm":1,"fuzzKm":30,"perms":999,"latBand":5,"maxAccM":10000},"gapLocalKm":500,"gapMinPairs":10,"gapMinSpecies":3}</script>
 </main>
 </body>
 </html>

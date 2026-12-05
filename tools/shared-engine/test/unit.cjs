@@ -176,6 +176,9 @@ const padF = (id, name, mgr, shape, extra = {}) => ({ a: Object.assign({ OBJECTI
       const inBox = records.filter((r) => { const [la, ln] = r.location.split(',').map(Number); return la >= s && la <= n && ln >= w && ln <= e && (!q.project_id || r._project === q.project_id); }).sort((a, b) => a.id - b.id);
       return res(200, { total_results: inBox.length, results: inBox.filter((r) => r.id > Number(q.id_above || 0)).slice(0, Number(q.per_page)) });
     }
+    if (u.pathname === '/v1/projects/crane-hollow-fungal-diversity-survey' || u.pathname === '/v1/projects/200344') return res(200, { results: [{ id: 200344, slug: 'crane-hollow-fungal-diversity-survey', title: 'Crane Hollow Fungal Diversity Survey' }] });
+    if (u.pathname === '/v1/projects/autocomplete') return res(200, { results: /crane/i.test(q.q) ? [{ id: 200344, slug: 'crane-hollow-fungal-diversity-survey', title: 'Crane Hollow Fungal Diversity Survey' }] : [] });
+    if (u.pathname.startsWith('/v1/projects/')) return res(404, {});
     if (u.pathname === '/v1/places/autocomplete') return res(200, { results: [{ id: 10, name: 'Oregon', admin_level: 10, ancestor_place_ids: [97394, 1, 10] }, { id: 2816, name: 'Ohio', admin_level: 20, ancestor_place_ids: [97394, 1, 20, 2816] }, { id: 31, name: 'Ohio', admin_level: 10, ancestor_place_ids: [97394, 1, 31] }] });
     if (u.pathname === '/v1/observations/histogram') return res(200, { results: { month_of_year: { 1: 10, 2: 10, 3: 20, 4: 40, 5: 60, 6: 30, 7: 40, 8: 90, 9: 200, 10: 300, 11: 150, 12: 50 } } });
     if (u.pathname === '/v1/observations/species_counts') { const all = o.itsCounts || [], page = Number(q.page), per = Number(q.per_page); return res(200, { total_results: all.length, results: all.slice((page - 1) * per, page * per).map(([id, c]) => ({ taxon: { id }, count: c })) }); }
@@ -274,6 +277,13 @@ const padF = (id, name, mgr, shape, extra = {}) => ({ a: Object.assign({ OBJECTI
       const c = await V.stateITSCounts(31, 47170); eq(c.species, 1203); ok(c.complete); eq(c.counts.get(1005), 5);
       const sc = fake.calls.filter((x) => x.path.endsWith('species_counts')); eq(sc.length, 3); ok(sc.every((x) => 'field:DNA Barcode ITS' in x.q && x.q.place_id === '31'));
       let threw = false; try { await V.statePlace('Atlantis'); } catch (e) { threw = /no state place/.test(e.message); } ok(threw);
+    });
+  });
+  await t('project from URL, slug, id or name; unknown project is a clear error', async () => {
+    await FHX.cache.clear(); const fake = fakeInat([]);
+    await withInat(fake, async () => {
+      for (const x of ['https://www.inaturalist.org/projects/crane-hollow-fungal-diversity-survey?tab=obs', 'crane-hollow-fungal-diversity-survey', '200344', 'Crane Hollow survey']) eq((await V.resolveProject(x)).id, 200344, x);
+      let msg; try { await V.resolveProject('no-such-project'); } catch (e) { msg = e.message; } ok(/no project matching/.test(msg), msg);
     });
   });
   await t('measure: end to end on two parks; failed statewide queries leave Test B/C data empty, not zero', async () => {

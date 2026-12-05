@@ -120,6 +120,21 @@
     return { counts: new Map(pairs), species: pairs.length, complete, total };
   };
 
+  /** An iNaturalist project from a URL, slug, numeric id or name: { id, slug, title }. Tries the project
+      record first (URL, slug or id), then the name search. */
+  V.resolveProject = async function (text, opts = {}) {
+    const raw = String(text || '').trim(); if (!raw) throw new FHX.FetchError('Enter an iNaturalist project', 'user');
+    const m = raw.match(/inaturalist\.org\/projects\/([^/?#\s]+)/i), key = (m ? m[1] : raw).trim();
+    const pick = (r) => ({ id: r.id, slug: r.slug, title: r.title });
+    if (/^[\w-]+$/.test(key)) {
+      try { const d = await FHX.fetchJSON(S.ENDPOINTS.inatV1 + '/projects/' + encodeURIComponent(key), { label: 'iNat project', signal: opts.signal, retries: 1 }); if (d.results?.[0]) return pick(d.results[0]); }
+      catch (e) { if (e.kind === 'aborted') throw e; if (e.status !== 404 && e.status !== 422) throw e; }
+    }
+    const d = await FHX.fetchJSON(S.ENDPOINTS.inatV1 + '/projects/autocomplete?' + new URLSearchParams({ q: key.replace(/-/g, ' '), per_page: '5' }), { label: 'iNat project search', signal: opts.signal });
+    if (!d.results?.length) throw new FHX.FetchError('iNaturalist has no project matching "' + raw + '"', 'user');
+    return pick(d.results[0]);
+  };
+
   // ---------------- records -> parks ----------------
   /** Assign compact records to parks: inside a polygon part, public point (obscured records are counted,
       per park when their public point falls in the park's bounding box, but never placed), accuracy no

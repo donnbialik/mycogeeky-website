@@ -76,17 +76,17 @@ async function page(input, settings = {}) {
   for (const [id, v] of Object.entries(st)) { const el = w.document.getElementById(id); if (el.type === 'checkbox') el.checked = !!v; else el.value = v; }
   w.__in = input.seqs; w.__A = input.A; w.__B = input.B;
   const captured = {}; w.download = (name, text) => { captured[name.replace(/_\d{4}-\d{2}-\d{2}/, '')] = text; };
-  // the page runs its built-in examples on load; wait for that run to finish so it cannot race the test's own run
-  await ev(`new Promise(r=>{const t0=Date.now(),t=()=>(state.analysis&&!document.getElementById('runBtn').disabled)||Date.now()-t0>20000?r():setTimeout(t,20);t();})`);
+  // wait for the page's start-up to finish (it no longer loads examples on its own) so it cannot race the test's own run
+  await ev(`new Promise(r=>{const t0=Date.now(),t=()=>(state.ready&&!document.getElementById('runBtn').disabled)||Date.now()-t0>20000?r():setTimeout(t,20);t();})`);
   ev(`state.seqs.length=0;state.nextId=1;alnCache.clear();for(const o of window.__in)addSeq({raw:o.raw,label:o.label,group:o.group,source:'Manual',key:o.key||null,meta:{seqTech:o.tech||''}});renderGroups();`);
   await ev('runAnalysis()');
   ev('state.groupA=window.__A;state.groupB=window.__B;renderResults();');
   const t = ev('takeawayData()'), x = ev('takeawayText(takeawayData())');
   const text = id => w.document.getElementById(id).textContent.replace(/\s+/g, ' ').trim();
-  return { w, ev, t, x, errs, captured, takeaway: text('takeaway'), report: text('reportBody'), close: () => w.close() };
+  return { w, ev, t, x, errs, captured, takeaway: text('takeaway'), report: text('reportBody'), close: async () => { try { await w.eval('state.startup'); } catch {} w.close(); } };
 }
 // Runs fn on a loaded page and always closes the window, so a failed assertion leaves no timers running.
-async function withPage(input, settings, fn) { const P = await page(input, settings); try { return await fn(P); } finally { P.close(); } }
+async function withPage(input, settings, fn) { const P = await page(input, settings); try { return await fn(P); } finally { await P.close(); } }
 const median = a => { const s = [...a].sort((p, q) => p - q), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const fmt = x => x.toFixed(2);
 
@@ -414,6 +414,32 @@ test('place and season: an iNaturalist sequence is placed into a haplotype by it
     assert.equal(r.res.skipped.length, 1);
     assert.deepEqual(r.def, [true, true]);
   });
+});
+
+// ---------- 2026-12-05.2: example data only on request ----------
+test('the page opens empty; Load example data adds the synthetic groups, runs them, and Clear examples keeps real sequences', async () => {
+  const html = readFileSync(PAGE, 'utf8');
+  const vc = new VirtualConsole();
+  const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc, url: 'https://mycoview.com/investigate/its-bin-comparator/',
+    beforeParse(w) { w.fetch = () => Promise.reject(new Error('offline')); w.scrollTo = () => {}; w.Element.prototype.scrollIntoView = () => {}; } });
+  const w = dom.window, ev = s => w.eval(s);
+  await ev(`new Promise(r=>{const t0=Date.now(),t=()=>state.ready||Date.now()-t0>20000?r():setTimeout(t,20);t();})`);
+  await ev('state.startup');
+  assert.equal(ev('state.seqs.length'), 0, 'no sequences on load');
+  assert.equal(ev('state.analysis'), null);
+  assert.ok(ev("document.getElementById('exampleBanner').hidden"));
+  assert.ok(ev("!!document.getElementById('loadExamples')"));
+  ev(`addSeq({raw:${JSON.stringify(FX.fixtures.base)},label:'mine',group:'Mine',source:'Manual',meta:{}})`);
+  await ev("loadExamples()");
+  assert.equal(ev("state.seqs.filter(s=>s.source==='Example').length"), 10);
+  assert.ok(!ev("document.getElementById('exampleBanner').hidden"));
+  assert.ok(ev('!!state.analysis'), 'examples are run');
+  assert.equal(ev('state.groupA'), 'Example provisional bin');
+  await ev("loadExamples()");
+  assert.equal(ev("state.seqs.filter(s=>s.source==='Example').length"), 10, 'loading twice does not duplicate');
+  ev("document.getElementById('clearExamples').click()");
+  assert.deepEqual(JSON.parse(ev("JSON.stringify(state.seqs.map(s=>s.label))")), ['mine']);
+  w.close();
 });
 
 // ---------- 2026-12-04.7: haplotype cloud map ----------

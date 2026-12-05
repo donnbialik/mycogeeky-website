@@ -431,6 +431,14 @@ test('cloud map: map projection round-trips; each cloud peaks at 1 on its denses
     assert.equal(r.g1[3], 0, 'nothing beyond three widths');
     assert.ok(r.ga[1] > r.gp[1], 'approximate site spreads wider');
     assert.ok(r.empty.every(v => v === 0));
+    // shading by number of sites: raw sums count sites; the shared reference is the densest point at any haplotype's own sites
+    const q = JSON.parse(P.ev(`(()=>{const cl=[0,0.01,0.02,0.03].map(d=>({lat:41,lng:-81+d,precise:true})),lone=[{lat:45,lng:-90,precise:true}];
+      const at=(lat,lng)=>[{lat,lng,cos:Math.cos(lat*Math.PI/180)}];
+      return JSON.stringify({rc:geoCloudGrid(cl,at(41,-81.015),100,true)[0],rl:geoCloudGrid(lone,at(45,-90),100,true)[0],ref:geoCloudRef([cl,lone],100),ref1:geoCloudRef([lone],100),none:geoCloudRef([[]],100)});})()`));
+    assert.ok(Math.abs(q.rc - 4) < 0.01, 'four close sites sum to about 4: ' + q.rc);
+    assert.equal(q.rl, 1);
+    assert.ok(Math.abs(q.ref - 4) < 0.01 && q.ref1 === 1 && q.none === 1, JSON.stringify(q));
+    assert.ok(Math.sqrt(q.rl / q.ref) < 0.6, 'a lone site is shaded fainter than a dense cluster');
   });
 });
 

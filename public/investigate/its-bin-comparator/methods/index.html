@@ -42,7 +42,7 @@ nav.toc li{break-inside:avoid}
 <main>
 <a class="back" href="/investigate/its-bin-comparator/">← Back to the ITS Bin Comparator</a>
 <h1>How the ITS Bin Comparator works</h1>
-<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-04.7</strong>, written 4 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
+<p class="meta">Methods and validation for build <strong id="methods-build">2026-12-05.1</strong>, written 4–5 December 2026. Every rule and number on this page is taken from the tool's code at that build; the build string appears beside the “How this tool works” link, at the top of the report, in the pairs CSV and in saved sessions, so a result can be matched to this description.</p>
 
 <p class="lede">The tool compares two groups of fungal ITS sequences, usually an iNaturalist provisional name and a described species, and reports how far apart they are on ITS, which positions differ consistently, and whether ITS separates the groups in the sequences supplied. It is a transparent calculator with a stated decision rule. It does not delimit species, and it does not replace morphology, a second gene or phylogenetic analysis.</p>
 <p>It also offers descriptive views, none of which changes the verdict: haplotypes and an indel catalogue (§5a), a test of whether haplotypes differ by place or season using iNaturalist sequences placed by sequence (§5b), and a genus picture that describes ITS variation across a genus, including barcode gaps compared over all and over nearby sequences (§8).</p>
@@ -215,9 +215,11 @@ nav.toc li{break-inside:avoid}
 <p>The sites of the haplotypes in scope are drawn on a map (Esri Light or Dark Gray basemap, Web Mercator), one cloud per haplotype, which can be shown or hidden one at a time. The map is descriptive only; the tests above use the sites, not the clouds.</p>
 <ul>
 <li><strong>Cloud.</strong> For each haplotype, a Gaussian kernel of the chosen width (default 150 km; 50, 100, 250 or 400 km can be chosen) is placed on every site with coordinates and summed over a grid of 5-pixel cells, using equirectangular distance in kilometres. Approximate sites (obscured, or accuracy worse than 10 km) get a wider kernel, √(width² + 30²) km, or can be left out.</li>
-<li><strong>Scaling.</strong> Each haplotype is scaled to its own peak, so every haplotype's densest point is fully coloured and colour depth shows where within its own range sites are densest, not how many sites it has. Cells below 3% of the peak are left clear.</li>
+<li><strong>Shading, by number of sites (default).</strong> Each site adds up to 1 to its haplotype's summed density, so the sum near a point is roughly the number of that haplotype's sites close by. All haplotypes share one scale: the highest sum any haplotype reaches at one of its own sites. That reference does not change with panning, zooming or which haplotypes are shown. Colour depth is the square root of density over the reference, so a well-sampled cluster is fully coloured and a lone site still shows, more faintly.</li>
+<li><strong>Shading, each to its own peak (option).</strong> Each haplotype is scaled to its own densest point in view, so every range shows equally and colour depth says nothing about how many sites a haplotype has.</li>
+<li>Either way, cells below 3% of full colour are left clear.</li>
 <li><strong>Counting.</strong> Sites are counted, not records, so a much-collected spot does not dominate a cloud.</li>
-<li><strong>Readout.</strong> Pointing at the map lists the haplotypes present there as core (at least 60% of that haplotype's peak), within (25–60%) or edge (10–25%), or the site under the pointer.</li>
+<li><strong>Readout.</strong> Pointing at the map lists the haplotypes present there (at least 10% colour), or the site under the pointer. With shading by number of sites, each is given as about how many of its sites are close by (the summed density, rounded); with each to its own peak, as core (at least 60% of its peak), within (25–60%) or edge (10–25%).</li>
 </ul>
 <h2 id="verdict">6. The verdict</h2>
 <p>The default settings are a 1.5% cutoff, at least 3 fixed differences, p-distance, ambiguity codes matched if compatible, indels counted once per event, homopolymer indels skipped, and trimming on. The rules are applied in this order, and the first that applies gives the verdict:</p>
@@ -419,10 +421,11 @@ nav.toc li{break-inside:avoid}
 <li>The genus survey now lists each species' type specimens, with links to GBIF and the source record.</li>
 </ul></td></tr>
 <tr><td>2026-12-04.7</td><td>Place and season: a haplotype cloud map on a basemap, with a toggle for each haplotype, a choice of cloud width, and a readout of the haplotypes at the pointer. It replaces the plain longitude–latitude plot. Tests are unchanged.</td></tr>
+<tr><td>2026-12-05.1</td><td>Cloud map: shading by number of sites on one shared scale is now the default, so a well-sampled haplotype looks stronger than one known from a single site. Scaling each haplotype to its own peak remains as an option. Tests are unchanged.</td></tr>
 </tbody></table>
 <p>From build 2026-12-04.2 onward, the verdict's rules (§6) and the evidence-support rules (§7) are as described here; later builds added descriptive views and, in 2026-12-04.6, restored GBIF type-specimen matching, which can raise type coverage and the Reference anchoring check. On the benchmark at default settings, the verdict changed between 2026-12-03.2 and 2026-12-04.1 (wrong calls 25 → 18). It has not changed since.</p>
 
-<script type="application/json" id="methods-constants">{"build":"2026-12-04.7","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9,"geo":{"minClean":3,"minSites":3,"siteKm":1,"fuzzKm":30,"perms":999,"latBand":5,"maxAccM":10000,"cloudKm":150},"gapLocalKm":500,"gapMinPairs":10,"gapMinSpecies":3}</script>
+<script type="application/json" id="methods-constants">{"build":"2026-12-05.1","score":{"match":2,"mis":-3,"amb":1,"n":0,"go":-6,"ge":-1},"anchors":{"ssu":"GAAGGATCATTA","s58a":"CAACGGATCTCTTGG","s58b":"TTTGAGTGTCAT","lsu":"GACCTCAAATCAGG"},"defaults":{"thr":1.5,"minFixed":3},"portraitK":10,"portraitT":[0.5,1,1.5,2,3],"maxRun":400,"hapMinCover":0.9,"geo":{"minClean":3,"minSites":3,"siteKm":1,"fuzzKm":30,"perms":999,"latBand":5,"maxAccM":10000,"cloudKm":150},"gapLocalKm":500,"gapMinPairs":10,"gapMinSpecies":3}</script>
 </main>
 </body>
 </html>

@@ -9,14 +9,17 @@
      'foray'      visit-days with at least minForaySpecies species-level taxa recorded (default 5)
      'sequencing' visit-days with at least one ITS-sequenced record
    The rating is deliberately conservative about cooling: each park's rate is shrunk toward the fresh-place
-   rate by `prior` visit-days' worth of evidence (default 20), so a park cools only when it has enough
-   visits of the chosen kind that keep coming back empty. The scale is a working scale, not a published one. */
+   rate by `prior` visit-days' worth of evidence (default 10), so a park cools only when it has enough
+   visits of the chosen kind that keep coming back empty. All qualifying visits in the last returnsMaxYears
+   count (returnsVisits can cap them, but a cap also caps how far a park can cool: with N visits and no
+   finds the score bottoms out at 100 * prior / (N + prior)). The trend compares the find rate per visit
+   with the same number of years before. The scale is a working scale, not a published one. */
 (function (root) {
   const FHX = (root.FHX = root.FHX || {});
   const R = (FHX.returns = {});
   const V = FHX.survey;
 
-  R.DEFAULTS = { returnsEffort: 'foray', minForaySpecies: 5, returnsVisits: 30, returnsMaxYears: 3, lightMaxPriorDays: 20, minBaselineEffort: 20, returnsPrior: 20, returnsWeightSeq: 0.5 };
+  R.DEFAULTS = { returnsEffort: 'foray', minForaySpecies: 5, returnsVisits: null, returnsMaxYears: 3, lightMaxPriorDays: 20, minBaselineEffort: 20, returnsPrior: 10, returnsWeightSeq: 0.5 };
   const opt = (s, k) => (s && s[k] != null ? s[k] : R.DEFAULTS[k]);
   const byDateId = (a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.id - b.id);
   const minusYears = (iso, y) => String(Number(iso.slice(0, 4)) - y) + iso.slice(4);
@@ -49,16 +52,21 @@
   };
   R.qualifies = (v, mode, minSpecies = R.DEFAULTS.minForaySpecies) => (mode === 'sequencing' ? v.its > 0 : mode === 'foray' ? v.taxa.size >= minSpecies : true);
 
-  /** Recent returns for one park: the latest `returnsVisits` qualifying visit-days within `returnsMaxYears`
-      of asOf, and the same number of qualifying visit-days before those (for "was ... now ..."). */
+  /** Recent returns for one park: qualifying visit-days within `returnsMaxYears` of asOf (the latest
+      `returnsVisits` of them if set), and those in the same number of years before (previous), for the trend. */
   R.parkReturns = function (recs, firsts, s = {}, asOf = FHX.todayISO()) {
     const mode = opt(s, 'returnsEffort'), n = opt(s, 'returnsVisits'), cutoff = minusYears(asOf, opt(s, 'returnsMaxYears'));
     const vs = R.visits(recs, firsts, { lichens: s.includeLichens !== false }), q = vs.filter((v) => R.qualifies(v, mode, opt(s, 'minForaySpecies')));
     const start = q.findIndex((v) => v.date <= asOf), from = start < 0 ? q.length : start; let end = from;
-    while (end < q.length && end - from < n && q[end].date >= cutoff) end++;
-    const recent = q.slice(from, end), before = q.slice(end, end + n);
+    while (end < q.length && (n == null || end - from < n) && q[end].date >= cutoff) end++;
+    const prevCut = minusYears(cutoff, opt(s, 'returnsMaxYears'));
+    const recent = q.slice(from, end), before = q.filter((v) => v.date < cutoff && v.date >= prevCut);
     const sum = (list) => ({ effort: list.length, newArea: list.reduce((a, v) => a + v.newArea, 0), newProv: list.reduce((a, v) => a + v.newProv, 0), newSeq: list.reduce((a, v) => a + v.newSeq, 0), from: list.length ? list[list.length - 1].date : null, to: list.length ? list[0].date : null });
-    return Object.assign(sum(recent), { mode, previous: sum(before), priorDays: vs.filter((v) => v.date < cutoff).length, allDays: vs.length, cutoff, asOf });
+    const now = sum(recent), was = sum(before);
+    const rate = (x, k) => (x.effort ? x[k] / x.effort : null);
+    // trend: only when both periods have >= 5 qualifying visits; 'falling' = per-visit finds under half of before
+    const trendOf = (k) => { const a = rate(now, k), b = rate(was, k); if (now.effort < 5 || was.effort < 5 || b == null) return null; return { now: a, was: b, ratio: b > 0 ? a / b : null, direction: b > 0 && a < 0.5 * b ? 'falling' : a > 2 * b && a - b >= 0.2 ? 'rising' : 'steady' }; };
+    return Object.assign(now, { mode, previous: was, trend: { general: trendOf('newArea'), seq: trendOf('newSeq') }, priorDays: vs.filter((v) => v.date < cutoff).length, allDays: vs.length, cutoff, asOf });
   };
 
   /** Fresh-place rates: pooled over parks with fewer than lightMaxPriorDays visit-days (any kind) before the

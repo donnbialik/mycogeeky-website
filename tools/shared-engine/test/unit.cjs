@@ -315,9 +315,18 @@ const padF = (id, name, mgr, shape, extra = {}) => ({ a: Object.assign({ OBJECTI
     const recs = []; let id = 1;
     for (let y = 2018; y <= 2026; y++) for (let m = 1; m <= 9; m++) recs.push(cr(id++, 'u' + m, y + '-0' + m + '-15', 1000 * y + m));
     const r = RT.parkReturns(recs, RT.firsts(recs), { returnsEffort: 'all', returnsVisits: 10, returnsMaxYears: 3 }, '2026-12-04');
-    eq(r.effort, 10); eq(r.to, '2026-09-15'); eq(r.from, '2025-09-15', '9 visit-days in 2026 + 1 from 2025'); eq(r.newArea, 10); eq(r.previous.effort, 10); eq(r.previous.to, '2025-08-15'); eq(r.cutoff, '2023-12-04'); eq(r.priorDays, 9 * 6 - 0, 'visit-days before the cutoff (2018-2023)'); eq(r.allDays, 81);
-    const old = RT.parkReturns(recs.filter((x) => x.d < '2022'), RT.firsts(recs), { returnsEffort: 'all', returnsVisits: 10, returnsMaxYears: 3 }, '2026-12-04'); eq(old.effort, 0, 'nothing recent'); eq(old.previous.effort, 10);
+    eq(r.effort, 10); eq(r.to, '2026-09-15'); eq(r.from, '2025-09-15', '9 visit-days in 2026 + 1 from 2025'); eq(r.newArea, 10); eq(r.previous.effort, 27, 'the 3 years before the cutoff: 2021-2023'); eq(r.previous.to, '2023-09-15'); eq(r.previous.from, '2021-01-15');
+    const nocap = RT.parkReturns(recs, RT.firsts(recs), { returnsEffort: 'all' }, '2026-12-04'); eq(nocap.effort, 27, 'default: every qualifying visit in 3 years'); eq(nocap.trend.general.direction, 'steady'); eq(r.cutoff, '2023-12-04'); eq(r.priorDays, 9 * 6 - 0, 'visit-days before the cutoff (2018-2023)'); eq(r.allDays, 81);
+    const old = RT.parkReturns(recs.filter((x) => x.d < '2022'), RT.firsts(recs), { returnsEffort: 'all', returnsVisits: 10, returnsMaxYears: 3 }, '2026-12-04'); eq(old.effort, 0, 'nothing recent'); eq(old.previous.effort, 9, 'only 2021 is inside the earlier 3 years'); eq(old.trend.general, null);
     eq(RT.parkReturns(recs, RT.firsts(recs), { returnsEffort: 'all', returnsVisits: 10, returnsMaxYears: 3 }, '2024-03-01').to, '2024-02-15', 'asOf in the past');
+  });
+  await t('trend: per-visit finds now vs the 3 years before; falling = under half; needs 5 visits in each', () => {
+    const recs = []; let id = 1;
+    for (let i = 0; i < 20; i++) recs.push(cr(id++, 'a' + i, '2022-0' + (1 + (i % 9)) + '-1' + (i % 10), 100 + i)); // 20 visits, each a new taxon
+    for (let i = 0; i < 20; i++) recs.push(cr(id++, 'b' + i, '2025-0' + (1 + (i % 9)) + '-1' + (i % 10), i < 3 ? 900 + i : 100)); // 3 new in 20
+    const r = RT.parkReturns(recs, RT.firsts(recs), { returnsEffort: 'all' }, '2026-12-04');
+    near(r.trend.general.was, 1, 1e-12); near(r.trend.general.now, 0.15, 1e-12); eq(r.trend.general.direction, 'falling'); eq(r.trend.seq.direction, 'steady', 'no sequencing either period');
+    const thin = RT.parkReturns(recs.slice(0, 24), RT.firsts(recs), { returnsEffort: 'all' }, '2026-12-04'); eq(thin.trend.general, null, 'only 4 recent visits');
   });
   await t('baseline: pooled over lightly visited parks; falls back to all parks and says so', () => {
     const rets = [{ priorDays: 300, effort: 30, newArea: 3, newSeq: 0 }, { priorDays: 5, effort: 12, newArea: 12, newSeq: 3 }, { priorDays: 0, effort: 8, newArea: 4, newSeq: 1 }];
@@ -326,13 +335,13 @@ const padF = (id, name, mgr, shape, extra = {}) => ({ a: Object.assign({ OBJECTI
   });
   await t('rating bar: shrunk toward the fresh-place rate, capped at 100; a park cools only with enough empty visits', () => {
     const base = { general: 0.5, seq: 0.1 };
-    const fresh = RT.score({ effort: 0, newArea: 0, newSeq: 0 }, base); eq(fresh.score, 100); eq(fresh.label, 'still hot'); ok(fresh.fewVisits);
-    const few = RT.score({ effort: 4, newArea: 0, newSeq: 0 }, base); near(few.general, 100 * (20 * 0.5) / 24 / 0.5, 1e-9); near(few.score, 100 * 20 / 24, 1e-9); eq(few.label, 'still hot');
-    const mined = RT.score({ effort: 30, newArea: 3, newSeq: 0 }, base); near(mined.general, 100 * ((3 + 10) / 50) / 0.5, 1e-9); near(mined.seq, 100 * ((0 + 2) / 50) / 0.1, 1e-9); near(mined.score, (52 + 40) / 2, 1e-9); eq(mined.label, 'cooling');
-    const cold = RT.score({ effort: 200, newArea: 2, newSeq: 0 }, base); ok(cold.score < 25, String(cold.score)); eq(cold.label, 'cold');
+    const fresh = RT.score({ effort: 0, newArea: 0, newSeq: 0 }, base, { returnsPrior: 20 }); eq(fresh.score, 100); eq(fresh.label, 'still hot'); ok(fresh.fewVisits);
+    const few = RT.score({ effort: 4, newArea: 0, newSeq: 0 }, base, { returnsPrior: 20 }); near(few.general, 100 * (20 * 0.5) / 24 / 0.5, 1e-9); near(few.score, 100 * 20 / 24, 1e-9); eq(few.label, 'still hot');
+    const mined = RT.score({ effort: 30, newArea: 3, newSeq: 0 }, base, { returnsPrior: 20 }); near(mined.general, 100 * ((3 + 10) / 50) / 0.5, 1e-9); near(mined.seq, 100 * ((0 + 2) / 50) / 0.1, 1e-9); near(mined.score, (52 + 40) / 2, 1e-9); eq(mined.label, 'cooling');
+    const cold = RT.score({ effort: 200, newArea: 2, newSeq: 0 }, base); near(RT.score({ effort: 30, newArea: 0, newSeq: 0 }, base, { returnsPrior: 20 }).score, 40, 1e-9, 'floor 100*k/(N+k) with a 30-visit window'); ok(cold.score < 25, String(cold.score)); eq(cold.label, 'cold');
     eq(RT.score({ effort: 30, newArea: 30, newSeq: 10 }, base).score, 100, 'better than fresh places is still 100');
     const noSeq = RT.score({ effort: 30, newArea: 3, newSeq: 0 }, { general: 0.5, seq: 0 }); eq(noSeq.seq, null); near(noSeq.score, noSeq.general, 1e-12);
-    near(RT.score({ effort: 30, newArea: 3, newSeq: 0 }, base, { returnsWeightSeq: 1 }).score, mined.seq, 1e-9);
+    near(RT.score({ effort: 30, newArea: 3, newSeq: 0 }, base, { returnsWeightSeq: 1, returnsPrior: 20 }).score, mined.seq, 1e-9);
   });
   await t('measure: a mined park cools, a fresh one stays hot, the effort kind changes what counts', () => {
     const recs = []; let id = 1; const busy = [], quiet = [];
@@ -340,9 +349,9 @@ const padF = (id, name, mgr, shape, extra = {}) => ({ a: Object.assign({ OBJECTI
     for (let i = 0; i < 40; i++) { const r = cr(id++, 'q' + (i % 3), '2025-0' + (1 + (i % 9)) + '-2' + (i % 10), 500 + i, { its: i % 4 === 0 ? 1 : 0 }); quiet.push(r); }
     const pB = { id: 'B', name: 'Busy' }, pQ = { id: 'Q', name: 'Quiet' };
     const run = { settings: { returnsEffort: 'all' }, surveyAll: busy.concat(quiet), surveyParks: [pB, pQ], surveyRecs: new Map([['B', { recs: busy }], ['Q', { recs: quiet }]]) };
-    const info = RT.measure(run, '2026-12-04'); eq(info.baseline.basis, 'lightly visited parks'); eq(info.baseline.effort, 30, 'quiet park, capped at returnsVisits'); eq(info.areaTaxa, 55);
+    const info = RT.measure(run, '2026-12-04'); eq(info.baseline.basis, 'lightly visited parks'); eq(info.baseline.effort, 40, 'quiet park, all its visits'); eq(info.areaTaxa, 55);
     ok(pB.returns.rating.score < pQ.returns.rating.score, pB.returns.rating.score + ' < ' + pQ.returns.rating.score); eq(pQ.returns.rating.score, 100); eq(pB.returns.newArea, 0, 'busy park keeps refinding its 15 species');
-    run.settings.returnsEffort = 'sequencing'; RT.measure(run, '2026-12-04'); ok(pB.returns.effort < 30 && pB.returns.effort > 0, 'only ITS visit-days count: ' + pB.returns.effort); eq(pB.returns.mode, 'sequencing');
+    run.settings.returnsEffort = 'sequencing'; RT.measure(run, '2026-12-04'); ok(pB.returns.effort < 20 && pB.returns.effort > 0, 'only ITS visit-days count: ' + pB.returns.effort); eq(pB.returns.mode, 'sequencing');
   });
 
   await t('helpers: lgamma and normal quantile', () => { near(CV.lgamma(10), Math.log(362880), 1e-12); near(CV.lgamma(1001), 5912.128178488163, 1e-8); near(CV.qnorm(0.975), 1.959963984540054, 1e-8); near(CV.qnorm(0.005), -2.5758293035489, 1e-8); });

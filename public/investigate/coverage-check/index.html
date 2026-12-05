@@ -1,9 +1,22 @@
 <!DOCTYPE html>
 <!-- Built from tools/coverage-check by build.cjs; edit the source there, not this file. --><html lang="en" data-tier="lab"><head><meta charset="utf-8">
-<meta name="robots" content="noindex"><!-- until Coverage Check is listed on the Workbench -->
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="/investigate/toolbar.js" defer></script><!-- MycoView tool bar (built from src/data/tools.ts) --><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Coverage Check · MycoView</title>
+<title>Coverage Check: are your fungus spots paying off? · MycoView</title>
+<!-- seo:start (written by scripts/tool-seo.mjs; edit there) -->
+<meta name="description" content="For parks you choose: what recent visits found that is new to the area (species, provisional names, first sequences), compared with fresh places nearby.">
+<link rel="canonical" href="https://mycoview.com/investigate/coverage-check/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MycoView">
+<meta property="og:title" content="Coverage Check: are your fungus spots paying off? · MycoView">
+<meta property="og:description" content="For parks you choose: what recent visits found that is new to the area (species, provisional names, first sequences), compared with fresh places nearby.">
+<meta property="og:url" content="https://mycoview.com/investigate/coverage-check/">
+<meta property="og:image" content="https://mycoview.com/images/share/mycoview-share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","name":"Coverage Check","description":"For parks you choose: what recent visits found that is new to the area (species, provisional names, first sequences), compared with fresh places nearby.","url":"https://mycoview.com/investigate/coverage-check/","applicationCategory":"ScienceApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://mycoview.com/about/#donn","name":"Donn Bialik"},"publisher":{"@type":"Organization","@id":"https://mycoview.com/#organization","name":"MycoView"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"MycoView","item":"https://mycoview.com/"},{"@type":"ListItem","position":2,"name":"Investigate","item":"https://mycoview.com/investigate/"},{"@type":"ListItem","position":3,"name":"Coverage Check","item":"https://mycoview.com/investigate/coverage-check/"}]}]}</script>
+<!-- seo:end -->
 <link rel="stylesheet" href="/fonts/mycoview.css">
 <link rel="stylesheet" href="/investigate/shared/lab-tool.css">
 <script src="/investigate/shared/lab-theme.js"></script>
@@ -103,7 +116,7 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
 .legendbar{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
 </style></head><body>
 <header class="top">
-<div class="brand"><a class="site-home" href="/investigate/#workbench">← MycoView Research Workbench</a><h1>Coverage Check</h1><p>Is it still worth going back? For the parks you choose, what recent visits are still turning up that is new to the area (species, provisional names, first DNA sequences), compared with what visits to fresh places nearby turn up.</p></div>
+<div class="brand"><a class="site-home" href="/investigate/#workbench">← MycoView Research Workbench</a><h1>Coverage Check</h1><p>Has it been paying off lately? For the parks you choose, what recent visits have turned up that is new to the area (species, provisional names, first DNA sequences), compared with what visits to fresh places nearby turn up. A record of recent returns, not a forecast. For places nobody has sampled, use <a href="/investigate/spot-finder/">Spot Finder</a>.</p></div>
 <div class="hbtns">
 <span class="srcchip" id="src-padus" data-help="Park and preserve boundaries, managers and stated access from the USGS PAD-US 4.1 database."><span class="dot"></span>PAD-US <span class="st">checking…</span></span>
 <span class="srcchip" id="src-inat" data-help="Every fungus record in the area since the history start, with its date, observer, identification, DNA Barcode ITS and Provisional Species Name fields."><span class="dot"></span>iNaturalist <span class="st">checking…</span></span>
@@ -114,7 +127,7 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
 <nav class="steps" aria-label="How to use this tool"><ol>
 <li><span class="stepn">1</span><span><strong>Choose where</strong> and what counts as a visit</span></li>
 <li><span class="stepn">2</span><span><strong>Check.</strong> The first check of an area takes a while; later ones are quick</span></li>
-<li><span class="stepn">3</span><span><strong>Read the bars.</strong> Full means still as good as a fresh place; arrows show the trend</span></li>
+<li><span class="stepn">3</span><span><strong>Read the bars.</strong> Full means recent visits found as much as at a fresh place; arrows show the trend</span></li>
 <li><span class="stepn">4</span><span><strong>Open a park</strong> for what to do there next</span></li>
 </ol></nav>
 <main>
@@ -164,12 +177,13 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
 <p><b>Parks</b> are protected areas mapped in PAD-US 4.1 (USGS), with their real boundaries, the same as in Spot Finder. Every iNaturalist fungus record inside a boundary counts for that park; obscured records cannot be placed and records less precise than 500 m are left out (both are counted).</p>
 <p><b>A visit</b> is one observer on one date at one park (a visit-day). You choose which visits count: forays (5+ species recorded that day), sequencing visits (at least one DNA Barcode ITS record) or every visit.</p>
 <p><b>A find</b> is a species or provisional name recorded for the first time anywhere in the area you chose, or a taxon’s first ITS sequence in the area. Provisional names count as species.</p>
-<p><b>The bar</b> compares finds per visit at each park, over the last 3 years, with finds per visit at lightly visited parks in the same area (fewer than 20 earlier visit-days): a full bar means the park is still as productive as a fresh place. Each park’s rate is pulled toward the fresh-place rate by 10 visits’ worth of evidence, so a park cools only after enough visits that came back empty, and parks with few visits stay near the top. Half the bar is species, half first sequences (adjustable). The scale is a working one, not a published standard: still hot 80+, warm 50+, cooling 25+, cold below.</p>
+<p><b>The bar</b> compares finds per visit at each park, over the last 3 years, with finds per visit at lightly visited parks in the same area (fewer than 20 earlier visit-days): a full bar means recent visits there found as much as visits to a fresh place. Each park’s rate is pulled toward the fresh-place rate by 10 visits’ worth of evidence, so a park cools only after enough visits that came back empty, and parks with few visits stay near the top. Half the bar is species, half first sequences (adjustable). The scale is a working one, not a published standard: still hot 80+, warm 50+, cooling 25+, cold below.</p>
 <p><b>Arrows</b> compare finds per visit now with the 3 years before: falling means less than half, rising more than double. They need 5 visits in each period.</p>
 <p><b>Next steps</b> come from the same records: fruiting months (months holding 5% or more of the state’s fungus records) with no visits, species seen at the park with no ITS record there (fewest statewide first), and the share of the park within 250 m of any record.</p>
 <p><b>Coverage</b> in each park’s details is the estimated chance that the next species recorded there is already on its list (Chao et al. 2014), with the Chao2 estimate of total species. Tested on Summit County parks, it was optimistic: later visits found about 1.7 times the new species it predicted, so it is shown as background, not as a verdict.</p>
 </div></details>
 <details class="drawer"><summary>What it can’t tell you</summary><div class="in" style="max-width:860px">
+<p><b>It is a record, not a forecast.</b> Rated as of December 2023 on Summit and Portage County parks, the parks rated hot or warm went on to give about twice as many finds per visit over the next three years as the parks rated cooling or cold. But the rating did not predict individual parks: Liberty Park rated full after a burst of finds and then went quiet, and Sand Run rated cold and then produced eight new provisional names once someone started sequencing there. What a park gives next depends mostly on who goes and what they sequence.</p>
 <p>It measures what iNaturalist observers record and sequence, not the fungi that are there. Crusts, tiny and underground fungi are under-recorded everywhere.</p>
 <p>Who visits differs between places: busy parks get many casual one-photo visits, quiet ones get keen surveyors. Forays and sequencing visits compare like with like better than every visit.</p>
 <p>Fruiting varies a lot from year to year; a park that cools after two dry years may warm again.</p>
@@ -2243,7 +2257,7 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
       tile(b.general == null ? '—' : fmt(b.general, 2), 'new-to-area species per ' + ew(1) + ' at fresh places', 'Pooled over ' + esc(b.basis) + ': ' + fmt(b.effort) + ' ' + ew(b.effort) + ' at ' + fmt(b.parks) + ' parks in the last ' + run.settings.returnsMaxYears + ' years. First sequences: ' + (b.seq == null ? '—' : fmt(b.seq, 2)) + ' per ' + ew(1) + '.');
     $('summaryNote').innerHTML = 'Area history from ' + esc(ri.historyFrom || '—') + ': ' + fmt(ri.areaTaxa) + ' species and provisional names, ' + fmt(ri.areaSequencedTaxa) + ' with an ITS sequence.' + (ri.historyShort ? ' <span style="color:var(--warn)">The history starts late, so more finds will look new than really are (Adjust → History from).</span>' : '') +
       (run.took ? ' · Took ' + minutes(run.took) + (info.download.cachedLeaves === info.download.leaves ? ' (all from the saved copy).' : '.') : '');
-    $('resNote').innerHTML = 'Counting ' + esc(EFFORT[ri.mode][1]) + ' in the last ' + run.settings.returnsMaxYears + ' years' + (run.settings.includeLichens ? '' : ', lichens left out') + '. A full bar means a park still turns up as much new as a fresh place does' + (b.basis.startsWith('all') ? ' (here measured over all parks, because lightly visited ones had too few ' + esc(EFFORT[ri.mode][1]) + ')' : '') + '.';
+    $('resNote').innerHTML = 'Counting ' + esc(EFFORT[ri.mode][1]) + ' in the last ' + run.settings.returnsMaxYears + ' years' + (run.settings.includeLichens ? '' : ', lichens left out') + '. A full bar means recent visits there found as much new as visits to a fresh place' + (b.basis.startsWith('all') ? ' (here measured over all parks, because lightly visited ones had too few ' + esc(EFFORT[ri.mode][1]) + ')' : '') + '.';
     $('legendbar').innerHTML = Object.entries(COLORS).filter(([k]) => k !== 'no baseline').map(([k, c]) => '<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:50%;background:' + c + '"></span>' + k + '</span>').join(' ');
     renderGroups(); renderMap(L);
   }
@@ -2256,7 +2270,7 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
     const L = listed(), j = order(L.filter(judged)), few = order(L.filter((p) => !judged(p)));
     $('groups').innerHTML =
       '<div class="group"><h3>Rated (' + j.length + ')</h3><p>Parks with 5 or more ' + esc(EFFORT[run.returnsInfo.mode][1]) + ' in the last ' + run.settings.returnsMaxYears + ' years.</p>' + (j.length ? j.map(row).join('') : '<p class="dim">None yet. Try “Every visit”, or a longer window in Adjust.</p>') + '</div>' +
-      '<div class="group"><h3>Too few ' + esc(EFFORT[run.returnsInfo.mode][1]) + ' to judge (' + few.length + ')</h3><p>Presumed still worth going: there is not yet enough evidence that they have cooled.</p>' + (few.length ? '<details class="drawer" style="margin-top:4px"><summary>Show ' + few.length + ' parks</summary><div class="in">' + few.map(row).join('') + '</div></details>' : '') + '</div>';
+      '<div class="group"><h3>Too few ' + esc(EFFORT[run.returnsInfo.mode][1]) + ' to judge (' + few.length + ')</h3><p>Not enough evidence yet that they have cooled. Parks with no fungus records at all are left out: <a href="/investigate/spot-finder/">Spot Finder</a> looks for those.</p>' + (few.length ? '<details class="drawer" style="margin-top:4px"><summary>Show ' + few.length + ' parks</summary><div class="in">' + few.map(row).join('') + '</div></details>' : '') + '</div>';
   }
   const arrowHTML = (t, what) => (!t ? '' : '<span class="arrow ' + (t.direction === 'falling' ? 'down' : t.direction === 'rising' ? 'up' : '') + '" data-help="' + esc(what + ' per visit: ' + fmt(t.was, 2) + ' in the earlier period, ' + fmt(t.now, 2) + ' now.') + '">' + (t.direction === 'falling' ? '↓ ' : t.direction === 'rising' ? '↑ ' : '→ ') + what + ' ' + t.direction + '</span>');
   function meter(p) {
@@ -2341,7 +2355,6 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
     const wrap = $('map').querySelector('.map'), svg = wrap.querySelector('svg'), layer = $('mapLayer'), pop = $('mapPop'), ctl = wrap.querySelector('.mapctl'), hint = wrap.querySelector('.maphint');
     let moved = false;
     const open1 = (p) => {
-      const g = p.returns.rating;
       pop.innerHTML = '<div class="hd"><b>' + esc(p.name) + '</b><button class="linkbtn" type="button" data-close aria-label="Close">✕</button></div><div class="dim">' + esc(p.county || '') + ' · ' + fmt(p.survey.visitDays) + ' visit-days</div>' + meter(p) + foundLine(p) +
         '<div class="acts" style="margin-top:6px"><button class="ghost sm" type="button" data-jump>Show in the list</button><button class="ghost sm" type="button" data-boundary="' + esc(p.id) + '">Boundary and spread</button></div>';
       pop.hidden = false; const box = wrap.getBoundingClientRect(), k = box.width / W, pw = Math.min(360, box.width - 16); pop.style.width = pw + 'px';

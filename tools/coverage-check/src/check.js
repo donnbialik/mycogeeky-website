@@ -121,7 +121,7 @@
       tile(b.general == null ? '—' : fmt(b.general, 2), 'new-to-area species per ' + ew(1) + ' at fresh places', 'Pooled over ' + esc(b.basis) + ': ' + fmt(b.effort) + ' ' + ew(b.effort) + ' at ' + fmt(b.parks) + ' parks in the last ' + run.settings.returnsMaxYears + ' years. First sequences: ' + (b.seq == null ? '—' : fmt(b.seq, 2)) + ' per ' + ew(1) + '.');
     $('summaryNote').innerHTML = 'Area history from ' + esc(ri.historyFrom || '—') + ': ' + fmt(ri.areaTaxa) + ' species and provisional names, ' + fmt(ri.areaSequencedTaxa) + ' with an ITS sequence.' + (ri.historyShort ? ' <span style="color:var(--warn)">The history starts late, so more finds will look new than really are (Adjust → History from).</span>' : '') +
       (run.took ? ' · Took ' + minutes(run.took) + (info.download.cachedLeaves === info.download.leaves ? ' (all from the saved copy).' : '.') : '');
-    $('resNote').innerHTML = 'Counting ' + esc(EFFORT[ri.mode][1]) + ' in the last ' + run.settings.returnsMaxYears + ' years' + (run.settings.includeLichens ? '' : ', lichens left out') + '. A full bar means a park still turns up as much new as a fresh place does' + (b.basis.startsWith('all') ? ' (here measured over all parks, because lightly visited ones had too few ' + esc(EFFORT[ri.mode][1]) + ')' : '') + '.';
+    $('resNote').innerHTML = 'Counting ' + esc(EFFORT[ri.mode][1]) + ' in the last ' + run.settings.returnsMaxYears + ' years' + (run.settings.includeLichens ? '' : ', lichens left out') + '. A full bar means recent visits there found as much new as visits to a fresh place' + (b.basis.startsWith('all') ? ' (here measured over all parks, because lightly visited ones had too few ' + esc(EFFORT[ri.mode][1]) + ')' : '') + '.';
     $('legendbar').innerHTML = Object.entries(COLORS).filter(([k]) => k !== 'no baseline').map(([k, c]) => '<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:50%;background:' + c + '"></span>' + k + '</span>').join(' ');
     renderGroups(); renderMap(L);
   }
@@ -134,7 +134,7 @@
     const L = listed(), j = order(L.filter(judged)), few = order(L.filter((p) => !judged(p)));
     $('groups').innerHTML =
       '<div class="group"><h3>Rated (' + j.length + ')</h3><p>Parks with 5 or more ' + esc(EFFORT[run.returnsInfo.mode][1]) + ' in the last ' + run.settings.returnsMaxYears + ' years.</p>' + (j.length ? j.map(row).join('') : '<p class="dim">None yet. Try “Every visit”, or a longer window in Adjust.</p>') + '</div>' +
-      '<div class="group"><h3>Too few ' + esc(EFFORT[run.returnsInfo.mode][1]) + ' to judge (' + few.length + ')</h3><p>Presumed still worth going: there is not yet enough evidence that they have cooled.</p>' + (few.length ? '<details class="drawer" style="margin-top:4px"><summary>Show ' + few.length + ' parks</summary><div class="in">' + few.map(row).join('') + '</div></details>' : '') + '</div>';
+      '<div class="group"><h3>Too few ' + esc(EFFORT[run.returnsInfo.mode][1]) + ' to judge (' + few.length + ')</h3><p>Not enough evidence yet that they have cooled. Parks with no fungus records at all are left out: <a href="/investigate/spot-finder/">Spot Finder</a> looks for those.</p>' + (few.length ? '<details class="drawer" style="margin-top:4px"><summary>Show ' + few.length + ' parks</summary><div class="in">' + few.map(row).join('') + '</div></details>' : '') + '</div>';
   }
   const arrowHTML = (t, what) => (!t ? '' : '<span class="arrow ' + (t.direction === 'falling' ? 'down' : t.direction === 'rising' ? 'up' : '') + '" data-help="' + esc(what + ' per visit: ' + fmt(t.was, 2) + ' in the earlier period, ' + fmt(t.now, 2) + ' now.') + '">' + (t.direction === 'falling' ? '↓ ' : t.direction === 'rising' ? '↑ ' : '→ ') + what + ' ' + t.direction + '</span>');
   function meter(p) {
@@ -219,7 +219,6 @@
     const wrap = $('map').querySelector('.map'), svg = wrap.querySelector('svg'), layer = $('mapLayer'), pop = $('mapPop'), ctl = wrap.querySelector('.mapctl'), hint = wrap.querySelector('.maphint');
     let moved = false;
     const open1 = (p) => {
-      const g = p.returns.rating;
       pop.innerHTML = '<div class="hd"><b>' + esc(p.name) + '</b><button class="linkbtn" type="button" data-close aria-label="Close">✕</button></div><div class="dim">' + esc(p.county || '') + ' · ' + fmt(p.survey.visitDays) + ' visit-days</div>' + meter(p) + foundLine(p) +
         '<div class="acts" style="margin-top:6px"><button class="ghost sm" type="button" data-jump>Show in the list</button><button class="ghost sm" type="button" data-boundary="' + esc(p.id) + '">Boundary and spread</button></div>';
       pop.hidden = false; const box = wrap.getBoundingClientRect(), k = box.width / W, pw = Math.min(360, box.width - 16); pop.style.width = pw + 'px';

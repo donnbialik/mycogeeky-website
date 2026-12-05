@@ -98,7 +98,7 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
 .legendbar{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
 </style></head><body>
 <header class="top">
-<div class="brand"><a class="site-home" href="https://mycoview.com/investigate/#workbench">← MycoView Research Workbench</a><h1>Coverage Check</h1><p>Is it still worth going back? For the parks you choose, what recent visits are still turning up that is new to the area (species, provisional names, first DNA sequences), compared with what visits to fresh places nearby turn up.</p></div>
+<div class="brand"><a class="site-home" href="https://mycoview.com/investigate/#workbench">← MycoView Research Workbench</a><h1>Coverage Check</h1><p>Has it been paying off lately? For the parks you choose, what recent visits have turned up that is new to the area (species, provisional names, first DNA sequences), compared with what visits to fresh places nearby turn up. A record of recent returns, not a forecast. For places nobody has sampled, use <a href="https://mycoview.com/investigate/spot-finder/">Spot Finder</a>.</p></div>
 <div class="hbtns">
 <span class="srcchip" id="src-padus" data-help="Park and preserve boundaries, managers and stated access from the USGS PAD-US 4.1 database."><span class="dot"></span>PAD-US <span class="st">checking…</span></span>
 <span class="srcchip" id="src-inat" data-help="Every fungus record in the area since the history start, with its date, observer, identification, DNA Barcode ITS and Provisional Species Name fields."><span class="dot"></span>iNaturalist <span class="st">checking…</span></span>
@@ -109,7 +109,7 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
 <nav class="steps" aria-label="How to use this tool"><ol>
 <li><span class="stepn">1</span><span><strong>Choose where</strong> and what counts as a visit</span></li>
 <li><span class="stepn">2</span><span><strong>Check.</strong> The first check of an area takes a while; later ones are quick</span></li>
-<li><span class="stepn">3</span><span><strong>Read the bars.</strong> Full means still as good as a fresh place; arrows show the trend</span></li>
+<li><span class="stepn">3</span><span><strong>Read the bars.</strong> Full means recent visits found as much as at a fresh place; arrows show the trend</span></li>
 <li><span class="stepn">4</span><span><strong>Open a park</strong> for what to do there next</span></li>
 </ol></nav>
 <main>
@@ -159,12 +159,13 @@ button[data-help],.srcchip[data-help],label[data-help]{text-decoration:none}
 <p><b>Parks</b> are protected areas mapped in PAD-US 4.1 (USGS), with their real boundaries, the same as in Spot Finder. Every iNaturalist fungus record inside a boundary counts for that park; obscured records cannot be placed and records less precise than 500 m are left out (both are counted).</p>
 <p><b>A visit</b> is one observer on one date at one park (a visit-day). You choose which visits count: forays (5+ species recorded that day), sequencing visits (at least one DNA Barcode ITS record) or every visit.</p>
 <p><b>A find</b> is a species or provisional name recorded for the first time anywhere in the area you chose, or a taxon’s first ITS sequence in the area. Provisional names count as species.</p>
-<p><b>The bar</b> compares finds per visit at each park, over the last 3 years, with finds per visit at lightly visited parks in the same area (fewer than 20 earlier visit-days): a full bar means the park is still as productive as a fresh place. Each park’s rate is pulled toward the fresh-place rate by 10 visits’ worth of evidence, so a park cools only after enough visits that came back empty, and parks with few visits stay near the top. Half the bar is species, half first sequences (adjustable). The scale is a working one, not a published standard: still hot 80+, warm 50+, cooling 25+, cold below.</p>
+<p><b>The bar</b> compares finds per visit at each park, over the last 3 years, with finds per visit at lightly visited parks in the same area (fewer than 20 earlier visit-days): a full bar means recent visits there found as much as visits to a fresh place. Each park’s rate is pulled toward the fresh-place rate by 10 visits’ worth of evidence, so a park cools only after enough visits that came back empty, and parks with few visits stay near the top. Half the bar is species, half first sequences (adjustable). The scale is a working one, not a published standard: still hot 80+, warm 50+, cooling 25+, cold below.</p>
 <p><b>Arrows</b> compare finds per visit now with the 3 years before: falling means less than half, rising more than double. They need 5 visits in each period.</p>
 <p><b>Next steps</b> come from the same records: fruiting months (months holding 5% or more of the state’s fungus records) with no visits, species seen at the park with no ITS record there (fewest statewide first), and the share of the park within 250 m of any record.</p>
 <p><b>Coverage</b> in each park’s details is the estimated chance that the next species recorded there is already on its list (Chao et al. 2014), with the Chao2 estimate of total species. Tested on Summit County parks, it was optimistic: later visits found about 1.7 times the new species it predicted, so it is shown as background, not as a verdict.</p>
 </div></details>
 <details class="drawer"><summary>What it can’t tell you</summary><div class="in" style="max-width:860px">
+<p><b>It is a record, not a forecast.</b> Rated as of December 2023 on Summit and Portage County parks, the parks rated hot or warm went on to give about twice as many finds per visit over the next three years as the parks rated cooling or cold. But the rating did not predict individual parks: Liberty Park rated full after a burst of finds and then went quiet, and Sand Run rated cold and then produced eight new provisional names once someone started sequencing there. What a park gives next depends mostly on who goes and what they sequence.</p>
 <p>It measures what iNaturalist observers record and sequence, not the fungi that are there. Crusts, tiny and underground fungi are under-recorded everywhere.</p>
 <p>Who visits differs between places: busy parks get many casual one-photo visits, quiet ones get keen surveyors. Forays and sequencing visits compare like with like better than every visit.</p>
 <p>Fruiting varies a lot from year to year; a park that cools after two dry years may warm again.</p>

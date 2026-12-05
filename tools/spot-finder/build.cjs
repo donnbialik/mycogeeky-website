@@ -15,6 +15,7 @@ sub('<meta charset="utf-8">', '<meta charset="utf-8">\n<link rel="icon" href="/f
 sub('https://mycoview.com/fonts/mycoview.css', '/fonts/mycoview.css');
 sub('<link rel="stylesheet" href="https://mycoview.com/investigate/shared/lab-tool.css">', '<link rel="stylesheet" href="/investigate/shared/lab-tool.css">\n<script src="/investigate/shared/lab-theme.js"></script>');
 sub('href="https://mycoview.com/investigate/#workbench"', 'href="/investigate/#workbench"');
+sub('href="https://mycoview.com/investigate/coverage-check/"', 'href="/investigate/coverage-check/"');
 sub('<p>The original Ohio 52-site analyses are in the separate file <span class="mono">ohio_52_site_tools_v22.html</span>.</p>\n', '');
 html = html.replace('<!doctype html>', '<!DOCTYPE html>\n<!-- Built from tools/spot-finder by build.cjs; edit the source there, not this file. -->');
 const out = path.join(__dirname, '..', '..', 'public', 'investigate', 'spot-finder', 'index.html');
